@@ -91,10 +91,12 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(bldNameLayer.layout['text-pitch-alignment']).toBe('viewport');
     expect(bldNameLayer.layout['icon-pitch-alignment']).toBe('viewport');
 
-    // Check 3D building extrusion
+    // Check 3D building extrusion & contour/POI minzoom optimizations
     const bldLayer = style3d.layers.find(l => l.id === 'buildings');
     expect(bldLayer.type).toBe('fill-extrusion');
     expect(bldLayer.paint['fill-extrusion-height']).toBeDefined();
+    expect(bldLayer.paint['fill-extrusion-opacity']).toBe(1);
+    expect(bldLayer.minzoom).toBe(13);
 
     // Check overseas and unneeded layers pruned
     expect(style3d.layers.find(l => l.id === 'slope-north_america')).toBeUndefined();
@@ -105,6 +107,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     const contourLayer = style3d.layers.find(l => l.id === 'contour');
     expect(contourLayer).toBeDefined();
     expect(contourLayer.source).toBe('contours');
+    expect(contourLayer.minzoom).toBe(12.5);
     expect(contourLayer.paint['line-color']).toBe('hsl(30, 35%, 19%)');
   });
 
@@ -187,7 +190,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 240');
+    expect(appCode).toContain('maxTileCacheSize: 120');
 
     // Dense 3D track thinning works accurately on [lng, lat] pairs
     const densePts = Array.from({ length: 2400 }, (_, i) => [13.0 + i * 0.0001, 47.5]);
@@ -197,7 +200,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(parsed.geojsonFeatures[0].geometry.coordinates.length).toBeLessThan(100);
   });
 
-  it('implements Cloudflare Edge tile proxy, shared sportdex-dem protocol, WebGL markers, MapLibre v5, and adaptive LOD', () => {
+  it('implements Cloudflare Edge tile proxy, shared sportdex-dem protocol, reliable 3D km & recenter, MapLibre v5, and adaptive LOD', () => {
     const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
     const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf-8');
     const htmlCode = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
@@ -221,38 +224,34 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     // 3. Speculative idle pre-warming
     expect(appCode).toContain('schedule3DPrewarm');
 
-    // 4. Native WebGL GeoJSON layers for km and start/finish markers
-    expect(appCode).toContain('track-3d-km-source');
-    expect(appCode).toContain('track-3d-startfinish-source');
-    expect(appCode).toContain('ensure3DKmBadgeImage');
+    // 4. Terrain-safe DOM km + start/finish markers and clamped recenter helper
+    expect(appCode).toContain('function recenterActive3DMap(');
+    expect(appCode).toContain('km-marker-pin');
+    expect(appCode).toContain('clean-circle-dot');
 
-    // 5. MapLibre v5 + compatible Leaflet bridge + adaptive rotation/pitch LOD
+    // 5. MapLibre v5 + compatible Leaflet bridge + adaptive rotation/pitch/drag LOD
     expect(htmlCode).toContain('maplibre-gl@5.24.1');
     expect(htmlCode).toContain('maplibre-gl-leaflet@0.1.4');
     expect(appCode).toContain('pauseMicroLabels');
     expect(appCode).toContain('rotatestart');
 
-    // Functional check on native WebGL marker helpers with mock map3d
-    const addedSources = {};
-    const addedLayers = [];
-    const addedImages = new Set();
+    // Functional check on recenterActive3DMap padding clamping (prevents MapLibre cameraForBounds failure on short mobile containers)
+    let capturedBoundsOpts = null;
+    let flewTo = null;
     const mockMap3d = {
-      hasImage: (id) => addedImages.has(id),
-      addImage: (id) => addedImages.add(id),
-      getSource: (id) => addedSources[id] || null,
-      addSource: (id, def) => {
-        addedSources[id] = { ...def, setData(d) { this.data = d; } };
+      getContainer: () => ({ clientWidth: 360, clientHeight: 220 }),
+      getPitch: () => 40,
+      getBearing: () => 25,
+      cameraForBounds: (_b, o) => {
+        capturedBoundsOpts = o;
+        return { center: { lng: 13.05, lat: 47.55 }, zoom: 13.2 };
       },
-      addLayer: (def) => addedLayers.push(def)
+      flyTo: (opts) => { flewTo = opts; }
     };
-    ctx.update3DStartFinishMarkers(mockMap3d, [[13.0, 47.5], [13.1, 47.6]]);
-    expect(addedSources['track-3d-startfinish-source'].data.features.length).toBe(2);
-    expect(addedLayers.some((l) => l.id === 'track-3d-startfinish-layer' && l.type === 'circle')).toBe(true);
-
-    ctx.update3DKmMarkers(mockMap3d, true, [{ lng: 13.05, lat: 47.55, unit: 1 }]);
-    expect(addedSources['track-3d-km-source'].data.features.length).toBe(1);
-    expect(addedLayers.some((l) => l.id === 'track-3d-km-layer' && l.type === 'symbol')).toBe(true);
-    ctx.update3DKmMarkers(mockMap3d, false, []);
-    expect(addedSources['track-3d-km-source'].data.features.length).toBe(0);
+    const ok = ctx.recenterActive3DMap(mockMap3d, [[13.0, 47.5], [13.1, 47.6]], { top: 25, bottom: 500, left: 25, right: 55 });
+    expect(ok).toBe(true);
+    expect(capturedBoundsOpts.padding.top + capturedBoundsOpts.padding.bottom).toBeLessThan(220);
+    expect(flewTo.pitch).toBe(40);
+    expect(flewTo.bearing).toBe(25);
   });
 });

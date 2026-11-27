@@ -9551,9 +9551,11 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
     style3d.layers.forEach(l => {
       if (!l) return;
 
-      // 1. 3D-Gebäude: Authentische Bergfex Extrusion & Farbgebung beibehalten (opak für schnelleres GPU-Depth-Culling)
+      // 1. 3D-Gebäude: Authentische Bergfex Extrusion & Farbgebung beibehalten
+      //    Erst ab Zoom 13 laden (dort ohnehin erst sichtbar) + opak (1 GPU-Pass statt Alpha-Overdraw)
       if (l.id === 'buildings') {
         l.type = 'fill-extrusion';
+        l.minzoom = Math.max(l.minzoom || 0, 13);
         l.paint = l.paint || {};
         if (l.paint['fill-extrusion-height'] === undefined) {
           l.paint['fill-extrusion-height'] = 8;
@@ -9566,9 +9568,10 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
             22, '#525252'
           ];
         }
-        if (l.paint['fill-extrusion-opacity'] === undefined) {
-          l.paint['fill-extrusion-opacity'] = 1;
-        }
+        l.paint['fill-extrusion-opacity'] = 1;
+      }
+      if (l.id === 'buildings-construction') {
+        l.minzoom = Math.max(l.minzoom || 0, 13);
       }
 
       // Validierungsschutz für MapLibre: Keine Fill-Eigenschaften in fill-extrusion-Ebenen
@@ -9578,9 +9581,10 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         delete l.paint['fill-opacity'];
       }
 
-      // Höhenlinien: Originalgetreue Bergfex-Farbe (hsl(30, 35%, 19%)) und Gestaltung ohne Zoom-Abschneidung
+      // Höhenlinien: Originalgetreue Bergfex-Farbe (hsl(30, 35%, 19%)) ohne unsichtbares Parsing unter Zoom 12.5
       if (l.id === 'contour') {
         delete l.maxzoom;
+        l.minzoom = Math.max(l.minzoom || 0, 12.5);
         l.paint = l.paint || {};
         l.paint['line-color'] = 'hsl(30, 35%, 19%)';
         l.paint['line-width'] = 0.55;
@@ -9593,6 +9597,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         ];
       }
       if (l.id === 'contour100') {
+        l.minzoom = Math.max(l.minzoom || 0, 12.5);
         l.layout = l.layout || {};
         l.layout['line-join'] = 'round';
         l.paint = l.paint || {};
@@ -9606,13 +9611,15 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         ];
       }
       if (l.id === 'contour-labels') {
+        l.minzoom = Math.max(l.minzoom || 0, 13);
         l.paint = l.paint || {};
         l.paint['text-color'] = '#131211';
         l.paint['text-halo-color'] = 'hsla(0, 0%, 100%, 0.85)';
         l.paint['text-halo-width'] = 1.0;
       }
 
-      // 2. Berggipfel, Bergnamen, Höhenangaben, Sättel, Hütten und Gebäudenamen schweben im 3D-Gelände (aufrecht zum Viewport)
+      // 2. Berggipfel, Bergnamen, Höhenangaben, Sättel, Hütten schweben im 3D-Gelände;
+      //    Mikro-POIs erst im Detailzoom (13.5+) laden, um 84 Symbol-Layer auf dem Terrain zu entlasten
       if (l.type === 'symbol') {
         const id = l.id || '';
         const isFloating = (
@@ -9632,6 +9639,36 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           l.paint['text-halo-color'] = '#ffffff';
           l.paint['text-halo-width'] = 2.0;
           l.paint['text-halo-blur'] = 0.5;
+        }
+        const isMicroDetailSymbol = (
+          id === 'road-oneway-arrow' ||
+          id === 'roads-private icon' ||
+          id === 'bench' ||
+          id === 'toilet' ||
+          id === 'playground' ||
+          id === 'gate_stile' ||
+          id === 'hunting_stand' ||
+          id === 'drinking_water' ||
+          id === 'spring' ||
+          id === 'bus_stop' ||
+          id === 'pharmacy' ||
+          id === 'fuel_charging' ||
+          id === 'communication' ||
+          id === 'ford' ||
+          id === 'icon-atm' ||
+          id === 'icon-parking' ||
+          id === 'icon-camp_site' ||
+          id === 'icon-restaurant' ||
+          id === 'icon-wayside_shrine' ||
+          id === 'icon-wind-turbine' ||
+          id === 'icon-chapel' ||
+          id === 'icon-church' ||
+          id === 'buildings name' ||
+          id === 'poi' ||
+          id === 'icons-sports'
+        );
+        if (isMicroDetailSymbol) {
+          l.minzoom = Math.max(l.minzoom || 0, 13.5);
         }
       }
     });
@@ -11790,91 +11827,41 @@ function attach3DMarkerEdgeFix(marker) {
   try { marker._updateOpacity(); } catch(e){}
 }
 
-function ensure3DKmBadgeImage(map3d, unit, isDark) {
-  const iconId = `km-badge-${unit}-${isDark ? 'd' : 'l'}`;
-  if (!map3d || typeof map3d.hasImage !== 'function' || map3d.hasImage(iconId)) return iconId;
-  if (typeof document === 'undefined') return iconId;
-  try {
-    const size = 44;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    if (ctx) {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetY = 2;
-      ctx.fillStyle = isDark ? '#1e293b' : '#ffffff';
-      ctx.beginPath();
-      ctx.arc(22, 22, 18.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = '800 18px Inter, system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(unit), 22, 22.5);
-      map3d.addImage(iconId, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
-    }
-  } catch(e){}
-  return iconId;
-}
-
 function update3DKmMarkers(map3d, visible, kmPoints) {
   if (Array.isArray(active3DKmMarkers) && active3DKmMarkers.length > 0) {
     active3DKmMarkers.forEach(m => { try { m.remove(); } catch(e){} });
   }
   active3DKmMarkers = [];
 
-  if (!map3d || typeof map3d.getSource !== 'function') return;
-  const emptyFc = { type: 'FeatureCollection', features: [] };
-  if (!visible || !Array.isArray(kmPoints) || kmPoints.length === 0) {
-    try {
-      const src = map3d.getSource('track-3d-km-source');
-      if (src) src.setData(emptyFc);
-    } catch(e){}
+  if (!visible || !map3d || !Array.isArray(kmPoints) || kmPoints.length === 0) {
     return;
   }
 
-  try {
-    const isDark = typeof document !== 'undefined' && typeof document.documentElement?.getAttribute === 'function' && document.documentElement.getAttribute('data-theme') === 'dark';
-    const features = kmPoints.map((pt) => {
-      const iconId = ensure3DKmBadgeImage(map3d, pt.unit, isDark);
-      return {
-        type: 'Feature',
-        properties: { iconId, unit: pt.unit },
-        geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] }
-      };
-    });
-    const fc = { type: 'FeatureCollection', features };
-    const existing = map3d.getSource('track-3d-km-source');
-    if (existing) {
-      existing.setData(fc);
-    } else {
-      map3d.addSource('track-3d-km-source', { type: 'geojson', data: fc });
-      map3d.addLayer({
-        id: 'track-3d-km-layer',
-        type: 'symbol',
-        source: 'track-3d-km-source',
-        layout: {
-          'icon-image': ['get', 'iconId'],
-          'icon-size': 1.0,
-          'icon-pitch-alignment': 'viewport',
-          'icon-rotation-alignment': 'viewport',
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true
-        }
-      });
+  if (typeof maplibregl === 'undefined' || !maplibregl.Marker || typeof document === 'undefined') return;
+
+  kmPoints.forEach(pt => {
+    try {
+      const pinEl = document.createElement('div');
+      pinEl.className = 'custom-map-icon km-marker-3d-wrap';
+      pinEl.style.pointerEvents = 'none';
+      pinEl.style.userSelect = 'none';
+      pinEl.innerHTML = `<div class="km-marker-pin">${pt.unit}</div>`;
+
+      const marker = new maplibregl.Marker({
+        element: pinEl,
+        anchor: 'center',
+        opacity: '1',
+        opacityWhenCovered: '1'
+      })
+      .setLngLat([pt.lng, pt.lat])
+      .addTo(map3d);
+
+      attach3DMarkerEdgeFix(marker);
+      active3DKmMarkers.push(marker);
+    } catch(err) {
+      console.warn('Fehler beim Platzieren des 3D-Kilometer-Markers:', err);
     }
-  } catch(err) {
-    console.warn('Fehler beim Platzieren der WebGL 3D-Kilometer-Marker:', err);
-  }
+  });
 }
 
 function update3DStartFinishMarkers(map3d, coords) {
@@ -11883,43 +11870,92 @@ function update3DStartFinishMarkers(map3d, coords) {
   }
   active3DStartFinishMarkers = [];
 
-  if (!map3d || typeof map3d.getSource !== 'function') return;
-  const emptyFc = { type: 'FeatureCollection', features: [] };
-  if (!Array.isArray(coords) || coords.length < 2) {
-    try {
-      const src = map3d.getSource('track-3d-startfinish-source');
-      if (src) src.setData(emptyFc);
-    } catch(e){}
-    return;
-  }
+  if (!map3d || !Array.isArray(coords) || coords.length < 2) return;
+  if (typeof maplibregl === 'undefined' || !maplibregl.Marker || typeof document === 'undefined') return;
 
   try {
-    const features = [
-      { type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: coords[0] } },
-      { type: 'Feature', properties: { kind: 'finish' }, geometry: { type: 'Point', coordinates: coords[coords.length - 1] } }
-    ];
-    const fc = { type: 'FeatureCollection', features };
-    const existing = map3d.getSource('track-3d-startfinish-source');
-    if (existing) {
-      existing.setData(fc);
-    } else {
-      map3d.addSource('track-3d-startfinish-source', { type: 'geojson', data: fc });
-      map3d.addLayer({
-        id: 'track-3d-startfinish-layer',
-        type: 'circle',
-        source: 'track-3d-startfinish-source',
-        paint: {
-          'circle-radius': 6.5,
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#ffffff',
-          'circle-color': ['match', ['get', 'kind'], 'start', '#16a34a', '#dc2626'],
-          'circle-pitch-alignment': 'viewport'
-        }
+    const startCoord = coords[0];
+    const finishCoord = coords[coords.length - 1];
+
+    const startEl = document.createElement('div');
+    startEl.className = 'clean-dot-wrap km-marker-3d-wrap';
+    startEl.style.pointerEvents = 'none';
+    startEl.style.userSelect = 'none';
+    startEl.innerHTML = '<div class="clean-circle-dot start"></div>';
+
+    const finishEl = document.createElement('div');
+    finishEl.className = 'clean-dot-wrap km-marker-3d-wrap';
+    finishEl.style.pointerEvents = 'none';
+    finishEl.style.userSelect = 'none';
+    finishEl.innerHTML = '<div class="clean-circle-dot finish"></div>';
+
+    const startMarker = new maplibregl.Marker({
+      element: startEl,
+      anchor: 'center',
+      opacity: '1',
+      opacityWhenCovered: '1'
+    })
+      .setLngLat(startCoord)
+      .addTo(map3d);
+    attach3DMarkerEdgeFix(startMarker);
+
+    const finishMarker = new maplibregl.Marker({
+      element: finishEl,
+      anchor: 'center',
+      opacity: '1',
+      opacityWhenCovered: '1'
+    })
+      .setLngLat(finishCoord)
+      .addTo(map3d);
+    attach3DMarkerEdgeFix(finishMarker);
+
+    active3DStartFinishMarkers.push(startMarker, finishMarker);
+  } catch(e) {
+    console.warn('3D Start/Ziel-Marker Fehler:', e);
+  }
+}
+
+function recenterActive3DMap(map3d, bounds, opts = {}) {
+  if (!map3d || !Array.isArray(bounds) || bounds.length < 2) return false;
+  try {
+    const container = typeof map3d.getContainer === 'function' ? map3d.getContainer() : null;
+    const w = (container && container.clientWidth) ? container.clientWidth : 400;
+    const h = (container && container.clientHeight) ? container.clientHeight : 280;
+    const topPad = Math.min(opts.top ?? 30, Math.round(h * 0.2));
+    const bottomPad = Math.min(opts.bottom ?? 30, Math.max(20, Math.round(h * 0.48)));
+    const leftPad = Math.min(opts.left ?? 30, Math.round(w * 0.2));
+    const rightPad = Math.min(opts.right ?? 55, Math.round(w * 0.22));
+    const padding = { top: topPad, bottom: bottomPad, left: leftPad, right: rightPad };
+
+    const curPitch = typeof map3d.getPitch === 'function' ? (map3d.getPitch() || 0) : 0;
+    const curBearing = typeof map3d.getBearing === 'function' ? (map3d.getBearing() || 0) : 0;
+    if (typeof map3d.cameraForBounds === 'function' && typeof map3d.flyTo === 'function') {
+      const cam = map3d.cameraForBounds(bounds, {
+        padding,
+        bearing: curBearing,
+        maxZoom: 15.5
       });
+      if (cam && cam.center) {
+        map3d.flyTo({
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: curBearing,
+          pitch: curPitch,
+          duration: 450
+        });
+        return true;
+      }
+    }
+    const midLng = (bounds[0][0] + bounds[1][0]) / 2;
+    const midLat = (bounds[0][1] + bounds[1][1]) / 2;
+    if (typeof map3d.flyTo === 'function') {
+      map3d.flyTo({ center: [midLng, midLat], bearing: curBearing, pitch: curPitch, duration: 450 });
+      return true;
     }
   } catch(e) {
-    console.warn('WebGL 3D Start/Ziel-Marker Fehler:', e);
+    console.warn('3D Zentrieren fehlgeschlagen:', e);
   }
+  return false;
 }
 
 function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive = false, snowActive = false, avalancheActive = false) {
@@ -12998,11 +13034,14 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     if (typeof maplibregl.config !== 'undefined') {
       maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS = 16;
       if ('MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME' in maplibregl.config) {
-        maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME = 12;
+        maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME = 10;
+      }
+      if ('MAX_TILE_CACHE_ZOOM_LEVELS' in maplibregl.config) {
+        maplibregl.config.MAX_TILE_CACHE_ZOOM_LEVELS = 2;
       }
     }
     if (typeof maplibregl.workerCount !== 'undefined') {
-      maplibregl.workerCount = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 6));
+      maplibregl.workerCount = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 4));
     }
 
     const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
@@ -13051,7 +13090,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       refreshExpiredTiles: false, // Verhindert unnötige Revalidierungs-Anfragen beim Schwenken
       collectResourceTiming: false,
       maxParallelImageRequests: 16, // Voller paralleler Durchsatz für Vector, Hillshade & DEM
-      maxTileCacheSize: 240, // Hält Gebäude, Linien & DEM im Speicher statt ständig neu zu parsen
+      maxTileCacheSize: 120, // Begrenzt GPU-Texturen auf 201-Layer-Stilen, vermeidet VRAM-Stutters
       pixelRatio: 1.0, // Normale 1:1 Standardauflösung
       powerPreference: 'high-performance', // Aktiviert dedizierte GPU auf Dual-GPU-Laptops für maximale FPS
       style: map3dStyle,
@@ -13096,18 +13135,32 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         console.warn('MapLibre terrain source initialization:', terrErr);
       }
 
-      // Adaptive LOD beim schnellen Drehen/Kippen: Mikro-Labels (Kontur-Zahlen, Hausnummern, Neben-POIs)
-      // kurz pausieren, während ALLE 3D-Gebäude, Höhenlinien, Straßen & Gipfel permanent sichtbar bleiben
+      // Adaptive LOD beim Drehen/Kippen/Ziehen: Alle ~70 Detail-Symbollayer (POIs, Straßenpfeile,
+      // Kontur-Zahlen, Zusatzlabels) kurz pausieren, während ALLE 3D-Gebäude, Höhenlinien,
+      // Wege & Gipfel-/Ortsnamen zu 100 % sichtbar bleiben -> enorme CPU-Entlastung pro Frame
       if (baseType === 'bergfex') {
         try {
           const allLayers = (map3d.getStyle()?.layers || []);
           const microLabelIds = allLayers
-            .filter((l) => l && l.type === 'symbol' && l.id && (
-              l.id === 'contour-labels' ||
-              l.id.includes('housenumber') ||
-              l.id.includes('poi-level-2') ||
-              l.id.includes('poi-level-3')
-            ))
+            .filter((l) => {
+              if (!l || l.type !== 'symbol' || !l.id) return false;
+              const id = l.id;
+              if (
+                id.startsWith('peaks') ||
+                id.startsWith('saddle') ||
+                id.includes('mountain_pass') ||
+                id.includes('hut') ||
+                id.startsWith('label-city') ||
+                id.startsWith('label-town') ||
+                id.startsWith('label-place') ||
+                id.startsWith('countries') ||
+                id.startsWith('states') ||
+                id.startsWith('track-3d')
+              ) {
+                return false;
+              }
+              return true;
+            })
             .map((l) => l.id);
           if (microLabelIds.length > 0) {
             let lodPaused = false;
@@ -13129,10 +13182,11 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
                 for (const lid of microLabelIds) {
                   try { if (map3d.getLayer(lid)) map3d.setLayoutProperty(lid, 'visibility', 'visible'); } catch(e){}
                 }
-              }, 90);
+              }, 110);
             };
             map3d.on('rotatestart', pauseMicroLabels);
             map3d.on('pitchstart', pauseMicroLabels);
+            map3d.on('dragstart', pauseMicroLabels);
             map3d.on('moveend', scheduleRestoreMicroLabels);
           }
         } catch(lodErr){}
@@ -24391,24 +24445,22 @@ function initEventListeners() {
     const isMapFullscreen = document.getElementById('map-container-wrapper')?.classList.contains('fullscreen-mode') ||
                             document.body.classList.contains('map-fullscreen-active');
 
-    if (active3DMapLibreInstance && current3DTrackBounds) {
-      try {
-        const curPitch = active3DMapLibreInstance.getPitch() || 0;
-        if (isMobileDetail && !isExpanded && !isMapFullscreen) {
-          const padBottom = Math.round(window.innerHeight * 0.58);
-          active3DMapLibreInstance.fitBounds(current3DTrackBounds, {
-            padding: { top: 25, bottom: padBottom, left: 25, right: 55 },
-            pitch: curPitch
-          });
-        } else {
-          // Im Vollbildmodus: vollflächig zentrieren
-          active3DMapLibreInstance.fitBounds(current3DTrackBounds, {
-            padding: { top: 30, bottom: 30, left: 30, right: 55 },
-            pitch: curPitch
-          });
+    if (active3DMapLibreInstance) {
+      let targetBounds3D = current3DTrackBounds;
+      if (!targetBounds3D && activeTrackPolyline && typeof activeTrackPolyline.getBounds === 'function') {
+        const b = activeTrackPolyline.getBounds();
+        if (b && b.isValid && b.isValid()) {
+          targetBounds3D = [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]];
         }
-        return;
-      } catch(e){}
+      }
+      if (targetBounds3D) {
+        const padOpts = (isMobileDetail && !isExpanded && !isMapFullscreen)
+          ? { top: 25, bottom: Math.round(window.innerHeight * 0.58), left: 25, right: 55 }
+          : { top: 30, bottom: 30, left: 30, right: 55 };
+        if (recenterActive3DMap(active3DMapLibreInstance, targetBounds3D, padOpts)) {
+          return;
+        }
+      }
     }
     fitMapToMobileVisibleTrack();
   });
@@ -24423,6 +24475,12 @@ function initEventListeners() {
       else { mapInstance.removeLayer(kmMarkersLayerGroup); }
     }
     if (active3DMapLibreInstance) {
+      if ((!current3DKmPoints || current3DKmPoints.length === 0) && activeTrackPolyline && typeof activeTrackPolyline.getLatLngs === 'function') {
+        const rawPts = activeTrackPolyline.getLatLngs();
+        const flat = Array.isArray(rawPts) ? (Array.isArray(rawPts[0]) ? rawPts[0] : rawPts) : [];
+        const coords = flat.map(p => [p.lng, p.lat]);
+        current3DKmPoints = calculateKmPointsFromCoords(coords, typeof currentUnitSystem !== 'undefined' ? currentUnitSystem : 'metric');
+      }
       update3DKmMarkers(active3DMapLibreInstance, showKmMarkers, current3DKmPoints);
     }
   });
