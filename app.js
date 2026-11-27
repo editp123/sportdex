@@ -9325,6 +9325,66 @@ function prefetchTourMapTiles(tour) {
 
 let cachedBergfexVectorStyle = null;
 let cachedBergfex3DVectorStyle = null;
+let sportdexEdgeProxyOrigin = '';
+let sportdexEdgeProxyProbeDone = false;
+
+const SPORTDEX_EDGE_PROXY_HOSTS = [
+  ['https://tiles.bergfex.at', 'bfx'],
+  ['https://tiles-preview.bergfex.at', 'bfxp'],
+  ['https://tiles.mapterhorn.com', 'dem'],
+  ['https://a.tile.opentopomap.org', 'otma'],
+  ['https://b.tile.opentopomap.org', 'otmb'],
+  ['https://c.tile.opentopomap.org', 'otmc'],
+  ['https://server.arcgisonline.com', 'esris'],
+  ['https://services.arcgisonline.com', 'esrisv'],
+  ['https://tile.waymarkedtrails.org', 'wmt']
+];
+
+function rewriteTileUrlForEdgeProxy(url) {
+  if (!sportdexEdgeProxyOrigin || typeof url !== 'string') return url;
+  for (let i = 0; i < SPORTDEX_EDGE_PROXY_HOSTS.length; i++) {
+    const [prefix, key] = SPORTDEX_EDGE_PROXY_HOSTS[i];
+    if (url.startsWith(prefix + '/')) {
+      return `${sportdexEdgeProxyOrigin}/${key}${url.slice(prefix.length)}`;
+    }
+  }
+  return url;
+}
+
+function probeSportdexEdgeTileProxy() {
+  if (sportdexEdgeProxyProbeDone) return;
+  sportdexEdgeProxyProbeDone = true;
+  if (typeof fetch !== 'function' || typeof location === 'undefined') return;
+  const host = String(location.hostname || '');
+  if (!/^https?:$/.test(location.protocol) || host === 'localhost' || host === '127.0.0.1' || host.endsWith('github.io')) {
+    return;
+  }
+  sportdexFetchWithTimeout(`${location.origin}/tiles/_health`, 1800)
+    .then((res) => {
+      if (res && res.ok && res.headers && res.headers.get('X-Sportdex-Tile-Proxy') === '1') {
+        sportdexEdgeProxyOrigin = `${location.origin}/tiles`;
+        cachedBergfex3DVectorStyle = null;
+        if (cachedBergfexVectorStyle) {
+          applyEdgeProxyToBergfexStyle(cachedBergfexVectorStyle);
+        }
+      }
+    })
+    .catch(() => {});
+}
+
+function applyEdgeProxyToBergfexStyle(style) {
+  if (!style) return style;
+  if (style.sprite) style.sprite = rewriteTileUrlForEdgeProxy(style.sprite);
+  if (style.glyphs) style.glyphs = rewriteTileUrlForEdgeProxy(style.glyphs);
+  if (style.sources) {
+    Object.values(style.sources).forEach((src) => {
+      if (src && Array.isArray(src.tiles)) {
+        src.tiles = src.tiles.map(rewriteTileUrlForEdgeProxy);
+      }
+    });
+  }
+  return style;
+}
 
 function pruneUnusedBergfexStyleEntries(style) {
   if (!style) return style;
@@ -9359,7 +9419,7 @@ function pruneUnusedBergfexStyleEntries(style) {
 function initBergfexVectorStyle() {
   if (cachedBergfexVectorStyle) return Promise.resolve(cachedBergfexVectorStyle);
   if (typeof fetch === 'undefined') return Promise.resolve(null);
-  return fetch('https://tiles.bergfex.at/styles/bergfex-osm/style.json')
+  return fetch(rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/style.json'))
     .then(r => r.json())
     .then(style => {
       if (style && style.sources) {
@@ -9367,8 +9427,8 @@ function initBergfexVectorStyle() {
         style.sources.vector_tiles = {
           type: 'vector',
           tiles: [
-            'https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf',
-            'https://tiles-preview.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf'
+            rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf'),
+            rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf')
           ],
           minzoom: 0,
           maxzoom: 14
@@ -9376,8 +9436,8 @@ function initBergfexVectorStyle() {
         style.sources.contours = {
           type: 'vector',
           tiles: [
-            'https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf',
-            'https://tiles-preview.bergfex.at/data/contours/{z}/{x}/{y}.pbf'
+            rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf'),
+            rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/contours/{z}/{x}/{y}.pbf')
           ],
           minzoom: 11,
           maxzoom: 12
@@ -9386,8 +9446,8 @@ function initBergfexVectorStyle() {
           style.sources['hillshading-and-landuse-overview'] = {
             type: 'raster',
             tiles: [
-              'https://tiles.bergfex.at/data/overview_hillshading_and_landuse_0-11/{z}/{x}/{y}.jpeg',
-              'https://tiles-preview.bergfex.at/data/overview_hillshading_and_landuse_0-11/{z}/{x}/{y}.jpeg'
+              rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/overview_hillshading_and_landuse_0-11/{z}/{x}/{y}.jpeg'),
+              rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/overview_hillshading_and_landuse_0-11/{z}/{x}/{y}.jpeg')
             ],
             minzoom: 0,
             maxzoom: 11,
@@ -9398,8 +9458,8 @@ function initBergfexVectorStyle() {
           style.sources['hillshading-and-landuse-europe'] = {
             type: 'raster',
             tiles: [
-              'https://tiles.bergfex.at/data/europe-hillshading_and_landuse-12-15/{z}/{x}/{y}.jpeg',
-              'https://tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15/{z}/{x}/{y}.jpeg'
+              rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/europe-hillshading_and_landuse-12-15/{z}/{x}/{y}.jpeg'),
+              rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15/{z}/{x}/{y}.jpeg')
             ],
             minzoom: 12,
             maxzoom: 15,
@@ -9408,6 +9468,7 @@ function initBergfexVectorStyle() {
         }
       }
       pruneUnusedBergfexStyleEntries(style);
+      applyEdgeProxyToBergfexStyle(style);
       cachedBergfexVectorStyle = style;
       cachedBergfex3DVectorStyle = null;
       return style;
@@ -9431,15 +9492,15 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         'base-raster': {
           type: 'raster',
           tiles: [
-            'https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
-            'https://tiles-preview.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg'
+            rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg'),
+            rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg')
           ],
           tileSize: 256,
           maxzoom: 19
         },
         'global-terrain': {
           type: 'raster-dem',
-          tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+          tiles: ['sportdex-dem://{z}/{x}/{y}'],
           encoding: 'terrarium',
           tileSize: 512,
           minzoom: 5,
@@ -9474,11 +9535,12 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
 
   // Unbenutzte Übersee-/Paywall-Quellen & Layer entfernen, alle Gebäude & Linien behalten
   pruneUnusedBergfexStyleEntries(style3d);
+  applyEdgeProxyToBergfexStyle(style3d);
 
-  // 3D DEM Terrain-Quelle (512px WebP Terrarium) mit nativer Auflösung bis Zoom 14
+  // 3D DEM Terrain-Quelle (geteilter sportdex-dem:// In-Memory + SW Cache, 512px WebP Terrarium bis Zoom 14)
   style3d.sources['global-terrain'] = {
     type: 'raster-dem',
-    tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+    tiles: ['sportdex-dem://{z}/{x}/{y}'],
     encoding: 'terrarium',
     tileSize: 512,
     minzoom: 5,
@@ -9581,7 +9643,8 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   return style3d;
 }
 
-// Sofort beim Start von Sportdex im Hintergrund vorwärmen
+// Sofort beim Start von Sportdex Edge-Proxy prüfen & Bergfex-Vektorstil vorwärmen
+try { probeSportdexEdgeTileProxy(); } catch(e){}
 try { initBergfexVectorStyle(); } catch(e){}
 
 // --------------------------------------------------------------------------
@@ -9684,6 +9747,15 @@ function patchMaplibreGlForLeaflet() {
 try { patchMaplibreGlForLeaflet(); } catch(e){}
 
 const SPORTDEX_DEM_TILE_CACHE = new Map();
+const SPORTDEX_RAW_DEM_BYTES_CACHE = new Map();
+function cacheRawDemBytes(key, arrayBuffer) {
+  if (!arrayBuffer || typeof SPORTDEX_RAW_DEM_BYTES_CACHE === 'undefined') return;
+  if (SPORTDEX_RAW_DEM_BYTES_CACHE.size >= 140) {
+    const oldest = SPORTDEX_RAW_DEM_BYTES_CACHE.keys().next().value;
+    SPORTDEX_RAW_DEM_BYTES_CACHE.delete(oldest);
+  }
+  SPORTDEX_RAW_DEM_BYTES_CACHE.set(key, arrayBuffer);
+}
 const SPORTDEX_GEOSPHERE_CACHE = new Map();
 let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
 const GEOSPHERE_SNOWGRID_BBOX = [46.162, 9.395, 49.176, 17.381];
@@ -9805,19 +9877,37 @@ function fetchRawDemTile(demZ, demX, demY) {
     if (cached.errorTs && (Date.now() - cached.errorTs) < 20000) return Promise.resolve(null);
   }
 
-  const url = `https://tiles.mapterhorn.com/${demZ}/${demX}/${demY}.webp`;
+  const directUrl = `https://tiles.mapterhorn.com/${demZ}/${demX}/${demY}.webp`;
+  const url = (typeof rewriteTileUrlForEdgeProxy === 'function') ? rewriteTileUrlForEdgeProxy(directUrl) : directUrl;
   const loadViaFetch = async () => {
     if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
-      const res = await sportdexFetchWithTimeout(url, 5500);
-      if (res.status === 404) {
-        SPORTDEX_DEM_TILE_CACHE.set(key, { notFound: true });
-        return { notFound: true };
+      let blob = null;
+      if (typeof SPORTDEX_RAW_DEM_BYTES_CACHE !== 'undefined' && typeof Blob !== 'undefined') {
+        const cachedBytes = SPORTDEX_RAW_DEM_BYTES_CACHE.get(key);
+        if (cachedBytes) {
+          SPORTDEX_RAW_DEM_BYTES_CACHE.delete(key);
+          SPORTDEX_RAW_DEM_BYTES_CACHE.set(key, cachedBytes);
+          blob = new Blob([cachedBytes], { type: 'image/webp' });
+        }
       }
-      if (!res.ok) {
-        SPORTDEX_DEM_TILE_CACHE.set(key, { errorTs: Date.now() });
-        return null;
+      if (!blob) {
+        const res = await sportdexFetchWithTimeout(url, 5500);
+        if (res.status === 404) {
+          SPORTDEX_DEM_TILE_CACHE.set(key, { notFound: true });
+          return { notFound: true };
+        }
+        if (!res.ok) {
+          SPORTDEX_DEM_TILE_CACHE.set(key, { errorTs: Date.now() });
+          return null;
+        }
+        if (typeof res.arrayBuffer === 'function' && typeof Blob !== 'undefined' && typeof cacheRawDemBytes === 'function') {
+          const buf = await res.arrayBuffer();
+          cacheRawDemBytes(key, buf);
+          blob = new Blob([buf], { type: 'image/webp' });
+        } else {
+          blob = await res.blob();
+        }
       }
-      const blob = await res.blob();
       let bmp;
       try {
         bmp = await createImageBitmap(blob, { resizeWidth: 256, resizeHeight: 256, resizeQuality: 'medium' });
@@ -11429,6 +11519,32 @@ function ensureSportdexMapLibreOverlayProtocols() {
   };
 
   registerCanvasProtocol('sportdex-snow', renderSportdexSnowTile);
+
+  // Geteiltes DEM-Protokoll: nutzt SPORTDEX_RAW_DEM_BYTES_CACHE (Zero-Duplicate-Fetch zwischen 2D-DEM & 3D-Terrain)
+  try {
+    maplibregl.addProtocol('sportdex-dem', async (params, abortController) => {
+      const m = String(params?.url || '').match(/(\d+)\/(\d+)\/(\d+)/);
+      if (!m) return { data: new ArrayBuffer(0) };
+      const key = `${m[1]}/${m[2]}/${m[3]}`;
+      if (typeof SPORTDEX_RAW_DEM_BYTES_CACHE !== 'undefined') {
+        const hit = SPORTDEX_RAW_DEM_BYTES_CACHE.get(key);
+        if (hit) {
+          SPORTDEX_RAW_DEM_BYTES_CACHE.delete(key);
+          SPORTDEX_RAW_DEM_BYTES_CACHE.set(key, hit);
+          return { data: hit.slice(0) };
+        }
+      }
+      const demUrl = rewriteTileUrlForEdgeProxy(`https://tiles.mapterhorn.com/${key}.webp`);
+      const res = await fetch(demUrl, abortController && abortController.signal ? { signal: abortController.signal } : undefined);
+      if (!res.ok) {
+        if (res.status === 404) return { data: new ArrayBuffer(0) };
+        throw new Error(`DEM HTTP ${res.status}`);
+      }
+      const buf = await res.arrayBuffer();
+      cacheRawDemBytes(key, buf);
+      return { data: buf.slice(0) };
+    });
+  } catch (e) {}
 }
 
 function createSportdexTileLayers(overrides = {}) {
@@ -11487,9 +11603,12 @@ function createSportdexTileLayers(overrides = {}) {
 
   // Hochauflösende Bergfex-Rasterkarte (1:1 wie OpenTopo & Satellit, 0 Drift beim Verschieben & Hineinzoomen)
   if (!bergfex) {
-    bergfex = new LayerClass('https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg', {
+    const bfxTiles = sportdexEdgeProxyOrigin
+      ? [`${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}.jpg`, `${sportdexEdgeProxyOrigin}/bfxp/styles/bergfex-osm/{z}/{x}/{y}.jpg`]
+      : null;
+    bergfex = new LayerClass(bfxTiles ? bfxTiles[0] : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg', {
       ...defaultOpts,
-      subdomains: ['tiles', 'tiles-preview'],
+      subdomains: bfxTiles ? [] : ['tiles', 'tiles-preview'],
       maxNativeZoom: 19,
       maxZoom: 22,
       minZoom: 0,
@@ -11500,63 +11619,90 @@ function createSportdexTileLayers(overrides = {}) {
   }
 
   // Bergfex Instant-Übersichtskissen nur für Raster-Modus erforderlich (im Vektormodus rendert GPU direkt)
-  const bergfexOverview = bergfex.isVector ? null : new LayerClass('https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg', {
-    ...defaultOpts,
-    subdomains: ['tiles', 'tiles-preview'],
-    maxNativeZoom: 11,
-    maxZoom: 22,
-    minZoom: 0,
-    zIndex: 1,
-    keepBuffer: 4,
-    updateWhenZooming: false,
-    attribution: ''
-  });
+  const bergfexOverview = bergfex.isVector ? null : new LayerClass(
+    sportdexEdgeProxyOrigin
+      ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}.jpg`
+      : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
+    {
+      ...defaultOpts,
+      subdomains: sportdexEdgeProxyOrigin ? [] : ['tiles', 'tiles-preview'],
+      maxNativeZoom: 11,
+      maxZoom: 22,
+      minZoom: 0,
+      zIndex: 1,
+      keepBuffer: 4,
+      updateWhenZooming: false,
+      attribution: ''
+    }
+  );
 
-  const openTopo = new LayerClass('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-    ...defaultOpts,
-    subdomains: 'abc',
-    maxNativeZoom: 17,
-    maxZoom: 22,
-    minZoom: 0,
-    attribution: '© OpenTopoMap'
-  });
+  const openTopo = new LayerClass(
+    sportdexEdgeProxyOrigin
+      ? `${sportdexEdgeProxyOrigin}/otm{s}/` + '{z}/{x}/{y}.png'
+      : 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    {
+      ...defaultOpts,
+      subdomains: 'abc',
+      maxNativeZoom: 17,
+      maxZoom: 22,
+      minZoom: 0,
+      attribution: '© OpenTopoMap'
+    }
+  );
 
-  const sat = new LayerClass('https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    ...defaultOpts,
-    subdomains: ['server', 'services'],
-    maxNativeZoom: 18,
-    maxZoom: 22,
-    minZoom: 0,
-    attribution: 'Tiles &copy; Esri'
-  });
+  const sat = new LayerClass(
+    sportdexEdgeProxyOrigin
+      ? `${sportdexEdgeProxyOrigin}/esri{s}/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`
+      : 'https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      ...defaultOpts,
+      subdomains: sportdexEdgeProxyOrigin ? ['s', 'sv'] : ['server', 'services'],
+      maxNativeZoom: 18,
+      maxZoom: 22,
+      minZoom: 0,
+      attribution: 'Tiles &copy; Esri'
+    }
+  );
 
-  const cycling = new LayerClass('https://{s}.bergfex.at/styles/cycling-overlay/{z}/{x}/{y}.png', {
-    ...defaultOpts,
-    subdomains: ['tiles', 'tiles-preview'],
-    maxNativeZoom: 16,
-    maxZoom: 22,
-    minZoom: 0,
-    zIndex: 400,
-    updateWhenIdle: true,
-    keepBuffer: 2,
-    attribution: 'Radrouten &copy; Bergfex'
-  });
+  const cycling = new LayerClass(
+    sportdexEdgeProxyOrigin
+      ? `${sportdexEdgeProxyOrigin}/bfx/styles/cycling-overlay/{z}/{x}/{y}.png`
+      : 'https://{s}.bergfex.at/styles/cycling-overlay/{z}/{x}/{y}.png',
+    {
+      ...defaultOpts,
+      subdomains: sportdexEdgeProxyOrigin ? [] : ['tiles', 'tiles-preview'],
+      maxNativeZoom: 16,
+      maxZoom: 22,
+      minZoom: 0,
+      zIndex: 400,
+      updateWhenIdle: true,
+      keepBuffer: 2,
+      attribution: 'Radrouten &copy; Bergfex'
+    }
+  );
 
-  const slope = new LayerClass('https://{s}.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png', {
-    ...defaultOpts,
-    subdomains: ['tiles', 'tiles-preview'],
-    minZoom: 10,
-    maxZoom: 22,
-    minNativeZoom: 11,
-    maxNativeZoom: 15,
-    opacity: 0.68,
-    zIndex: 410,
-    updateWhenIdle: true,
-    keepBuffer: 2,
-    attribution: 'Hangneigung &copy; Bergfex'
-  });
+  const slope = new LayerClass(
+    sportdexEdgeProxyOrigin
+      ? `${sportdexEdgeProxyOrigin}/bfx/data/europe-slope-11-15/{z}/{x}/{y}.png`
+      : 'https://{s}.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png',
+    {
+      ...defaultOpts,
+      subdomains: sportdexEdgeProxyOrigin ? [] : ['tiles', 'tiles-preview'],
+      minZoom: 10,
+      maxZoom: 22,
+      minNativeZoom: 11,
+      maxNativeZoom: 15,
+      opacity: 0.68,
+      zIndex: 410,
+      updateWhenIdle: true,
+      keepBuffer: 2,
+      attribution: 'Hangneigung &copy; Bergfex'
+    }
+  );
 
-  const winter = new LayerClass('https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', {
+  const winter = new LayerClass(
+    rewriteTileUrlForEdgeProxy('https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png'),
+    {
     ...defaultOpts,
     minZoom: 0,
     maxZoom: 22,
@@ -11644,95 +11790,135 @@ function attach3DMarkerEdgeFix(marker) {
   try { marker._updateOpacity(); } catch(e){}
 }
 
+function ensure3DKmBadgeImage(map3d, unit, isDark) {
+  const iconId = `km-badge-${unit}-${isDark ? 'd' : 'l'}`;
+  if (!map3d || typeof map3d.hasImage !== 'function' || map3d.hasImage(iconId)) return iconId;
+  if (typeof document === 'undefined') return iconId;
+  try {
+    const size = 44;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = isDark ? '#1e293b' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(22, 22, 18.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '800 18px Inter, system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(unit), 22, 22.5);
+      map3d.addImage(iconId, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+    }
+  } catch(e){}
+  return iconId;
+}
+
 function update3DKmMarkers(map3d, visible, kmPoints) {
   if (Array.isArray(active3DKmMarkers) && active3DKmMarkers.length > 0) {
-    active3DKmMarkers.forEach(m => {
-      try { m.remove(); } catch(e){}
-    });
+    active3DKmMarkers.forEach(m => { try { m.remove(); } catch(e){} });
   }
   active3DKmMarkers = [];
 
-  if (!visible || !map3d || !Array.isArray(kmPoints) || kmPoints.length === 0) {
+  if (!map3d || typeof map3d.getSource !== 'function') return;
+  const emptyFc = { type: 'FeatureCollection', features: [] };
+  if (!visible || !Array.isArray(kmPoints) || kmPoints.length === 0) {
+    try {
+      const src = map3d.getSource('track-3d-km-source');
+      if (src) src.setData(emptyFc);
+    } catch(e){}
     return;
   }
 
-  if (typeof maplibregl === 'undefined' || !maplibregl.Marker) return;
-
-  kmPoints.forEach(pt => {
-    try {
-      const pinEl = document.createElement('div');
-      pinEl.className = 'custom-map-icon km-marker-3d-wrap';
-      pinEl.style.pointerEvents = 'none';
-      pinEl.style.userSelect = 'none';
-      pinEl.innerHTML = `<div class="km-marker-pin">${pt.unit}</div>`;
-
-      const marker = new maplibregl.Marker({
-        element: pinEl,
-        anchor: 'center',
-        opacity: '1',
-        opacityWhenCovered: '1'
-      })
-      .setLngLat([pt.lng, pt.lat])
-      .addTo(map3d);
-
-      attach3DMarkerEdgeFix(marker);
-      active3DKmMarkers.push(marker);
-    } catch(err) {
-      console.warn('Fehler beim Platzieren des 3D-Kilometer-Markers:', err);
+  try {
+    const isDark = typeof document !== 'undefined' && typeof document.documentElement?.getAttribute === 'function' && document.documentElement.getAttribute('data-theme') === 'dark';
+    const features = kmPoints.map((pt) => {
+      const iconId = ensure3DKmBadgeImage(map3d, pt.unit, isDark);
+      return {
+        type: 'Feature',
+        properties: { iconId, unit: pt.unit },
+        geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] }
+      };
+    });
+    const fc = { type: 'FeatureCollection', features };
+    const existing = map3d.getSource('track-3d-km-source');
+    if (existing) {
+      existing.setData(fc);
+    } else {
+      map3d.addSource('track-3d-km-source', { type: 'geojson', data: fc });
+      map3d.addLayer({
+        id: 'track-3d-km-layer',
+        type: 'symbol',
+        source: 'track-3d-km-source',
+        layout: {
+          'icon-image': ['get', 'iconId'],
+          'icon-size': 1.0,
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true
+        }
+      });
     }
-  });
+  } catch(err) {
+    console.warn('Fehler beim Platzieren der WebGL 3D-Kilometer-Marker:', err);
+  }
 }
 
 function update3DStartFinishMarkers(map3d, coords) {
   if (Array.isArray(active3DStartFinishMarkers) && active3DStartFinishMarkers.length > 0) {
-    active3DStartFinishMarkers.forEach(m => {
-      try { m.remove(); } catch(e){}
-    });
+    active3DStartFinishMarkers.forEach(m => { try { m.remove(); } catch(e){} });
   }
   active3DStartFinishMarkers = [];
 
-  if (!map3d || !Array.isArray(coords) || coords.length < 2) return;
-  if (typeof maplibregl === 'undefined' || !maplibregl.Marker) return;
+  if (!map3d || typeof map3d.getSource !== 'function') return;
+  const emptyFc = { type: 'FeatureCollection', features: [] };
+  if (!Array.isArray(coords) || coords.length < 2) {
+    try {
+      const src = map3d.getSource('track-3d-startfinish-source');
+      if (src) src.setData(emptyFc);
+    } catch(e){}
+    return;
+  }
 
   try {
-    const startCoord = coords[0];
-    const finishCoord = coords[coords.length - 1];
-
-    const startEl = document.createElement('div');
-    startEl.className = 'clean-dot-wrap km-marker-3d-wrap';
-    startEl.style.pointerEvents = 'none';
-    startEl.style.userSelect = 'none';
-    startEl.innerHTML = '<div class="clean-circle-dot start"></div>';
-
-    const finishEl = document.createElement('div');
-    finishEl.className = 'clean-dot-wrap km-marker-3d-wrap';
-    finishEl.style.pointerEvents = 'none';
-    finishEl.style.userSelect = 'none';
-    finishEl.innerHTML = '<div class="clean-circle-dot finish"></div>';
-
-    const startMarker = new maplibregl.Marker({
-      element: startEl,
-      anchor: 'center',
-      opacity: '1',
-      opacityWhenCovered: '1'
-    })
-      .setLngLat(startCoord)
-      .addTo(map3d);
-    attach3DMarkerEdgeFix(startMarker);
-
-    const finishMarker = new maplibregl.Marker({
-      element: finishEl,
-      anchor: 'center',
-      opacity: '1',
-      opacityWhenCovered: '1'
-    })
-      .setLngLat(finishCoord)
-      .addTo(map3d);
-    attach3DMarkerEdgeFix(finishMarker);
-
-    active3DStartFinishMarkers.push(startMarker, finishMarker);
+    const features = [
+      { type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: coords[0] } },
+      { type: 'Feature', properties: { kind: 'finish' }, geometry: { type: 'Point', coordinates: coords[coords.length - 1] } }
+    ];
+    const fc = { type: 'FeatureCollection', features };
+    const existing = map3d.getSource('track-3d-startfinish-source');
+    if (existing) {
+      existing.setData(fc);
+    } else {
+      map3d.addSource('track-3d-startfinish-source', { type: 'geojson', data: fc });
+      map3d.addLayer({
+        id: 'track-3d-startfinish-layer',
+        type: 'circle',
+        source: 'track-3d-startfinish-source',
+        paint: {
+          'circle-radius': 6.5,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+          'circle-color': ['match', ['get', 'kind'], 'start', '#16a34a', '#dc2626'],
+          'circle-pitch-alignment': 'viewport'
+        }
+      });
+    }
   } catch(e) {
-    console.warn('3D Start/Ziel-Marker Fehler:', e);
+    console.warn('WebGL 3D Start/Ziel-Marker Fehler:', e);
   }
 }
 
@@ -11754,8 +11940,8 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
         map3d.addSource('3d-slope-source', {
           type: 'raster',
           tiles: [
-            'https://tiles.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png',
-            'https://tiles-preview.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png'
+            rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png'),
+            rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png')
           ],
           tileSize: 256,
           maxzoom: 15
@@ -11869,8 +12055,8 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
         map3d.addSource('3d-cycling-source', {
           type: 'raster',
           tiles: [
-            'https://tiles.bergfex.at/styles/cycling-overlay/{z}/{x}/{y}.png',
-            'https://tiles-preview.bergfex.at/styles/cycling-overlay/{z}/{x}/{y}.png'
+            rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/cycling-overlay/{z}/{x}/{y}.png'),
+            rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/styles/cycling-overlay/{z}/{x}/{y}.png')
           ],
           tileSize: 256,
           maxzoom: 16
@@ -11897,7 +12083,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
       try {
         map3d.addSource('3d-winter-source', {
           type: 'raster',
-          tiles: ['https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png'],
+          tiles: [rewriteTileUrlForEdgeProxy('https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png')],
           tileSize: 256,
           maxzoom: 18
         });
@@ -12376,6 +12562,45 @@ function addSportdexLayerControl(map, options = {}) {
         }
       }
 
+      if (supports3D) {
+        // Stilles Speculative Pre-Warming der Mapterhorn-DEM-Tiles im Leerlauf (damit 3D-Wechsel sofort greift)
+        let prewarmTimer = null;
+        const schedule3DPrewarm = () => {
+          if (prewarmTimer) clearTimeout(prewarmTimer);
+          prewarmTimer = setTimeout(() => {
+            if (is3DActive) return;
+            const runPrewarm = () => {
+              try {
+                if (typeof map.getCenter !== 'function' || typeof fetchRawDemTile !== 'function') return;
+                const c = map.getCenter();
+                const z = map.getZoom();
+                const demZ = Math.max(5, Math.min(13, Math.round((z || 12) - 1)));
+                const n = Math.pow(2, demZ);
+                const cx = Math.max(0, Math.min(n - 1, Math.floor(((c.lng + 180) / 360) * n)));
+                const latRad = (c.lat * Math.PI) / 180;
+                const cy = Math.max(0, Math.min(n - 1, Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n)));
+                const offsets = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+                offsets.forEach(([dx, dy]) => {
+                  const tx = Math.max(0, Math.min(n - 1, cx + dx));
+                  const ty = Math.max(0, Math.min(n - 1, cy + dy));
+                  const k = `${demZ}/${tx}/${ty}`;
+                  if (!SPORTDEX_RAW_DEM_BYTES_CACHE.has(k) && !SPORTDEX_DEM_TILE_CACHE.has(k)) {
+                    fetchRawDemTile(demZ, tx, ty).catch(() => {});
+                  }
+                });
+              } catch(e){}
+            };
+            if (typeof requestIdleCallback === 'function') {
+              requestIdleCallback(runPrewarm, { timeout: 1500 });
+            } else {
+              runPrewarm();
+            }
+          }, 850);
+        };
+        schedule3DPrewarm();
+        map.on('moveend', schedule3DPrewarm);
+      }
+
       setTimeout(() => refreshIcons(), 50);
       return container;
     }
@@ -12754,23 +12979,27 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
   const baseTileList = (baseType === 'sat') 
     ? [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+        rewriteTileUrlForEdgeProxy('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'),
+        rewriteTileUrlForEdgeProxy('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}')
       ]
     : (baseType === 'openTopo')
       ? [
-          'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
-          'https://b.tile.opentopomap.org/{z}/{x}/{y}.png',
-          'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'
+          rewriteTileUrlForEdgeProxy('https://a.tile.opentopomap.org/{z}/{x}/{y}.png'),
+          rewriteTileUrlForEdgeProxy('https://b.tile.opentopomap.org/{z}/{x}/{y}.png'),
+          rewriteTileUrlForEdgeProxy('https://c.tile.opentopomap.org/{z}/{x}/{y}.png')
         ]
       : [
-          'https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
-          'https://tiles-preview.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg'
+          rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg'),
+          rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg')
         ];
 
   try {
+    ensureSportdexMapLibreOverlayProtocols();
     if (typeof maplibregl.config !== 'undefined') {
       maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS = 16;
+      if ('MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME' in maplibregl.config) {
+        maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME = 12;
+      }
     }
     if (typeof maplibregl.workerCount !== 'undefined') {
       maplibregl.workerCount = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 6));
@@ -12847,12 +13076,12 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
     map3d.on('load', () => {
       map3d._sportdexLoaded = true;
-      // 1. Ultraschnelles, europäisches Cloudflare-CDN 3D-Gelände (Mapterhorn 512px WebP: minzoom 5, maxzoom 14)
+      // 1. Ultraschnelles 3D-Gelände (geteilter sportdex-dem:// In-Memory + SW + Edge-Cache, minzoom 5, maxzoom 14)
       try {
         if (!map3d.getSource('global-terrain')) {
           map3d.addSource('global-terrain', {
             type: 'raster-dem',
-            tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+            tiles: ['sportdex-dem://{z}/{x}/{y}'],
             encoding: 'terrarium',
             tileSize: 512,
             minzoom: 5,
@@ -12865,6 +13094,48 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         });
       } catch (terrErr) {
         console.warn('MapLibre terrain source initialization:', terrErr);
+      }
+
+      // Adaptive LOD beim schnellen Drehen/Kippen: Mikro-Labels (Kontur-Zahlen, Hausnummern, Neben-POIs)
+      // kurz pausieren, während ALLE 3D-Gebäude, Höhenlinien, Straßen & Gipfel permanent sichtbar bleiben
+      if (baseType === 'bergfex') {
+        try {
+          const allLayers = (map3d.getStyle()?.layers || []);
+          const microLabelIds = allLayers
+            .filter((l) => l && l.type === 'symbol' && l.id && (
+              l.id === 'contour-labels' ||
+              l.id.includes('housenumber') ||
+              l.id.includes('poi-level-2') ||
+              l.id.includes('poi-level-3')
+            ))
+            .map((l) => l.id);
+          if (microLabelIds.length > 0) {
+            let lodPaused = false;
+            let lodRestoreTimer = null;
+            const pauseMicroLabels = () => {
+              if (lodRestoreTimer) { clearTimeout(lodRestoreTimer); lodRestoreTimer = null; }
+              if (lodPaused) return;
+              lodPaused = true;
+              for (const lid of microLabelIds) {
+                try { if (map3d.getLayer(lid)) map3d.setLayoutProperty(lid, 'visibility', 'none'); } catch(e){}
+              }
+            };
+            const scheduleRestoreMicroLabels = () => {
+              if (!lodPaused) return;
+              if (lodRestoreTimer) clearTimeout(lodRestoreTimer);
+              lodRestoreTimer = setTimeout(() => {
+                lodPaused = false;
+                lodRestoreTimer = null;
+                for (const lid of microLabelIds) {
+                  try { if (map3d.getLayer(lid)) map3d.setLayoutProperty(lid, 'visibility', 'visible'); } catch(e){}
+                }
+              }, 90);
+            };
+            map3d.on('rotatestart', pauseMicroLabels);
+            map3d.on('pitchstart', pauseMicroLabels);
+            map3d.on('moveend', scheduleRestoreMicroLabels);
+          }
+        } catch(lodErr){}
       }
 
       // 2. Realistische 3D-Beleuchtung für 3D-Gebäude und Bergflanken

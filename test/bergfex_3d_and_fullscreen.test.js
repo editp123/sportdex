@@ -196,4 +196,60 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(parsed.geojsonFeatures.length).toBe(1);
     expect(parsed.geojsonFeatures[0].geometry.coordinates.length).toBeLessThan(100);
   });
+
+  it('implements Cloudflare Edge tile proxy, shared sportdex-dem protocol, WebGL markers, MapLibre v5, and adaptive LOD', () => {
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf-8');
+    const htmlCode = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
+    const proxyCode = fs.readFileSync(path.resolve(__dirname, '../functions/tiles/[[path]].js'), 'utf-8');
+
+    // 1. Edge tile proxy & SW support
+    expect(proxyCode).toContain('onRequestGet');
+    expect(proxyCode).toContain('https://tiles.bergfex.at');
+    expect(proxyCode).toContain('https://tiles.mapterhorn.com');
+    expect(proxyCode).toContain('X-Sportdex-Tile-Proxy');
+    expect(swCode).toContain("url.pathname.startsWith('/tiles/')");
+
+    // 2. Shared DEM byte cache & sportdex-dem:// protocol
+    expect(appCode).toContain('SPORTDEX_RAW_DEM_BYTES_CACHE');
+    expect(appCode).toContain("addProtocol('sportdex-dem'");
+    expect(appCode).toContain('sportdex-dem://{z}/{x}/{y}');
+
+    // 3. Speculative idle pre-warming
+    expect(appCode).toContain('schedule3DPrewarm');
+
+    // 4. Native WebGL GeoJSON layers for km and start/finish markers
+    expect(appCode).toContain('track-3d-km-source');
+    expect(appCode).toContain('track-3d-startfinish-source');
+    expect(appCode).toContain('ensure3DKmBadgeImage');
+
+    // 5. MapLibre v5 + compatible Leaflet bridge + adaptive rotation/pitch LOD
+    expect(htmlCode).toContain('maplibre-gl@5.24.1');
+    expect(htmlCode).toContain('maplibre-gl-leaflet@0.1.4');
+    expect(appCode).toContain('pauseMicroLabels');
+    expect(appCode).toContain('rotatestart');
+
+    // Functional check on native WebGL marker helpers with mock map3d
+    const addedSources = {};
+    const addedLayers = [];
+    const addedImages = new Set();
+    const mockMap3d = {
+      hasImage: (id) => addedImages.has(id),
+      addImage: (id) => addedImages.add(id),
+      getSource: (id) => addedSources[id] || null,
+      addSource: (id, def) => {
+        addedSources[id] = { ...def, setData(d) { this.data = d; } };
+      },
+      addLayer: (def) => addedLayers.push(def)
+    };
+    ctx.update3DStartFinishMarkers(mockMap3d, [[13.0, 47.5], [13.1, 47.6]]);
+    expect(addedSources['track-3d-startfinish-source'].data.features.length).toBe(2);
+    expect(addedLayers.some((l) => l.id === 'track-3d-startfinish-layer' && l.type === 'circle')).toBe(true);
+
+    ctx.update3DKmMarkers(mockMap3d, true, [{ lng: 13.05, lat: 47.55, unit: 1 }]);
+    expect(addedSources['track-3d-km-source'].data.features.length).toBe(1);
+    expect(addedLayers.some((l) => l.id === 'track-3d-km-layer' && l.type === 'symbol')).toBe(true);
+    ctx.update3DKmMarkers(mockMap3d, false, []);
+    expect(addedSources['track-3d-km-source'].data.features.length).toBe(0);
+  });
 });

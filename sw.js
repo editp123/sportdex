@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sportdex-v66';
+const CACHE_NAME = 'sportdex-v67';
 const TILE_CACHE_NAME = 'sportdex-tiles-v1';
 const MAX_TILE_CACHE_ENTRIES = 1800;
 let tileCacheWriteCounter = 0;
@@ -79,8 +79,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Persistenter Instant-Cache für Kartenkacheln & Mapterhorn DEM-Höhenmodelle (2D, 3D & Overlays)
-  if (isMapTileHostname(url.hostname)) {
+  // Persistenter Instant-Cache für Kartenkacheln & Mapterhorn DEM-Höhenmodelle (Direkt & Cloudflare /tiles/-Proxy)
+  const isProxiedTile = url.origin === self.location.origin && url.pathname.startsWith('/tiles/') && !url.pathname.endsWith('/_health');
+  if (isMapTileHostname(url.hostname) || isProxiedTile) {
     const isStyleJson = url.pathname.endsWith('style.json');
     event.respondWith(
       caches.open(TILE_CACHE_NAME).then(async (cache) => {
