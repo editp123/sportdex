@@ -189,8 +189,9 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     // Dual-sharded hillshading & pruned unused overseas layers at init time
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
+    expect(appCode).toContain('cachedBergfex3DHybridStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 120');
+    expect(appCode).toContain('maxTileCacheSize: 160');
 
     // Dense 3D track thinning works accurately on [lng, lat] pairs
     const densePts = Array.from({ length: 2400 }, (_, i) => [13.0 + i * 0.0001, 47.5]);
@@ -200,7 +201,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(parsed.geojsonFeatures[0].geometry.coordinates.length).toBeLessThan(100);
   });
 
-  it('implements Cloudflare Edge tile proxy, shared sportdex-dem protocol, reliable 3D km & recenter, MapLibre v5, and adaptive LOD', () => {
+  it('implements fast Bergfex 3D hybrid style, shared sportdex-dem protocol, stable MapLibre 4.7.1, consistent rotation, and terrain-safe recenter', () => {
     const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
     const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf-8');
     const htmlCode = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
@@ -221,21 +222,35 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain("addProtocol('sportdex-dem'");
     expect(appCode).toContain('sportdex-dem://{z}/{x}/{y}');
 
-    // 3. Speculative idle pre-warming
-    expect(appCode).toContain('schedule3DPrewarm');
+    // 3. Fast Bergfex 3D Hybrid Style: raster base (all lines/contours/trails) + 3D buildings + floating peaks
+    const mockStyle = {
+      version: 8,
+      sources: {
+        vector_tiles: { type: 'vector', tiles: ['https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf'] },
+        contours: { type: 'vector', tiles: ['https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf'] }
+      },
+      layers: [
+        { id: 'contour', type: 'line', source: 'contours' },
+        { id: 'road-oneway-arrow', type: 'symbol', source: 'vector_tiles' },
+        { id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles', layout: { 'text-field': 'Peak' }, paint: { 'text-color': '#000' } },
+        { id: 'buildings', type: 'fill-extrusion', source: 'vector_tiles', 'source-layer': 'building', paint: { 'fill-extrusion-height': 8 } }
+      ]
+    };
+    const hybrid = ctx.getBergfex3DHybridStyle(mockStyle);
+    expect(hybrid.sources['base-raster']).toBeDefined();
+    expect(hybrid.sources['contours']).toBeUndefined();
+    expect(hybrid.sources['global-terrain'].maxzoom).toBe(14);
+    expect(hybrid.layers.find((l) => l.id === 'buildings')?.type).toBe('fill-extrusion');
+    expect(hybrid.layers.find((l) => l.id === 'peaks-icon-high')?.layout['text-pitch-alignment']).toBe('viewport');
+    expect(hybrid.layers.find((l) => l.id === 'road-oneway-arrow')).toBeUndefined();
 
-    // 4. Terrain-safe DOM km + start/finish markers and clamped recenter helper
-    expect(appCode).toContain('function recenterActive3DMap(');
-    expect(appCode).toContain('km-marker-pin');
-    expect(appCode).toContain('clean-circle-dot');
+    // 4. Stable MapLibre 4.7.1 + WebGL context loss guard + unified non-inverted rotation
+    expect(htmlCode).toContain('maplibre-gl@4.7.1');
+    expect(htmlCode).toContain('maplibre-gl-leaflet@0.0.22');
+    expect(appCode).toContain('dragRotate: false');
+    expect(appCode).toContain('webglcontextlost');
 
-    // 5. MapLibre v5 + compatible Leaflet bridge + adaptive rotation/pitch/drag LOD
-    expect(htmlCode).toContain('maplibre-gl@5.24.1');
-    expect(htmlCode).toContain('maplibre-gl-leaflet@0.1.4');
-    expect(appCode).toContain('pauseMicroLabels');
-    expect(appCode).toContain('rotatestart');
-
-    // Functional check on recenterActive3DMap padding clamping (prevents MapLibre cameraForBounds failure on short mobile containers)
+    // 5. Functional check on recenterActive3DMap: clamps padding AND backs off zoom slightly in tilted 3D terrain
     let capturedBoundsOpts = null;
     let flewTo = null;
     const mockMap3d = {
@@ -244,7 +259,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
       getBearing: () => 25,
       cameraForBounds: (_b, o) => {
         capturedBoundsOpts = o;
-        return { center: { lng: 13.05, lat: 47.55 }, zoom: 13.2 };
+        return { center: { lng: 13.05, lat: 47.55 }, zoom: 13.5 };
       },
       flyTo: (opts) => { flewTo = opts; }
     };
@@ -253,5 +268,6 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(capturedBoundsOpts.padding.top + capturedBoundsOpts.padding.bottom).toBeLessThan(220);
     expect(flewTo.pitch).toBe(40);
     expect(flewTo.bearing).toBe(25);
+    expect(flewTo.zoom).toBeLessThan(13.5);
   });
 });

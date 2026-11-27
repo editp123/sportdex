@@ -9364,6 +9364,7 @@ function probeSportdexEdgeTileProxy() {
       if (res && res.ok && res.headers && res.headers.get('X-Sportdex-Tile-Proxy') === '1') {
         sportdexEdgeProxyOrigin = `${location.origin}/tiles`;
         cachedBergfex3DVectorStyle = null;
+        cachedBergfex3DHybridStyle = null;
         if (cachedBergfexVectorStyle) {
           applyEdgeProxyToBergfexStyle(cachedBergfexVectorStyle);
         }
@@ -9471,6 +9472,7 @@ function initBergfexVectorStyle() {
       applyEdgeProxyToBergfexStyle(style);
       cachedBergfexVectorStyle = style;
       cachedBergfex3DVectorStyle = null;
+      cachedBergfex3DHybridStyle = null;
       return style;
     })
     .catch(err => {
@@ -9678,6 +9680,116 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
     cachedBergfex3DVectorStyle = style3d;
   }
   return style3d;
+}
+
+let cachedBergfex3DHybridStyle = null;
+function getBergfex3DHybridStyle(overrideStyle = null) {
+  if (!overrideStyle && cachedBergfex3DHybridStyle) {
+    return cachedBergfex3DHybridStyle;
+  }
+  const vecStyle = getBergfex3DVectorStyle(overrideStyle);
+  const hybridLayers = [
+    {
+      id: 'map-background',
+      type: 'background',
+      paint: { 'background-color': '#dce5d5' }
+    },
+    {
+      id: 'base-layer',
+      type: 'raster',
+      source: 'base-raster',
+      paint: { 'raster-opacity': 1.0, 'raster-fade-duration': 0 }
+    }
+  ];
+
+  const floatingMountainLayers = [];
+  let buildingLayer = null;
+  if (vecStyle && Array.isArray(vecStyle.layers)) {
+    for (const l of vecStyle.layers) {
+      if (!l) continue;
+      if (l.id === 'buildings') {
+        buildingLayer = JSON.parse(JSON.stringify(l));
+      } else if (l.type === 'symbol' && l.source === 'vector_tiles') {
+        const id = l.id || '';
+        if (
+          id.startsWith('peaks') ||
+          id.startsWith('saddle') ||
+          id.includes('mountain_pass') ||
+          id.includes('hut') ||
+          id.includes('viewpoint') ||
+          id.includes('icon-cross')
+        ) {
+          floatingMountainLayers.push(JSON.parse(JSON.stringify(l)));
+        }
+      }
+    }
+  }
+
+  if (!buildingLayer) {
+    buildingLayer = {
+      id: 'buildings',
+      type: 'fill-extrusion',
+      source: 'vector_tiles',
+      'source-layer': 'building',
+      minzoom: 13,
+      paint: {
+        'fill-extrusion-height': 8,
+        'fill-extrusion-color': [
+          'interpolate', ['linear'], ['zoom'],
+          13, '#6e6e6e',
+          22, '#525252'
+        ],
+        'fill-extrusion-opacity': 1
+      }
+    };
+  }
+  hybridLayers.push(buildingLayer);
+  for (const sym of floatingMountainLayers) {
+    hybridLayers.push(sym);
+  }
+
+  const hybridStyle = {
+    version: 8,
+    sources: {
+      'base-raster': {
+        type: 'raster',
+        tiles: [
+          rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg'),
+          rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg')
+        ],
+        tileSize: 256,
+        maxzoom: 19
+      },
+      'vector_tiles': (vecStyle && vecStyle.sources && vecStyle.sources.vector_tiles)
+        ? { ...JSON.parse(JSON.stringify(vecStyle.sources.vector_tiles)), minzoom: 10, maxzoom: 14 }
+        : {
+            type: 'vector',
+            tiles: [
+              rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf'),
+              rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf')
+            ],
+            minzoom: 10,
+            maxzoom: 14
+          },
+      'global-terrain': {
+        type: 'raster-dem',
+        tiles: ['sportdex-dem://{z}/{x}/{y}'],
+        encoding: 'terrarium',
+        tileSize: 512,
+        minzoom: 5,
+        maxzoom: 14
+      }
+    },
+    layers: hybridLayers
+  };
+
+  if (vecStyle && vecStyle.sprite) hybridStyle.sprite = rewriteTileUrlForEdgeProxy(vecStyle.sprite);
+  if (vecStyle && vecStyle.glyphs) hybridStyle.glyphs = rewriteTileUrlForEdgeProxy(vecStyle.glyphs);
+
+  if (!overrideStyle && cachedBergfexVectorStyle) {
+    cachedBergfex3DHybridStyle = hybridStyle;
+  }
+  return hybridStyle;
 }
 
 // Sofort beim Start von Sportdex Edge-Proxy prüfen & Bergfex-Vektorstil vorwärmen
@@ -11574,10 +11686,12 @@ function ensureSportdexMapLibreOverlayProtocols() {
       const demUrl = rewriteTileUrlForEdgeProxy(`https://tiles.mapterhorn.com/${key}.webp`);
       const res = await fetch(demUrl, abortController && abortController.signal ? { signal: abortController.signal } : undefined);
       if (!res.ok) {
-        if (res.status === 404) return { data: new ArrayBuffer(0) };
         throw new Error(`DEM HTTP ${res.status}`);
       }
       const buf = await res.arrayBuffer();
+      if (!buf || buf.byteLength === 0) {
+        throw new Error('Empty DEM response');
+      }
       cacheRawDemBytes(key, buf);
       return { data: buf.slice(0) };
     });
@@ -11921,10 +12035,10 @@ function recenterActive3DMap(map3d, bounds, opts = {}) {
     const container = typeof map3d.getContainer === 'function' ? map3d.getContainer() : null;
     const w = (container && container.clientWidth) ? container.clientWidth : 400;
     const h = (container && container.clientHeight) ? container.clientHeight : 280;
-    const topPad = Math.min(opts.top ?? 30, Math.round(h * 0.2));
-    const bottomPad = Math.min(opts.bottom ?? 30, Math.max(20, Math.round(h * 0.48)));
-    const leftPad = Math.min(opts.left ?? 30, Math.round(w * 0.2));
-    const rightPad = Math.min(opts.right ?? 55, Math.round(w * 0.22));
+    const topPad = Math.min(Math.max(opts.top ?? 40, Math.round(h * 0.14)), Math.round(h * 0.25));
+    const bottomPad = Math.min(Math.max(opts.bottom ?? 40, Math.round(h * 0.16)), Math.max(24, Math.round(h * 0.45)));
+    const leftPad = Math.min(Math.max(opts.left ?? 40, Math.round(w * 0.12)), Math.round(w * 0.22));
+    const rightPad = Math.min(Math.max(opts.right ?? 60, Math.round(w * 0.14)), Math.round(w * 0.24));
     const padding = { top: topPad, bottom: bottomPad, left: leftPad, right: rightPad };
 
     const curPitch = typeof map3d.getPitch === 'function' ? (map3d.getPitch() || 0) : 0;
@@ -11933,12 +12047,15 @@ function recenterActive3DMap(map3d, bounds, opts = {}) {
       const cam = map3d.cameraForBounds(bounds, {
         padding,
         bearing: curBearing,
-        maxZoom: 15.5
+        maxZoom: 13.5
       });
       if (cam && cam.center) {
+        // Im 3D-Terrain liegt das Gebirge höher als Meeresspiegel (z=0), daher bei Neigung leicht auszoomen
+        const pitchOffset = curPitch > 20 ? 0.75 : (curPitch > 5 ? 0.35 : 0.15);
+        const safeZoom = Math.max(5, Math.min(13.5, Number(cam.zoom || 12) - pitchOffset));
         map3d.flyTo({
           center: cam.center,
-          zoom: cam.zoom,
+          zoom: safeZoom,
           bearing: curBearing,
           pitch: curPitch,
           duration: 450
@@ -13004,12 +13121,14 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   const view3DWrap = document.createElement('div');
   view3DWrap.className = 'sportdex-3d-view-wrap';
   view3DWrap.id = 'sportdex-3d-canvas-container';
-  view3DWrap.style.cssText = 'position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; z-index: 2000 !important; background: #0f172a !important; overflow: hidden;';
+  const wrapBg = (baseType === 'bergfex') ? '#dce5d5' : '#1e293b';
+  view3DWrap.style.cssText = `position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; z-index: 2000 !important; background: ${wrapBg} !important; overflow: hidden;`;
 
   const stopBubble = (e) => { e.stopPropagation(); };
+  const stopContextMenu = (e) => { e.preventDefault(); e.stopPropagation(); };
   view3DWrap.addEventListener('wheel', stopBubble, { passive: false });
   view3DWrap.addEventListener('dblclick', stopBubble);
-  view3DWrap.addEventListener('contextmenu', stopBubble);
+  view3DWrap.addEventListener('contextmenu', stopContextMenu);
 
   container.appendChild(view3DWrap);
 
@@ -13033,18 +13152,12 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     ensureSportdexMapLibreOverlayProtocols();
     if (typeof maplibregl.config !== 'undefined') {
       maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS = 16;
-      if ('MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME' in maplibregl.config) {
-        maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME = 10;
-      }
-      if ('MAX_TILE_CACHE_ZOOM_LEVELS' in maplibregl.config) {
-        maplibregl.config.MAX_TILE_CACHE_ZOOM_LEVELS = 2;
-      }
     }
     if (typeof maplibregl.workerCount !== 'undefined') {
       maplibregl.workerCount = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 4));
     }
 
-    const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
+    const map3dStyle = (baseType === 'bergfex') ? getBergfex3DHybridStyle() : {
       version: 8,
       sources: {
         'base-raster': {
@@ -13068,7 +13181,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
           type: 'raster',
           source: 'base-raster',
           paint: {
-            'raster-opacity': 1.0
+            'raster-opacity': 1.0,
+            'raster-fade-duration': 0
           }
         }
       ]
@@ -13081,25 +13195,23 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       attributionControl: false,
       boxZoom: false,
       touchPitch: true,
-      dragRotate: {
-        around: 'pointer'
-      },
+      dragRotate: false, // Konsistente eigene Rechtsklick-/Shift-Drehung ohne Umkehr in der oberen Bildschirmhälfte
       renderWorldCopies: false,
       crossSourceCollisions: false,
-      cancelPendingTileRequestsWhileZooming: true, // Bricht veraltete Kacheln beim Zoomen/Drehen sofort ab
-      refreshExpiredTiles: false, // Verhindert unnötige Revalidierungs-Anfragen beim Schwenken
+      cancelPendingTileRequestsWhileZooming: true,
+      refreshExpiredTiles: false,
       collectResourceTiming: false,
-      maxParallelImageRequests: 16, // Voller paralleler Durchsatz für Vector, Hillshade & DEM
-      maxTileCacheSize: 120, // Begrenzt GPU-Texturen auf 201-Layer-Stilen, vermeidet VRAM-Stutters
-      pixelRatio: 1.0, // Normale 1:1 Standardauflösung
-      powerPreference: 'high-performance', // Aktiviert dedizierte GPU auf Dual-GPU-Laptops für maximale FPS
+      maxParallelImageRequests: 16,
+      maxTileCacheSize: 160,
+      pixelRatio: 1.0,
+      powerPreference: 'high-performance',
       style: map3dStyle,
       center: [centerLng, centerLat],
       zoom: zoomLevel,
       pitch: initialPitch,
       bearing: initialBearing,
       maxPitch: 55,
-      maxZoom: 17.5 // Nahtloses Hineinzoomen auf alpine Details ohne DEM-Stretching
+      maxZoom: 17.5
     });
 
     // Native, hardwarebeschleunigte Mausrad- & Trackpad-Zoomsteuerung aktivieren (gedämpft für flüssige Übergänge)
@@ -13133,63 +13245,6 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         });
       } catch (terrErr) {
         console.warn('MapLibre terrain source initialization:', terrErr);
-      }
-
-      // Adaptive LOD beim Drehen/Kippen/Ziehen: Alle ~70 Detail-Symbollayer (POIs, Straßenpfeile,
-      // Kontur-Zahlen, Zusatzlabels) kurz pausieren, während ALLE 3D-Gebäude, Höhenlinien,
-      // Wege & Gipfel-/Ortsnamen zu 100 % sichtbar bleiben -> enorme CPU-Entlastung pro Frame
-      if (baseType === 'bergfex') {
-        try {
-          const allLayers = (map3d.getStyle()?.layers || []);
-          const microLabelIds = allLayers
-            .filter((l) => {
-              if (!l || l.type !== 'symbol' || !l.id) return false;
-              const id = l.id;
-              if (
-                id.startsWith('peaks') ||
-                id.startsWith('saddle') ||
-                id.includes('mountain_pass') ||
-                id.includes('hut') ||
-                id.startsWith('label-city') ||
-                id.startsWith('label-town') ||
-                id.startsWith('label-place') ||
-                id.startsWith('countries') ||
-                id.startsWith('states') ||
-                id.startsWith('track-3d')
-              ) {
-                return false;
-              }
-              return true;
-            })
-            .map((l) => l.id);
-          if (microLabelIds.length > 0) {
-            let lodPaused = false;
-            let lodRestoreTimer = null;
-            const pauseMicroLabels = () => {
-              if (lodRestoreTimer) { clearTimeout(lodRestoreTimer); lodRestoreTimer = null; }
-              if (lodPaused) return;
-              lodPaused = true;
-              for (const lid of microLabelIds) {
-                try { if (map3d.getLayer(lid)) map3d.setLayoutProperty(lid, 'visibility', 'none'); } catch(e){}
-              }
-            };
-            const scheduleRestoreMicroLabels = () => {
-              if (!lodPaused) return;
-              if (lodRestoreTimer) clearTimeout(lodRestoreTimer);
-              lodRestoreTimer = setTimeout(() => {
-                lodPaused = false;
-                lodRestoreTimer = null;
-                for (const lid of microLabelIds) {
-                  try { if (map3d.getLayer(lid)) map3d.setLayoutProperty(lid, 'visibility', 'visible'); } catch(e){}
-                }
-              }, 110);
-            };
-            map3d.on('rotatestart', pauseMicroLabels);
-            map3d.on('pitchstart', pauseMicroLabels);
-            map3d.on('dragstart', pauseMicroLabels);
-            map3d.on('moveend', scheduleRestoreMicroLabels);
-          }
-        } catch(lodErr){}
       }
 
       // 2. Realistische 3D-Beleuchtung für 3D-Gebäude und Bergflanken
@@ -13335,26 +13390,30 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     if (zoomInBtn) zoomInBtn.addEventListener('click', handleZoomIn, true);
     if (zoomOutBtn) zoomOutBtn.addEventListener('click', handleZoomOut, true);
 
-    // Intuitive Shift + Left-Drag für Laptop-Touchpads & Mäuse (Neigen & Drehen ohne teures unproject)
+    // Konsistente Kamera-Drehung (Rechtsklick-Drag, Shift+Drag, Strg+Drag) über die gesamte Karte ohne Umkehr oben
     map3d.boxZoom.disable();
-    let isShiftDragging = false;
+    let isOrbitDragging = false;
     let startX = 0, startY = 0;
     let startPitch = 0, startBearing = 0;
     let dragRaf = null;
 
     const onMouseDown = (e) => {
-      if (e.shiftKey && e.button === 0) {
-        isShiftDragging = true;
+      const isRightDrag = e.button === 2 && !e.shiftKey;
+      const isShiftLeft = e.shiftKey && e.button === 0;
+      const isCtrlLeft = e.ctrlKey && e.button === 0;
+      if (isRightDrag || isShiftLeft || isCtrlLeft) {
+        isOrbitDragging = true;
         startX = e.clientX;
         startY = e.clientY;
         startPitch = map3d.getPitch();
         startBearing = map3d.getBearing();
         e.preventDefault();
+        e.stopPropagation();
       }
     };
 
     const onMouseMove = (e) => {
-      if (isShiftDragging) {
+      if (isOrbitDragging) {
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         const newBearing = startBearing + (dx * 0.42);
@@ -13372,8 +13431,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     };
 
     const onMouseUp = () => {
-      if (isShiftDragging) {
-        isShiftDragging = false;
+      if (isOrbitDragging) {
+        isOrbitDragging = false;
         if (dragRaf) {
           cancelAnimationFrame(dragRaf);
           dragRaf = null;
@@ -13381,9 +13440,18 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       }
     };
 
+    const onContextLost = (ev) => {
+      try { ev.preventDefault(); } catch(e){}
+    };
+    const onContextRestored = () => {
+      try { if (map3d) { map3d.resize(); map3d.triggerRepaint(); } } catch(e){}
+    };
+
     const canvasEl = map3d.getCanvas();
     if (canvasEl) {
       canvasEl.addEventListener('mousedown', onMouseDown, true);
+      canvasEl.addEventListener('webglcontextlost', onContextLost, false);
+      canvasEl.addEventListener('webglcontextrestored', onContextRestored, false);
     }
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
@@ -13411,6 +13479,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       } catch(e){}
       if (canvasEl) {
         canvasEl.removeEventListener('mousedown', onMouseDown, true);
+        canvasEl.removeEventListener('webglcontextlost', onContextLost, false);
+        canvasEl.removeEventListener('webglcontextrestored', onContextRestored, false);
       }
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -13418,7 +13488,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       if (zoomInBtn) zoomInBtn.removeEventListener('click', handleZoomIn, true);
       if (zoomOutBtn) zoomOutBtn.removeEventListener('click', handleZoomOut, true);
       view3DWrap.removeEventListener('dblclick', stopBubble);
-      view3DWrap.removeEventListener('contextmenu', stopBubble);
+      view3DWrap.removeEventListener('contextmenu', stopContextMenu);
       if (leafletMap) {
         try {
           leafletMap.scrollWheelZoom?.enable();
