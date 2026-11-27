@@ -201,10 +201,13 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
     const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf-8');
     const htmlCode = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
-    const proxyCode = fs.readFileSync(path.resolve(__dirname, '../functions/tiles/[[path]].js'), 'utf-8');
+    const proxyCode = fs.readFileSync(path.resolve(__dirname, '../worker.js'), 'utf-8');
+    const wranglerCode = fs.readFileSync(path.resolve(__dirname, '../wrangler.jsonc'), 'utf-8');
 
-    // 1. Edge tile proxy & SW support
-    expect(proxyCode).toContain('onRequestGet');
+    // 1. Edge tile proxy (Cloudflare Worker + Static Assets) & SW support
+    expect(wranglerCode).toContain('"main": "./worker.js"');
+    expect(wranglerCode).toContain('"binding": "ASSETS"');
+    expect(proxyCode).toContain('async fetch(request, env)');
     expect(proxyCode).toContain('https://tiles.bergfex.at');
     expect(proxyCode).toContain('https://tiles.mapterhorn.com');
     expect(proxyCode).toContain('X-Sportdex-Tile-Proxy');

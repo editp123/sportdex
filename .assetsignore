@@ -1,0 +1,14 @@
+# Von Cloudflare Static Assets Upload ausschließen
+worker.js
+wrangler.jsonc
+.assetsignore
+.git
+.github
+.gitignore
+.gitattributes
+node_modules
+scripts
+test
+scratch
+package.json
+package-lock.json
