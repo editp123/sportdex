@@ -11927,33 +11927,58 @@ function update3DStartFinishMarkers(map3d, coords) {
 }
 
 function recenterActive3DMap(map3d, bounds, opts = {}) {
-  if (!map3d || !Array.isArray(bounds) || bounds.length < 2) return false;
+  const hasTargetView = Array.isArray(opts.targetCenter) &&
+    opts.targetCenter.length >= 2 &&
+    !isNaN(opts.targetCenter[0]) &&
+    !isNaN(opts.targetCenter[1]) &&
+    typeof opts.targetZoom === 'number' &&
+    !isNaN(opts.targetZoom);
+  if (!map3d || (!hasTargetView && (!Array.isArray(bounds) || bounds.length < 2))) return false;
   try {
+    // Exakt selbe Ausrichtung wie im 2D-Modus: Neigung (pitch) und Drehung (bearing) zurücksetzen
+    if (hasTargetView && typeof map3d.flyTo === 'function') {
+      map3d.flyTo({
+        center: [opts.targetCenter[0], opts.targetCenter[1]],
+        zoom: opts.targetZoom,
+        bearing: 0,
+        pitch: 0,
+        duration: 450
+      });
+      return true;
+    }
+
     const container = typeof map3d.getContainer === 'function' ? map3d.getContainer() : null;
     const w = (container && container.clientWidth) ? container.clientWidth : 400;
     const h = (container && container.clientHeight) ? container.clientHeight : 280;
-    const topPad = Math.min(opts.top ?? 32, Math.round(h * 0.22));
-    const bottomPad = Math.min(opts.bottom ?? 32, Math.max(24, Math.round(h * 0.42)));
-    const leftPad = Math.min(opts.left ?? 32, Math.round(w * 0.18));
-    const rightPad = Math.min(opts.right ?? 50, Math.round(w * 0.22));
+    let topPad = Math.max(0, Math.round(opts.top ?? 30));
+    let bottomPad = Math.max(0, Math.round(opts.bottom ?? 30));
+    let leftPad = Math.max(0, Math.round(opts.left ?? 30));
+    let rightPad = Math.max(0, Math.round(opts.right ?? 55));
+    if (topPad + bottomPad > Math.max(40, h - 24)) {
+      const ratio = Math.max(40, h - 24) / Math.max(1, topPad + bottomPad);
+      topPad = Math.round(topPad * ratio);
+      bottomPad = Math.round(bottomPad * ratio);
+    }
+    if (leftPad + rightPad > Math.max(40, w - 24)) {
+      const ratio = Math.max(40, w - 24) / Math.max(1, leftPad + rightPad);
+      leftPad = Math.round(leftPad * ratio);
+      rightPad = Math.round(rightPad * ratio);
+    }
     const padding = { top: topPad, bottom: bottomPad, left: leftPad, right: rightPad };
 
-    const curPitch = typeof map3d.getPitch === 'function' ? (map3d.getPitch() || 0) : 0;
-    const curBearing = typeof map3d.getBearing === 'function' ? (map3d.getBearing() || 0) : 0;
     if (typeof map3d.cameraForBounds === 'function' && typeof map3d.flyTo === 'function') {
       const cam = map3d.cameraForBounds(bounds, {
         padding,
-        bearing: curBearing,
-        maxZoom: 14.3
+        bearing: 0,
+        maxZoom: 17
       });
       if (cam && cam.center) {
-        const pitchTrim = curPitch > 30 ? 0.25 : 0;
-        const safeZoom = Math.max(5, Math.min(14.3, Number(cam.zoom || 12.5) - pitchTrim));
+        const safeZoom = Math.max(2, Math.min(17, Number(cam.zoom ?? 12.5)));
         map3d.flyTo({
           center: cam.center,
           zoom: safeZoom,
-          bearing: curBearing,
-          pitch: curPitch,
+          bearing: 0,
+          pitch: 0,
           duration: 450
         });
         return true;
@@ -11962,7 +11987,7 @@ function recenterActive3DMap(map3d, bounds, opts = {}) {
     const midLng = (bounds[0][0] + bounds[1][0]) / 2;
     const midLat = (bounds[0][1] + bounds[1][1]) / 2;
     if (typeof map3d.flyTo === 'function') {
-      map3d.flyTo({ center: [midLng, midLat], bearing: curBearing, pitch: curPitch, duration: 450 });
+      map3d.flyTo({ center: [midLng, midLat], bearing: 0, pitch: 0, duration: 450 });
       return true;
     }
   } catch(e) {
@@ -24410,7 +24435,24 @@ function initEventListeners() {
     const isMapFullscreen = document.getElementById('map-container-wrapper')?.classList.contains('fullscreen-mode') ||
                             document.body.classList.contains('map-fullscreen-active');
 
+    // Zuerst identische 2D-Zentrierung berechnen, damit 3D exakt denselben Mittelpunkt, Zoom und Ausrichtung (Neigung/Drehung = 0) übernimmt
+    if (mapInstance) {
+      try { mapInstance.invalidateSize({ pan: false }); } catch (_) {}
+    }
+    fitMapToMobileVisibleTrack();
+
     if (active3DMapLibreInstance) {
+      let targetCenter = null;
+      let targetZoom = null;
+      if (mapInstance) {
+        try {
+          const c = mapInstance.getCenter();
+          const lz = mapInstance.getZoom();
+          if (c && !isNaN(c.lng) && !isNaN(c.lat)) targetCenter = [c.lng, c.lat];
+          if (lz !== undefined && !isNaN(lz)) targetZoom = Math.max(0, lz - 1);
+        } catch (_) {}
+      }
+
       let targetBounds3D = current3DTrackBounds;
       if (!targetBounds3D && activeTrackPolyline && typeof activeTrackPolyline.getBounds === 'function') {
         const b = activeTrackPolyline.getBounds();
@@ -24418,16 +24460,17 @@ function initEventListeners() {
           targetBounds3D = [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]];
         }
       }
-      if (targetBounds3D) {
+      if (targetCenter !== null || targetBounds3D) {
         const padOpts = (isMobileDetail && !isExpanded && !isMapFullscreen)
           ? { top: 25, bottom: Math.round(window.innerHeight * 0.58), left: 25, right: 55 }
           : { top: 30, bottom: 30, left: 30, right: 55 };
-        if (recenterActive3DMap(active3DMapLibreInstance, targetBounds3D, padOpts)) {
-          return;
-        }
+        recenterActive3DMap(active3DMapLibreInstance, targetBounds3D, {
+          ...padOpts,
+          targetCenter,
+          targetZoom
+        });
       }
     }
-    fitMapToMobileVisibleTrack();
   });
 
   document.getElementById('btn-toggle-km-markers')?.addEventListener('click', () => {

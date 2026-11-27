@@ -255,7 +255,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('cancelPendingTileRequestsWhileZooming: false');
     expect(appCode).toContain('webglcontextlost');
 
-    // 5. Balanced 3D recenter (does not zoom way out on normal tours and clamps padding safely)
+    // 5. 3D recenter resets pitch & bearing to 0 (2D orientation) and matches 2D center/zoom when supplied
     let capturedBoundsOpts = null;
     let flewTo = null;
     const mockMap3d = {
@@ -270,9 +270,16 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     };
     const ok = ctx.recenterActive3DMap(mockMap3d, [[13.0, 47.5], [13.1, 47.6]], { top: 30, bottom: 30, left: 30, right: 55 });
     expect(ok).toBe(true);
-    expect(capturedBoundsOpts.maxZoom).toBe(14.3);
+    expect(capturedBoundsOpts.bearing).toBe(0);
     expect(flewTo.zoom).toBe(13.8);
-    expect(flewTo.pitch).toBe(25);
-    expect(flewTo.bearing).toBe(15);
+    expect(flewTo.pitch).toBe(0);
+    expect(flewTo.bearing).toBe(0);
+
+    const okExact = ctx.recenterActive3DMap(mockMap3d, null, { targetCenter: [13.123, 47.456], targetZoom: 12 });
+    expect(okExact).toBe(true);
+    expect(flewTo.center).toEqual([13.123, 47.456]);
+    expect(flewTo.zoom).toBe(12);
+    expect(flewTo.pitch).toBe(0);
+    expect(flewTo.bearing).toBe(0);
   });
 });
