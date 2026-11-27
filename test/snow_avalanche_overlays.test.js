@@ -28,16 +28,11 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
   const bboxMatch = appJs.match(/const EAWS_REGION_COUNTRY_BBOX = \{[\s\S]*?\};/);
   const knownMatch = appJs.match(/const KNOWN_EAWS_SEASONAL_REGIONS = \[[\s\S]*?\];/);
   const geoBboxMatch = appJs.match(/const GEOSPHERE_SNOWGRID_BBOX = \[[\s\S]*?\];/);
-  const dwdBboxMatch = appJs.match(/const DWD_SNOW_BBOX = \[[\s\S]*?\];/);
-  const chBboxMatch = appJs.match(/const METEOSWISS_SNOW_BBOX = \[[\s\S]*?\];/);
-  const frBboxMatch = appJs.match(/const FR_NIVOSE_BBOX = \[[\s\S]*?\];/);
-  const itBboxMatch = appJs.match(/const SUEDTIROL_SNOW_BBOX = \[[\s\S]*?\];/);
   const noaaBoundsMatch = appJs.match(/const NOAA_NOHRSC_BOUNDS = \[[\s\S]*?\];/);
   const seBoundsMatch = appJs.match(/const SENORGE_BOUNDS = \[[\s\S]*?\];/);
   const euBboxMatch = appJs.match(/const EUROPE_ICON_EU_BBOX = \[[\s\S]*?\];/);
-  const natCacheMatch = appJs.match(/const SPORTDEX_NATIONAL_SNOW_CACHE = \{[\s\S]*?\};/);
   const staticCacheMatch = appJs.match(/const SPORTDEX_STATIC_SNOW_CACHE = \{[\s\S]*?\};/);
-  if (!bboxMatch || !knownMatch || !geoBboxMatch || !dwdBboxMatch || !chBboxMatch || !frBboxMatch || !itBboxMatch || !noaaBoundsMatch || !seBoundsMatch || !euBboxMatch || !natCacheMatch || !staticCacheMatch) {
+  if (!bboxMatch || !knownMatch || !geoBboxMatch || !noaaBoundsMatch || !seBoundsMatch || !euBboxMatch || !staticCacheMatch) {
     throw new Error('Overlay constants not found');
   }
 
@@ -46,14 +41,9 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
     const SPORTDEX_GEOSPHERE_CACHE = new Map();
     let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
     ${geoBboxMatch[0]}
-    ${dwdBboxMatch[0]}
-    ${chBboxMatch[0]}
-    ${frBboxMatch[0]}
-    ${itBboxMatch[0]}
     ${noaaBoundsMatch[0]}
     ${seBoundsMatch[0]}
     ${euBboxMatch[0]}
-    ${natCacheMatch[0]}
     ${staticCacheMatch[0]}
     const SPORTDEX_SNOW_TTL_MS = 60 * 60 * 1000;
     const SPORTDEX_AVALANCHE_TTL_MS = 30 * 60 * 1000;
@@ -83,14 +73,6 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
     ${extractJsFunction(appJs, 'getCachedGeoSphereSnowForBbox')}
     ${extractJsFunction(appJs, 'fetchGeoSphereSnowForBbox')}
     ${extractJsFunction(appJs, 'sampleGeoSphereSpatial')}
-    ${extractJsFunction(appJs, 'fetchGeoSphereOverviewStations')}
-    ${extractJsFunction(appJs, 'fetchDwdSnowStations')}
-    ${extractJsFunction(appJs, 'fetchMeteoSwissSnowStations')}
-    ${extractJsFunction(appJs, 'decodeMaybeGzipText')}
-    ${extractJsFunction(appJs, 'fetchMeteoFranceSnowStations')}
-    ${extractJsFunction(appJs, 'fetchSuedtirolSnowStations')}
-    ${extractJsFunction(appJs, 'buildNationalStationSpatialIndex')}
-    ${extractJsFunction(appJs, 'ensureNationalSnowStationsForBbox')}
     ${extractJsFunction(appJs, 'fetchStaticSnowGrid')}
     ${extractJsFunction(appJs, 'ensureStaticSnowGridsForBbox')}
     ${extractJsFunction(appJs, 'getCachedStaticSnowGrids')}
@@ -102,7 +84,6 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
     ${extractJsFunction(appJs, 'snowCmToRgba')}
     ${extractJsFunction(appJs, 'fillImageDataFromVertexGrid')}
     ${extractJsFunction(appJs, 'fillCanvas256FromVertex33')}
-    ${extractJsFunction(appJs, 'sampleNationalSnowField')}
     ${extractJsFunction(appJs, 'computeSnowFromNationalField')}
     ${extractJsFunction(appJs, 'renderSportdexSnowTile')}
     ${extractJsFunction(appJs, 'parseAvalancheDangerLevel')}
@@ -122,7 +103,6 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
     ({
       SPORTDEX_DEM_TILE_CACHE,
       SPORTDEX_GEOSPHERE_CACHE,
-      SPORTDEX_NATIONAL_SNOW_CACHE,
       sportdexTileToLon,
       sportdexTileToLat,
       decodeTerrariumElev,
@@ -130,14 +110,6 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
       sampleDemElevBilinear,
       fetchGeoSphereSnowForBbox,
       sampleGeoSphereSpatial,
-      fetchGeoSphereOverviewStations,
-      fetchDwdSnowStations,
-      fetchMeteoSwissSnowStations,
-      fetchMeteoFranceSnowStations,
-      fetchSuedtirolSnowStations,
-      buildNationalStationSpatialIndex,
-      ensureNationalSnowStationsForBbox,
-      sampleNationalSnowField,
       decodeStaticSnowPixel,
       sampleCombinedStaticSnowField,
       computeWmsSuppressionMask,
@@ -195,14 +167,16 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       expect(snippet).toContain('maxBoundsViscosity: 1.0');
     }
 
-    // Completely Open-Meteo-free snow overlay backed by official national services
+    // Completely Open-Meteo-free snow overlay backed by unified ICON-EU + NOAA GFS grids & GeoSphere/NOAA/seNorge
     expect(appJs).not.toContain('api.open-meteo.com/v1/forecast');
     expect(appJs).not.toContain('MODIS_Terra_L3_Snow_Extent_8Day');
+    expect(appJs).not.toContain('OBS_DEU_P1D_SH');
+    expect(appJs).not.toContain('ogd-smn_meta_stations.csv');
+    expect(appJs).not.toContain('NIVOSE/nivo_');
+    expect(appJs).not.toContain('mobility.api.opendatahub.com');
+    expect(appJs).toContain('data/snow-europe.png');
+    expect(appJs).toContain('data/snow-global.png');
     expect(appJs).toContain('snowgrid_cl-v2-1d-1km');
-    expect(appJs).toContain('OBS_DEU_P1D_SH');
-    expect(appJs).toContain('ogd-smn_meta_stations.csv');
-    expect(appJs).toContain('NIVOSE/nivo_');
-    expect(appJs).toContain('mobility.api.opendatahub.com');
     expect(appJs).toContain('seNorge_snow/sd/sd_latest.nc');
     expect(appJs).toContain('NOHRSC_Snow_Analysis');
     expect(appJs).toContain('data-overlay="snow"');
@@ -282,7 +256,7 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
           })
         };
       }
-      if (url.includes('tiles.mapterhorn.com')) {
+      if (url.includes('data/snow-') || url.includes('tiles.mapterhorn.com')) {
         return { status: 200, ok: true, blob: async () => ({}) };
       }
       return { ok: false, status: 404 };
@@ -305,32 +279,12 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(env.snowCmToRgba(0)[3]).toBe(0);
     expect(env.snowCmToRgba(10)[3]).toBeGreaterThan(150);
 
-    // Fetch all 5 national European providers (GeoSphere AT, DWD DE, MeteoSwiss CH, Météo-France FR, OpenDataHub BZ/IT) without Open-Meteo
-    const spatialIdx = await env.ensureNationalSnowStationsForBbox(44.5, 49.0, 5.5, 16.0, 7);
+    // Unified model (no external station networks or Open-Meteo) + DEM valley preservation
     expect(fetchCalls.some(u => u.includes('open-meteo'))).toBe(false);
-    const atSample = env.sampleNationalSnowField(spatialIdx, 47.55, 13.55);
-    expect(atSample).toBeTruthy();
-    expect(atSample.cm).toBeGreaterThan(15);
-    const chSample = env.sampleNationalSnowField(spatialIdx, 46.81, 9.84);
-    expect(chSample).toBeTruthy();
-    expect(chSample.cm).toBeCloseTo(32, 0);
-    expect(chSample.tempC).toBeCloseTo(-8.5, 1);
-    const frSample = env.sampleNationalSnowField(spatialIdx, 45.445, 6.978);
-    expect(frSample).toBeTruthy();
-    expect(frSample.cm).toBeCloseTo(64, 0);
-    expect(env.sampleNationalSnowField(spatialIdx, 46.021, 6.971)).toBeNull();
-    const itSample = env.sampleNationalSnowField(spatialIdx, 46.17, 11.44);
-    expect(itSample).toBeTruthy();
-    expect(itSample.cm).toBeCloseTo(28, 0);
-    const deSample = env.sampleNationalSnowField(spatialIdx, 47.77, 12.90);
-    expect(deSample).toBeTruthy();
-    expect(deSample.cm).toBeGreaterThan(0);
-
-    // Freezing valley basins keep continuous snow without artificial zero holes
-    const freezingValley = env.computeSnowFromNationalField({ cm: 8, refElev: 450, tempC: -2.0, maxStationCm: 10, coverage: 1 }, 160);
+    const freezingValley = env.computeSnowFromNationalField(null, 160, null, { cm: 8, refElev: 450, tempC: -2.0, maxStationCm: 10, coverage: 1 });
     expect(freezingValley && freezingValley[3]).toBeGreaterThan(130);
 
-    // GeoSphere 1km Rax lookup + smooth coverage weight + seamless blend
+    // GeoSphere 1km Rax lookup + smooth coverage weight + seamless blend with static model
     const geoGroup = await env.fetchGeoSphereSnowForBbox(47.72, 47.76, 15.75, 15.82);
     expect(geoGroup).toBeTruthy();
     const gsHit = env.sampleGeoSphereSpatial(geoGroup, 47.75, 15.80);
@@ -338,20 +292,18 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(gsHit.cm).toBeGreaterThan(20);
     expect(gsHit.weight).toBeGreaterThan(0);
     expect(env.sampleGeoSphereSpatial(geoGroup, 47.75, 15.99)).toBeNull();
-    const blended = env.computeSnowFromNationalField({ cm: 10, refElev: 800, tempC: 0, maxStationCm: 10, coverage: 1 }, 1600, { cm: 40, weight: 0.5 });
+    const blended = env.computeSnowFromNationalField(null, 1600, { cm: 40, weight: 0.5 }, { cm: 10, refElev: 800, tempC: 0, maxStationCm: 10, coverage: 1 });
     expect(blended && blended[3]).toBeGreaterThan(160);
 
-    // Static global PNG exists & data-pixel decoding + steep-cliff shedding + WMS suppression work accurately
+    // Static global PNG exists & data-pixel decoding + smooth alpine DEM scaling + WMS suppression work accurately
     expect(fs.existsSync(path.resolve(__dirname, '../data/snow-global.png'))).toBe(true);
     expect(appJs).toContain('data/snow-global.png');
     expect(appJs).toContain('data/snow-europe.png');
     const pxDecoded = env.decodeStaticSnowPixel(120, 120, 80); // >0 cm snow, below freezing, 2000m refElev
     expect(pxDecoded.cm).toBeGreaterThan(50);
     expect(pxDecoded.refElev).toBe(2000);
-    const gentleSlope = env.computeSnowFromNationalField(null, 2400, null, { cm: pxDecoded.cm, tempC: pxDecoded.tempC, refElev: 2000, maxStationCm: pxDecoded.cm, coverage: 1 }, 20, 0);
-    const cliffSlope = env.computeSnowFromNationalField(null, 2400, null, { cm: pxDecoded.cm, tempC: pxDecoded.tempC, refElev: 2000, maxStationCm: pxDecoded.cm, coverage: 1 }, 62, 0);
-    expect(gentleSlope && cliffSlope).toBeTruthy();
-    expect(cliffSlope[3]).toBeLessThanOrEqual(gentleSlope[3]);
+    const alpineUp = env.computeSnowFromNationalField(null, 2600, null, { cm: pxDecoded.cm, tempC: pxDecoded.tempC, refElev: 2000, maxStationCm: pxDecoded.cm, coverage: 1 }, 0);
+    expect(alpineUp && alpineUp[3]).toBeGreaterThan(170);
     expect(env.computeWmsSuppressionMask(45.0, -110.0)).toBeGreaterThan(0.9); // USA uses NOHRSC WMS
     expect(env.computeWmsSuppressionMask(28.0, 86.9)).toBe(0); // Himalaya uses global Data-PNG + DEM
     expect(env.computeWmsSuppressionMask(49.15, 20.1)).toBe(0); // High Tatras uses Data-PNG + DEM
@@ -456,14 +408,9 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       point: (x, y) => ({ x, y, add: (b) => ({ x: x + b.x, y: y + b.y }) })
     };
     const geoBboxMatch = appJs.match(/const GEOSPHERE_SNOWGRID_BBOX = \[[\s\S]*?\];/);
-    const dwdBboxMatch = appJs.match(/const DWD_SNOW_BBOX = \[[\s\S]*?\];/);
-    const chBboxMatch = appJs.match(/const METEOSWISS_SNOW_BBOX = \[[\s\S]*?\];/);
-    const frBboxMatch = appJs.match(/const FR_NIVOSE_BBOX = \[[\s\S]*?\];/);
-    const itBboxMatch = appJs.match(/const SUEDTIROL_SNOW_BBOX = \[[\s\S]*?\];/);
     const noaaBoundsMatch = appJs.match(/const NOAA_NOHRSC_BOUNDS = \[[\s\S]*?\];/);
     const seBoundsMatch = appJs.match(/const SENORGE_BOUNDS = \[[\s\S]*?\];/);
     const euBboxMatch = appJs.match(/const EUROPE_ICON_EU_BBOX = \[[\s\S]*?\];/);
-    const natCacheMatch = appJs.match(/const SPORTDEX_NATIONAL_SNOW_CACHE = \{[\s\S]*?\};/);
     const staticCacheMatch = appJs.match(/const SPORTDEX_STATIC_SNOW_CACHE = \{[\s\S]*?\};/);
     const viewportCode = `
       const L = __fakeL;
@@ -471,14 +418,9 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       const SPORTDEX_GEOSPHERE_CACHE = new Map();
       let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
       ${geoBboxMatch[0]}
-      ${dwdBboxMatch[0]}
-      ${chBboxMatch[0]}
-      ${frBboxMatch[0]}
-      ${itBboxMatch[0]}
       ${noaaBoundsMatch[0]}
       ${seBoundsMatch[0]}
       ${euBboxMatch[0]}
-      ${natCacheMatch[0]}
       ${staticCacheMatch[0]}
       const SPORTDEX_SNOW_TTL_MS = 60 * 60 * 1000;
       ${extractJsFunction(appJs, 'sportdexTileToLon')}
@@ -494,14 +436,6 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       ${extractJsFunction(appJs, 'getCachedGeoSphereSnowForBbox')}
       ${extractJsFunction(appJs, 'fetchGeoSphereSnowForBbox')}
       ${extractJsFunction(appJs, 'sampleGeoSphereSpatial')}
-      ${extractJsFunction(appJs, 'fetchGeoSphereOverviewStations')}
-      ${extractJsFunction(appJs, 'fetchDwdSnowStations')}
-      ${extractJsFunction(appJs, 'fetchMeteoSwissSnowStations')}
-      ${extractJsFunction(appJs, 'decodeMaybeGzipText')}
-      ${extractJsFunction(appJs, 'fetchMeteoFranceSnowStations')}
-      ${extractJsFunction(appJs, 'fetchSuedtirolSnowStations')}
-      ${extractJsFunction(appJs, 'buildNationalStationSpatialIndex')}
-      ${extractJsFunction(appJs, 'ensureNationalSnowStationsForBbox')}
       ${extractJsFunction(appJs, 'fetchStaticSnowGrid')}
       ${extractJsFunction(appJs, 'ensureStaticSnowGridsForBbox')}
       ${extractJsFunction(appJs, 'getCachedStaticSnowGrids')}
@@ -512,7 +446,6 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       ${extractJsFunction(appJs, 'downscaleSnowSampleWithDem')}
       ${extractJsFunction(appJs, 'snowCmToRgba')}
       ${extractJsFunction(appJs, 'fillImageDataFromVertexGrid')}
-      ${extractJsFunction(appJs, 'sampleNationalSnowField')}
       ${extractJsFunction(appJs, 'computeSnowFromNationalField')}
       ${extractJsFunction(appJs, 'createSportdexSnowTileLayer')}
       createSportdexSnowTileLayer();
@@ -521,7 +454,7 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       __fakeL: fakeL,
       fetch: mockFetch,
       document: { createElement: () => viewportCanvas },
-      createImageBitmap: async () => ({ close() {} }),
+      createImageBitmap: async () => ({ width: 256, height: 256, close() {} }),
       Map, Set, Date, Math, Array, Number, Promise, Error, AbortController, Float32Array, Uint8ClampedArray,
       setTimeout, clearTimeout, encodeURIComponent
     });

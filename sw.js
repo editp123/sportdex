@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sportdex-v63';
+const CACHE_NAME = 'sportdex-v65';
 
 const APP_SHELL = [
   './',

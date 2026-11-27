@@ -2,7 +2,7 @@ name: Update Global & Europe Snow Grids
 
 on:
   schedule:
-    - cron: '25 1,7,13,19 * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:

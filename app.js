@@ -9663,24 +9663,12 @@ const SPORTDEX_DEM_TILE_CACHE = new Map();
 const SPORTDEX_GEOSPHERE_CACHE = new Map();
 let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
 const GEOSPHERE_SNOWGRID_BBOX = [46.162, 9.395, 49.176, 17.381];
-const DWD_SNOW_BBOX = [47.15, 5.75, 55.15, 15.15];
-const METEOSWISS_SNOW_BBOX = [45.7, 5.85, 47.9, 10.6];
-const FR_NIVOSE_BBOX = [41.3, -1.8, 48.6, 9.6];
-const SUEDTIROL_SNOW_BBOX = [45.65, 10.35, 47.15, 12.55];
 const NOAA_NOHRSC_BOUNDS = [[24.0, -128.0], [54.0, -64.0]];
 const SENORGE_BOUNDS = [[57.7, 4.0], [71.5, 31.5]];
 const EUROPE_ICON_EU_BBOX = [29.5, -23.5, 70.5, 62.5];
 const SPORTDEX_STATIC_SNOW_CACHE = {
   global: { ts: 0, grid: null, promise: null, failedTs: 0 },
   europe: { ts: 0, grid: null, promise: null, failedTs: 0 }
-};
-const SPORTDEX_NATIONAL_SNOW_CACHE = {
-  at: { ts: 0, points: null, promise: null },
-  de: { ts: 0, points: null, promise: null },
-  ch: { ts: 0, points: null, promise: null, metaTs: 0, metaStations: null },
-  fr: { ts: 0, points: null, promise: null },
-  it: { ts: 0, points: null, promise: null },
-  index: { key: '', buckets: null, bucketStep: 0.5 }
 };
 const SPORTDEX_SNOW_TTL_MS = 60 * 60 * 1000;
 const SPORTDEX_AVALANCHE_TTL_MS = 30 * 60 * 1000;
@@ -10111,353 +10099,6 @@ function sampleGeoSphereSpatial(spatialOrGroup, lat, lon) {
   return best;
 }
 
-async function fetchGeoSphereOverviewStations() {
-  const slot = SPORTDEX_NATIONAL_SNOW_CACHE.at;
-  const now = Date.now();
-  if (slot.points && (now - slot.ts) < SPORTDEX_SNOW_TTL_MS) return slot.points;
-  if (slot.promise) return slot.promise;
-  if (typeof fetch !== 'function') return [];
-
-  slot.promise = (async () => {
-    const timeStr = await getGeoSphereLatestTimeStr();
-    const params = [];
-    for (let lat = 46.45; lat <= 48.95; lat += 0.35) {
-      for (let lon = 9.75; lon <= 17.1; lon += 0.45) {
-        params.push(`lat_lon=${lat.toFixed(2)},${lon.toFixed(2)}`);
-      }
-    }
-    const url = `https://dataset.api.hub.geosphere.at/v1/timeseries/historical/snowgrid_cl-v2-1d-1km?parameters=snow_depth&start=${encodeURIComponent(timeStr)}&end=${encodeURIComponent(timeStr)}&${params.join('&')}`;
-    const res = await sportdexFetchWithTimeout(url, 6500);
-    if (!res.ok) return slot.points || [];
-    const data = await res.json();
-    const pts = [];
-    for (const f of (Array.isArray(data?.features) ? data.features : [])) {
-      const coords = f?.geometry?.coordinates;
-      const rawVal = f?.properties?.parameters?.snow_depth?.data?.[0];
-      if (rawVal === null || rawVal === undefined) continue;
-      const rawM = Number(rawVal);
-      if (!Array.isArray(coords) || coords.length < 2 || !Number.isFinite(rawM)) continue;
-      pts.push({
-        lat: Number(coords[1]),
-        lon: Number(coords[0]),
-        elev: NaN,
-        cm: Math.max(0, rawM * 100),
-        tempC: NaN,
-        src: 'at'
-      });
-    }
-    slot.points = pts;
-    slot.ts = Date.now();
-    return pts;
-  })().catch(() => slot.points || []).finally(() => {
-    slot.promise = null;
-  });
-
-  return slot.promise;
-}
-
-async function fetchDwdSnowStations() {
-  const slot = SPORTDEX_NATIONAL_SNOW_CACHE.de;
-  const now = Date.now();
-  if (slot.points && (now - slot.ts) < SPORTDEX_SNOW_TTL_MS) return slot.points;
-  if (slot.promise) return slot.promise;
-  if (typeof fetch !== 'function') return [];
-
-  slot.promise = (async () => {
-    const sinceIso = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10) + 'T00:00:00Z';
-    const filter = encodeURIComponent(`ZEITSTEMPEL>='${sinceIso}'`);
-    const url = `https://cdc.dwd.de/geoserver/CDC/ows?service=WFS&version=2.0.0&request=GetFeature&typeName=CDC:OBS_DEU_P1D_SH&cql_filter=${filter}&outputFormat=application/json&count=2000`;
-    const res = await sportdexFetchWithTimeout(url, 6500);
-    if (!res.ok) return slot.points || [];
-    const data = await res.json();
-    const latestByCode = new Map();
-    for (const f of (Array.isArray(data?.features) ? data.features : [])) {
-      const p = f?.properties;
-      const coords = f?.geometry?.coordinates;
-      const wert = Number(p?.WERT);
-      if (!p?.SDO_CODE || !Array.isArray(coords) || coords.length < 2 || !Number.isFinite(wert) || wert < 0) continue;
-      const tsStr = String(p.ZEITSTEMPEL || '');
-      const prev = latestByCode.get(p.SDO_CODE);
-      if (!prev || tsStr > prev.tsStr) {
-        latestByCode.set(p.SDO_CODE, {
-          tsStr,
-          lat: Number(coords[1]),
-          lon: Number(coords[0]),
-          elev: Number.isFinite(Number(coords[2])) ? Number(coords[2]) : NaN,
-          cm: wert,
-          tempC: NaN,
-          src: 'de'
-        });
-      }
-    }
-    const pts = Array.from(latestByCode.values()).map(({ tsStr, ...rest }) => rest);
-    slot.points = pts;
-    slot.ts = Date.now();
-    return pts;
-  })().catch(() => slot.points || []).finally(() => {
-    slot.promise = null;
-  });
-
-  return slot.promise;
-}
-
-async function fetchMeteoSwissSnowStations() {
-  const slot = SPORTDEX_NATIONAL_SNOW_CACHE.ch;
-  const now = Date.now();
-  if (slot.points && (now - slot.ts) < 30 * 60 * 1000) return slot.points;
-  if (slot.promise) return slot.promise;
-  if (typeof fetch !== 'function') return [];
-
-  slot.promise = (async () => {
-    if (!slot.metaStations || (now - slot.metaTs) > 6 * 60 * 60 * 1000) {
-      const [invRes, stnRes] = await Promise.all([
-        sportdexFetchWithTimeout('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_datainventory.csv', 5500),
-        sportdexFetchWithTimeout('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv', 5500)
-      ]);
-      if (!invRes.ok || !stnRes.ok) return slot.points || [];
-      const [invTxt, stnTxt] = await Promise.all([invRes.text(), stnRes.text()]);
-      const snowAbbrs = new Set();
-      for (const line of invTxt.split(/\r?\n/)) {
-        if (line.includes(';htoauts0;')) {
-          const code = line.split(';')[0]?.trim();
-          if (code) snowAbbrs.add(code);
-        }
-      }
-      const stnLines = stnTxt.trim().split(/\r?\n/);
-      const hdr = (stnLines[0] || '').split(';');
-      const idxAbbr = hdr.indexOf('station_abbr');
-      const idxLat = hdr.indexOf('station_coordinates_wgs84_lat');
-      const idxLon = hdr.indexOf('station_coordinates_wgs84_lon');
-      const idxElev = hdr.indexOf('station_height_masl');
-      const metaList = [];
-      for (let i = 1; i < stnLines.length; i++) {
-        const cols = stnLines[i].split(';');
-        const abbr = cols[idxAbbr]?.trim();
-        if (!abbr || !snowAbbrs.has(abbr)) continue;
-        const lat = Number(cols[idxLat]);
-        const lon = Number(cols[idxLon]);
-        const elev = Number(cols[idxElev]);
-        if (Number.isFinite(lat) && Number.isFinite(lon)) {
-          metaList.push({ abbr, lat, lon, elev: Number.isFinite(elev) ? elev : NaN });
-        }
-      }
-      slot.metaStations = metaList;
-      slot.metaTs = Date.now();
-    }
-
-    const metaList = slot.metaStations || [];
-    const pts = [];
-    for (let i = 0; i < metaList.length; i += 24) {
-      const batch = metaList.slice(i, i + 24);
-      await Promise.all(batch.map(async (st) => {
-        const lo = st.abbr.toLowerCase();
-        try {
-          const r = await sportdexFetchWithTimeout(`https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/${lo}/ogd-smn_${lo}_t_now.csv`, 4500);
-          if (!r.ok) return;
-          const lines = (await r.text()).trim().split(/\r?\n/);
-          if (lines.length < 2) return;
-          const hdr = lines[0].split(';');
-          const hIdx = hdr.indexOf('htoauts0');
-          const tIdx = hdr.indexOf('tre200s0');
-          if (hIdx < 0) return;
-          for (let li = lines.length - 1; li >= 1; li--) {
-            const cols = lines[li].split(';');
-            const snowRaw = cols[hIdx];
-            if (snowRaw === '' || snowRaw === undefined) continue;
-            const cm = Number(snowRaw);
-            if (!Number.isFinite(cm) || cm < 0) continue;
-            const tempVal = tIdx >= 0 && cols[tIdx] !== '' ? Number(cols[tIdx]) : NaN;
-            pts.push({
-              lat: st.lat,
-              lon: st.lon,
-              elev: st.elev,
-              cm,
-              tempC: Number.isFinite(tempVal) ? tempVal : NaN,
-              src: 'ch'
-            });
-            break;
-          }
-        } catch (e) {}
-      }));
-    }
-    slot.points = pts;
-    slot.ts = Date.now();
-    return pts;
-  })().catch(() => slot.points || []).finally(() => {
-    slot.promise = null;
-  });
-
-  return slot.promise;
-}
-
-async function decodeMaybeGzipText(res) {
-  if (!res) return '';
-  if (typeof res.arrayBuffer === 'function') {
-    const ab = await res.arrayBuffer();
-    const u8 = new Uint8Array(ab);
-    if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b && typeof DecompressionStream === 'function') {
-      const ds = new DecompressionStream('gzip');
-      const stream = new Blob([u8]).stream().pipeThrough(ds);
-      return await new Response(stream).text();
-    }
-    if (typeof TextDecoder === 'function') return new TextDecoder('utf-8').decode(u8);
-  }
-  return typeof res.text === 'function' ? await res.text() : '';
-}
-
-async function fetchMeteoFranceSnowStations() {
-  const slot = SPORTDEX_NATIONAL_SNOW_CACHE.fr;
-  const now = Date.now();
-  if (slot.points && (now - slot.ts) < SPORTDEX_SNOW_TTL_MS) return slot.points;
-  if (slot.promise) return slot.promise;
-  if (typeof fetch !== 'function') return [];
-
-  slot.promise = (async () => {
-    const year = new Date().getUTCFullYear();
-    const res = await sportdexFetchWithTimeout(`https://meteofrance.s3.sbg.io.cloud.ovh.net/data/OBS/NIVOSE/nivo_${year}.csv.gz`, 7500);
-    if (!res.ok) return slot.points || [];
-    const txt = await decodeMaybeGzipText(res);
-    const lines = txt.trim().split(/\r?\n/);
-    if (lines.length < 2) return slot.points || [];
-
-    const hdr = lines[0].split(';');
-    const idxLat = hdr.indexOf('lat');
-    const idxLon = hdr.indexOf('lon');
-    const idxAlt = hdr.indexOf('Altitude');
-    const idxTime = hdr.indexOf('validity_time');
-    const idxT = hdr.indexOf('t');
-    const idxSnow = hdr.indexOf('ht_neige');
-    const idxName = hdr.indexOf('name');
-    if (idxLat < 0 || idxLon < 0 || idxSnow < 0) return slot.points || [];
-
-    // Nur aktuelle Messungen der letzten 10 Tage behalten (keine veralteten Vorsaison-Werte)
-    const cutoffIso = new Date(Date.now() - 10 * 86400000).toISOString();
-    const byStation = new Map();
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(';');
-      const tStr = cols[idxTime] || '';
-      if (tStr && tStr < cutoffIso) continue;
-      const rawM = Number(cols[idxSnow]);
-      const lat = Number(cols[idxLat]);
-      const lon = Number(cols[idxLon]);
-      if (!Number.isFinite(rawM) || rawM < 0 || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const key = cols[idxName] || `${lat.toFixed(3)}:${lon.toFixed(3)}`;
-      const prev = byStation.get(key);
-      if (!prev || tStr > prev.tStr) {
-        const alt = idxAlt >= 0 && cols[idxAlt] !== '' ? Number(cols[idxAlt]) : NaN;
-        const tK = idxT >= 0 && cols[idxT] !== '' ? Number(cols[idxT]) : NaN;
-        byStation.set(key, {
-          tStr,
-          lat,
-          lon,
-          elev: Number.isFinite(alt) ? alt : NaN,
-          cm: rawM * 100,
-          tempC: (Number.isFinite(tK) && tK > 100) ? (tK - 273.15) : NaN,
-          src: 'fr'
-        });
-      }
-    }
-    const pts = Array.from(byStation.values()).map(({ tStr, ...rest }) => rest);
-    slot.points = pts;
-    slot.ts = Date.now();
-    return pts;
-  })().catch(() => slot.points || []).finally(() => {
-    slot.promise = null;
-  });
-
-  return slot.promise;
-}
-
-async function fetchSuedtirolSnowStations() {
-  const slot = SPORTDEX_NATIONAL_SNOW_CACHE.it;
-  const now = Date.now();
-  if (slot.points && (now - slot.ts) < 30 * 60 * 1000) return slot.points;
-  if (slot.promise) return slot.promise;
-  if (typeof fetch !== 'function') return [];
-
-  slot.promise = (async () => {
-    const since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
-    const url = `https://mobility.api.opendatahub.com/v2/flat/MeteoStation/snow-level,snow_depth/latest?where=mvalidtime.gt.${since}T00:00:00.000%2B0000&limit=500`;
-    const res = await sportdexFetchWithTimeout(url, 6000);
-    if (!res.ok) return slot.points || [];
-    const data = await res.json();
-    const byCode = new Map();
-    for (const d of (Array.isArray(data?.data) ? data.data : [])) {
-      const x = Number(d?.scoordinate?.x);
-      const y = Number(d?.scoordinate?.y);
-      const val = Number(d?.mvalue);
-      const code = d?.scode || d?.sname || `${x}:${y}`;
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(val) || val < 0) continue;
-      const tsStr = String(d?.mvalidtime || '');
-      const prev = byCode.get(code);
-      if (!prev || tsStr > prev.tsStr) {
-        byCode.set(code, { tsStr, lat: y, lon: x, elev: NaN, cm: val, tempC: NaN, src: 'it' });
-      }
-    }
-    const pts = Array.from(byCode.values()).map(({ tsStr, ...rest }) => rest);
-    slot.points = pts;
-    slot.ts = Date.now();
-    return pts;
-  })().catch(() => slot.points || []).finally(() => {
-    slot.promise = null;
-  });
-
-  return slot.promise;
-}
-
-function buildNationalStationSpatialIndex() {
-  const { at, de, ch, fr, it, index } = SPORTDEX_NATIONAL_SNOW_CACHE;
-  const key = `${at.ts}:${de.ts}:${ch.ts}:${fr.ts}:${it.ts}`;
-  if (index.buckets && index.key === key) return index;
-
-  const bucketStep = 0.5;
-  const buckets = new Map();
-  const addAll = (arr) => {
-    if (!Array.isArray(arr)) return;
-    for (const st of arr) {
-      if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon) || !Number.isFinite(st.cm)) continue;
-      const bi = Math.floor(st.lat / bucketStep);
-      const bj = Math.floor(st.lon / bucketStep);
-      const bk = `${bi}:${bj}`;
-      let list = buckets.get(bk);
-      if (!list) {
-        list = [];
-        buckets.set(bk, list);
-      }
-      list.push(st);
-    }
-  };
-  addAll(at.points);
-  addAll(de.points);
-  addAll(ch.points);
-  addAll(fr.points);
-  addAll(it.points);
-
-  SPORTDEX_NATIONAL_SNOW_CACHE.index = { key, buckets, bucketStep };
-  return SPORTDEX_NATIONAL_SNOW_CACHE.index;
-}
-
-async function ensureNationalSnowStationsForBbox(latS, latN, lonW, lonE, zoom = 8) {
-  const tasks = [];
-  if (zoom <= 7 && sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, GEOSPHERE_SNOWGRID_BBOX, 0.5)) {
-    tasks.push(fetchGeoSphereOverviewStations());
-  }
-  if (sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, DWD_SNOW_BBOX, 0.5)) {
-    tasks.push(fetchDwdSnowStations());
-  }
-  if (sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, METEOSWISS_SNOW_BBOX, 0.5)) {
-    tasks.push(fetchMeteoSwissSnowStations());
-  }
-  if (sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, FR_NIVOSE_BBOX, 0.5)) {
-    tasks.push(fetchMeteoFranceSnowStations());
-  }
-  if (sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, SUEDTIROL_SNOW_BBOX, 0.5)) {
-    tasks.push(fetchSuedtirolSnowStations());
-  }
-  if (tasks.length > 0) await Promise.all(tasks);
-  return buildNationalStationSpatialIndex();
-}
-
 function snowCmToRgba(cm) {
   if (!Number.isFinite(cm) || cm <= 0.4) return [0, 0, 0, 0];
   // Farbskala synchron zur Kartenlegende: 2cm (#bae6fd) -> 25cm (#38bdf8) -> 1m (#2563eb) -> 2m+ (#9333ea)
@@ -10536,54 +10177,6 @@ function fillImageDataFromVertexGrid(canvas, width, height, vStep, vCols, vRows,
 
 function fillCanvas256FromVertex33(canvas, rV, gV, bV, aV) {
   return fillImageDataFromVertexGrid(canvas, 256, 256, 8, 33, 33, rV, gV, bV, aV);
-}
-
-function sampleNationalSnowField(spatialIdx, lat, lon) {
-  if (!spatialIdx || !spatialIdx.buckets || spatialIdx.buckets.size === 0) return null;
-  const bucketStep = spatialIdx.bucketStep || 0.5;
-  const bi0 = Math.floor(lat / bucketStep);
-  const bj0 = Math.floor(lon / bucketStep);
-  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-  const maxDistKm = 65;
-
-  let wSum = 0, cmSum = 0, elevSum = 0, elevWSum = 0, tempSum = 0, tempWSum = 0;
-  let maxStationCm = 0;
-  let nearestDistKm = Infinity;
-
-  for (let di = -1; di <= 1; di++) {
-    for (let dj = -1; dj <= 1; dj++) {
-      const list = spatialIdx.buckets.get(`${bi0 + di}:${bj0 + dj}`);
-      if (!list) continue;
-      for (const st of list) {
-        const dLatKm = (lat - st.lat) * 111.32;
-        const dLonKm = (lon - st.lon) * cosLat * 111.32;
-        const distKm = Math.hypot(dLatKm, dLonKm);
-        if (distKm > maxDistKm) continue;
-        if (distKm < nearestDistKm) nearestDistKm = distKm;
-        const w = 1 / (49 + distKm * distKm);
-        wSum += w;
-        cmSum += st.cm * w;
-        if (Number.isFinite(st.elev)) {
-          elevSum += st.elev * w;
-          elevWSum += w;
-        }
-        if (Number.isFinite(st.tempC)) {
-          tempSum += st.tempC * w;
-          tempWSum += w;
-        }
-        if (st.cm > maxStationCm) maxStationCm = st.cm;
-      }
-    }
-  }
-  if (wSum <= 0) return null;
-  const coverage = nearestDistKm <= 28 ? 1 : Math.max(0, 1 - (nearestDistKm - 28) / (maxDistKm - 28));
-  return {
-    cm: cmSum / wSum,
-    refElev: elevWSum > 0 ? (elevSum / elevWSum) : NaN,
-    tempC: tempWSum > 0 ? (tempSum / tempWSum) : NaN,
-    maxStationCm,
-    coverage
-  };
 }
 
 async function fetchStaticSnowGrid(slotKey, url, latSouth, lonWest, latNorth, lonEast) {
@@ -10769,52 +10362,34 @@ function downscaleSnowSampleWithDem(sample, pxElev, allowHighAlpineFallback = tr
   return cm;
 }
 
-function computeSnowFromNationalField(sample, pxElev, geoSample = null, bgSample = null, slopeDeg = NaN, wmsSuppress = 0) {
+function computeSnowFromNationalField(sample, pxElev, geoSample = null, bgSample = null, wmsSuppress = 0) {
   if (Number.isFinite(pxElev) && pxElev <= 0.5) return null;
   const hasGeo = !!(geoSample && geoSample.cm >= 0 && geoSample.weight > 0);
-  const hasStn = !!(sample && sample.coverage > 0);
   const hasBg = !!(bgSample && bgSample.coverage > 0);
-  if (!hasGeo && !hasStn && !hasBg) return null;
+  if (!hasGeo && !hasBg) return null;
 
-  let natCm = 0;
-  let natWeight = 0;
-  const stnWeight = hasStn ? sample.coverage : 0;
-  const stnCm = hasStn ? downscaleSnowSampleWithDem(sample, pxElev, true) : 0;
-
-  if (hasGeo && hasStn) {
+  let cm = 0;
+  let alphaScale = 0;
+  if (hasGeo && hasBg) {
     const gw = geoSample.weight;
-    const denom = gw + stnWeight;
-    natCm = denom > 0 ? ((geoSample.cm * gw + stnCm * stnWeight) / denom) : geoSample.cm;
-    natWeight = Math.min(1, gw + stnWeight);
-  } else if (hasGeo) {
-    natCm = geoSample.cm;
-    natWeight = geoSample.weight;
-  } else if (hasStn) {
-    natCm = stnCm;
-    natWeight = stnWeight;
-  }
-
-  let cm = natCm;
-  let alphaScale = natWeight;
-  if (hasBg) {
     const bgCm = downscaleSnowSampleWithDem(bgSample, pxElev, false);
     const bgVis = Math.max(0, 1 - wmsSuppress);
-    if (natWeight >= 0.999) {
-      cm = natCm;
+    if (gw >= 0.999) {
+      cm = geoSample.cm;
       alphaScale = 1;
-    } else if (natWeight > 0) {
-      cm = natCm * natWeight + bgCm * (1 - natWeight);
-      alphaScale = natWeight + (1 - natWeight) * bgVis;
     } else {
-      cm = bgCm;
-      alphaScale = bgVis;
+      cm = geoSample.cm * gw + bgCm * (1 - gw);
+      alphaScale = gw + (1 - gw) * bgVis;
     }
+  } else if (hasGeo) {
+    cm = geoSample.cm;
+    alphaScale = geoSample.weight;
+  } else {
+    cm = downscaleSnowSampleWithDem(bgSample, pxElev, false);
+    alphaScale = Math.max(0, 1 - wmsSuppress);
   }
 
   if (alphaScale <= 0.02) return null;
-  if (Number.isFinite(slopeDeg) && slopeDeg > 46) {
-    cm *= Math.max(0.18, 1 - (slopeDeg - 46) * 0.04);
-  }
 
   const rgba = snowCmToRgba(cm);
   if (alphaScale < 1 && rgba[3] > 0) {
@@ -10835,9 +10410,8 @@ async function renderSportdexSnowTile(canvas, coords) {
   const maxDemZ = Math.max(0, Math.min(12, Math.floor(z)));
   const demPromise = fetchSportdexDemTile(z, x, y, maxDemZ);
   const geoPromise = z >= 8 ? fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) : Promise.resolve(null);
-  const stnPromise = ensureNationalSnowStationsForBbox(latS, latN, lonW, lonE, z);
   const bgPromise = ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE);
-  const [dem, geoGroup, spatialIdx, staticGrids] = await Promise.all([demPromise, geoPromise, stnPromise, bgPromise]);
+  const [dem, geoGroup, staticGrids] = await Promise.all([demPromise, geoPromise, bgPromise]);
   if (canvas._detached) return;
   if (dem && Number.isFinite(dem.maxElev) && dem.maxElev <= 0.5) return;
 
@@ -10852,10 +10426,9 @@ async function renderSportdexSnowTile(canvas, coords) {
         const fy = ((dem.subY + vy / 32) / dem.scale) * dem.size - 0.5;
         pxElev = sampleDemElevBilinear(dem.elevs, dem.size, fx, fy);
       }
-      const stnSample = sampleNationalSnowField(spatialIdx, lat, lon);
       const geoSample = geoGroup ? sampleGeoSphereSpatial(geoGroup, lat, lon) : null;
       const bgSample = sampleCombinedStaticSnowField(staticGrids, lat, lon);
-      const rgba = computeSnowFromNationalField(stnSample, pxElev, geoSample, bgSample);
+      const rgba = computeSnowFromNationalField(null, pxElev, geoSample, bgSample);
       if (rgba) {
         const idx = vy * 33 + vx;
         rV[idx] = rgba[0]; gV[idx] = rgba[1]; bV[idx] = rgba[2]; aV[idx] = rgba[3];
@@ -11626,10 +11199,8 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         return sampleDemAtWorldTile(tx, ty);
       };
 
-      const paintCurrentState = (geoGroup = null, spatialIdx = null, staticGrids = null) => {
+      const paintCurrentState = (geoGroup = null, staticGrids = null) => {
         if (!this._canvas || !this._map || token !== this._renderToken) return;
-        const activeIdx = spatialIdx || buildNationalStationSpatialIndex();
-        const hasStnData = !!(activeIdx && activeIdx.buckets && activeIdx.buckets.size > 0);
         const activeStatic = staticGrids || getCachedStaticSnowGrids();
         const hasBgData = !!(activeStatic && (activeStatic.global || activeStatic.europe));
         const activeGeo = geoGroup || (z >= 8 ? getCachedGeoSphereSnowForBbox(
@@ -11638,26 +11209,12 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         ) : null);
         const hasActiveWms = Array.isArray(this._wmsLayers) && this._wmsLayers.length > 0 && z >= 4;
 
-        // Fehlende Stations-/Grid-Referenzhöhen (GeoSphere-Übersicht & Südtirol) einmalig aus geladenen DEM-Kacheln ergänzen
-        if (hasStnData) {
-          for (const arr of [SPORTDEX_NATIONAL_SNOW_CACHE.at.points, SPORTDEX_NATIONAL_SNOW_CACHE.it.points]) {
-            if (!Array.isArray(arr)) continue;
-            for (const st of arr) {
-              if (!Number.isFinite(st.elev)) {
-                const e = sampleDemAtLatLon(st.lat, st.lon);
-                if (Number.isFinite(e) && e > 0) st.elev = e;
-              }
-            }
-          }
-        }
-
-        // Grobes Stations- & Global-Raster (alle 8 px) vorab berechnen, danach Gelände + Steilheit + GeoSphere 1km fein auswerten
+        // Grobes Modell-Raster (alle 8 px) vorab berechnen, danach Gelände & GeoSphere 1km fein auswerten
         const metStep = 8;
         const metCols = Math.ceil(bmpW / metStep) + 1;
         const metRows = Math.ceil(bmpH / metStep) + 1;
-        const metSamples = new Array(metCols * metRows);
         const bgSamples = new Array(metCols * metRows);
-        if (hasStnData || hasBgData) {
+        if (hasBgData) {
           for (let my = 0; my < metRows; my++) {
             const by = Math.min(bmpH, my * metStep);
             const ty = (worldTopLeft.y + by * bmpScale) / 256;
@@ -11667,9 +11224,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
               const bx = Math.min(bmpW, mx * metStep);
               const tx = (worldTopLeft.x + bx * bmpScale) / 256;
               const lon = sportdexTileToLon(tx, z);
-              const cellIdx = my * metCols + mx;
-              if (hasStnData) metSamples[cellIdx] = sampleNationalSnowField(activeIdx, lat, lon);
-              if (hasBgData) bgSamples[cellIdx] = sampleCombinedStaticSnowField(activeStatic, lat, lon);
+              bgSamples[my * metCols + mx] = sampleCombinedStaticSnowField(activeStatic, lat, lon);
             }
           }
         }
@@ -11706,15 +11261,12 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
           };
         };
 
-        const demStepTiles = Math.max(1e-5, demScale / 256);
-
-        if (hasStnData || hasBgData || activeGeo) {
+        if (hasBgData || activeGeo) {
           for (let vy = 0; vy < vRows; vy++) {
             const by = Math.min(bmpH, vy * vStep);
             const ty = (worldTopLeft.y + by * bmpScale) / 256;
             if (ty < 0 || ty > worldScale) continue;
             const lat = (activeGeo || hasActiveWms) ? sportdexTileToLat(ty, z) : 0;
-            const stepMeters = z >= 10 ? Math.max(15, (40075017 * Math.cos((lat * Math.PI) / 180)) / (256 * Math.pow(2, demZ))) : 0;
             const mfy = Math.min(metRows - 1, vy / ratio);
             const my0 = Math.floor(mfy), my1 = Math.min(metRows - 1, my0 + 1);
             const mwy = mfy - my0;
@@ -11724,28 +11276,16 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
               const mx0 = Math.floor(mfx), mx1 = Math.min(metCols - 1, mx0 + 1);
               const mwx = mfx - mx0;
 
-              const metSample = hasStnData ? interpMetaGrid(metSamples, mx0, mx1, my0, my1, mwx, mwy) : null;
               const bgSample = hasBgData ? interpMetaGrid(bgSamples, mx0, mx1, my0, my1, mwx, mwy) : null;
-              if (!metSample && !bgSample && !activeGeo) continue;
+              if (!bgSample && !activeGeo) continue;
 
               const bx = Math.min(bmpW, vx * vStep);
               const tx = (worldTopLeft.x + bx * bmpScale) / 256;
               const pxElev = sampleDemAtWorldTile(tx, ty);
-              let slopeDeg = NaN;
-              if (z >= 10 && Number.isFinite(pxElev) && pxElev > 50 && stepMeters > 0) {
-                const eL = sampleDemAtWorldTile(tx - demStepTiles, ty);
-                const eR = sampleDemAtWorldTile(tx + demStepTiles, ty);
-                const eU = sampleDemAtWorldTile(tx, ty - demStepTiles);
-                const eD = sampleDemAtWorldTile(tx, ty + demStepTiles);
-                if (Number.isFinite(eL) && Number.isFinite(eR) && Number.isFinite(eU) && Number.isFinite(eD)) {
-                  const grad = Math.hypot((eR - eL) / (2 * stepMeters), (eD - eU) / (2 * stepMeters));
-                  slopeDeg = Math.atan(grad) * (180 / Math.PI);
-                }
-              }
               const lon = (activeGeo || hasActiveWms) ? sportdexTileToLon(tx, z) : 0;
               const geoSample = activeGeo ? sampleGeoSphereSpatial(activeGeo, lat, lon) : null;
               const wmsSuppress = hasActiveWms ? computeWmsSuppressionMask(lat, lon) : 0;
-              const rgba = computeSnowFromNationalField(metSample, pxElev, geoSample, bgSample, slopeDeg, wmsSuppress);
+              const rgba = computeSnowFromNationalField(null, pxElev, geoSample, bgSample, wmsSuppress);
               if (rgba) {
                 const idx = vy * vCols + vx;
                 rV[idx] = rgba[0]; gV[idx] = rgba[1]; bV[idx] = rgba[2]; aV[idx] = rgba[3];
@@ -11772,14 +11312,13 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       const lonE = sportdexTileToLon(txMax, z);
 
       paintCurrentState();
-      const [spatialIdx, geoGroup, staticGrids] = await Promise.all([
-        ensureNationalSnowStationsForBbox(latS, latN, lonW, lonE, z),
+      const [geoGroup, staticGrids] = await Promise.all([
         z >= 8 ? fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) : Promise.resolve(null),
         ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE),
         demTasks.length > 0 ? Promise.all(demTasks) : Promise.resolve()
       ]);
       if (token !== this._renderToken || !this._map) return;
-      paintCurrentState(geoGroup, spatialIdx, staticGrids);
+      paintCurrentState(geoGroup, staticGrids);
     }
   });
   return new SnowSeamlessLayer({ ...baseOpts });
