@@ -190,7 +190,9 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 180');
+    expect(appCode).toContain('maxTileCacheSize: 96');
+    expect(appCode).toContain('#bae6fd');
+    expect(swCode).toContain('sportdex-tiles-v2');
 
     // Dense 3D track thinning works accurately on [lng, lat] pairs
     const densePts = Array.from({ length: 2400 }, (_, i) => [13.0 + i * 0.0001, 47.5]);

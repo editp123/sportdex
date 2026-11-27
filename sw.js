@@ -1,6 +1,6 @@
-const CACHE_NAME = 'sportdex-v70';
-const TILE_CACHE_NAME = 'sportdex-tiles-v1';
-const MAX_TILE_CACHE_ENTRIES = 1800;
+const CACHE_NAME = 'sportdex-v71';
+const TILE_CACHE_NAME = 'sportdex-tiles-v2';
+const MAX_TILE_CACHE_ENTRIES = 600;
 let tileCacheWriteCounter = 0;
 
 const MAP_TILE_HOSTS = [
@@ -79,22 +79,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Persistenter Instant-Cache für Kartenkacheln & Mapterhorn DEM-Höhenmodelle (Direkt & Cloudflare /tiles/-Proxy)
+  // Persistenter Instant-Cache nur für saubere CORS/Same-Origin 200-Kacheln (niemals opaque Cache-Einträge mischen)
   const isProxiedTile = url.origin === self.location.origin && url.pathname.startsWith('/tiles/') && !url.pathname.endsWith('/_health');
-  if (isMapTileHostname(url.hostname) || isProxiedTile) {
+  if ((isMapTileHostname(url.hostname) || isProxiedTile) && event.request.mode !== 'no-cors') {
     const isStyleJson = url.pathname.endsWith('style.json');
     event.respondWith(
       caches.open(TILE_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(event.request);
         const networkPromise = fetch(event.request).then((networkResponse) => {
-          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-            cache.put(event.request, networkResponse.clone());
-            trimTileCacheIfNeeded();
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type !== 'opaque') {
+            try {
+              cache.put(event.request, networkResponse.clone()).catch(() => {});
+              trimTileCacheIfNeeded();
+            } catch (e) {}
           }
           return networkResponse;
         }).catch(() => null);
 
-        if (cached) {
+        if (cached && cached.type !== 'opaque' && cached.status === 200) {
           if (isStyleJson) event.waitUntil(networkPromise);
           return cached;
         }
