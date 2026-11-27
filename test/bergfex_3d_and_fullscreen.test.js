@@ -189,9 +189,8 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     // Dual-sharded hillshading & pruned unused overseas layers at init time
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
-    expect(appCode).toContain('cachedBergfex3DHybridStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 160');
+    expect(appCode).toContain('maxTileCacheSize: 180');
 
     // Dense 3D track thinning works accurately on [lng, lat] pairs
     const densePts = Array.from({ length: 2400 }, (_, i) => [13.0 + i * 0.0001, 47.5]);
@@ -201,7 +200,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(parsed.geojsonFeatures[0].geometry.coordinates.length).toBeLessThan(100);
   });
 
-  it('implements fast Bergfex 3D hybrid style, shared sportdex-dem protocol, stable MapLibre 4.7.1, consistent rotation, and terrain-safe recenter', () => {
+  it('uses pure vector Bergfex 3D style (no double raster labels), direct worker DEMs, consistent rotation, and balanced 3D recenter', () => {
     const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
     const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf-8');
     const htmlCode = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
@@ -217,12 +216,11 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(proxyCode).toContain('X-Sportdex-Tile-Proxy');
     expect(swCode).toContain("url.pathname.startsWith('/tiles/')");
 
-    // 2. Shared DEM byte cache & sportdex-dem:// protocol
+    // 2. Direct worker DEM loading (no main-thread addProtocol bottleneck) + shared pre-warm
     expect(appCode).toContain('SPORTDEX_RAW_DEM_BYTES_CACHE');
-    expect(appCode).toContain("addProtocol('sportdex-dem'");
-    expect(appCode).toContain('sportdex-dem://{z}/{x}/{y}');
+    expect(appCode).toContain('schedule3DPrewarm');
 
-    // 3. Fast Bergfex 3D Hybrid Style: raster base (all lines/contours/trails) + 3D buildings + floating peaks
+    // 3. Pure vector Bergfex 3D Style (NO baked raster base labels) + micro-fill/line/POI minzoom optimizations
     const mockStyle = {
       version: 8,
       sources: {
@@ -231,43 +229,48 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
       },
       layers: [
         { id: 'contour', type: 'line', source: 'contours' },
+        { id: 'sport-tennis', type: 'fill', source: 'vector_tiles' },
+        { id: 'steps', type: 'line', source: 'vector_tiles' },
         { id: 'road-oneway-arrow', type: 'symbol', source: 'vector_tiles' },
         { id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles', layout: { 'text-field': 'Peak' }, paint: { 'text-color': '#000' } },
         { id: 'buildings', type: 'fill-extrusion', source: 'vector_tiles', 'source-layer': 'building', paint: { 'fill-extrusion-height': 8 } }
       ]
     };
-    const hybrid = ctx.getBergfex3DHybridStyle(mockStyle);
-    expect(hybrid.sources['base-raster']).toBeDefined();
-    expect(hybrid.sources['contours']).toBeUndefined();
-    expect(hybrid.sources['global-terrain'].maxzoom).toBe(14);
-    expect(hybrid.layers.find((l) => l.id === 'buildings')?.type).toBe('fill-extrusion');
-    expect(hybrid.layers.find((l) => l.id === 'peaks-icon-high')?.layout['text-pitch-alignment']).toBe('viewport');
-    expect(hybrid.layers.find((l) => l.id === 'road-oneway-arrow')).toBeUndefined();
+    const vec3d = ctx.getBergfex3DVectorStyle(mockStyle);
+    expect(vec3d.sources['base-raster']).toBeUndefined();
+    expect(vec3d.sources['global-terrain'].tiles[0]).toContain('tiles.mapterhorn.com');
+    expect(vec3d.sources['global-terrain'].maxzoom).toBe(14);
+    expect(vec3d.layers.find((l) => l.id === 'buildings')?.minzoom).toBe(13);
+    expect(vec3d.layers.find((l) => l.id === 'sport-tennis')?.minzoom).toBe(13);
+    expect(vec3d.layers.find((l) => l.id === 'steps')?.minzoom).toBe(13);
+    expect(vec3d.layers.find((l) => l.id === 'road-oneway-arrow')?.minzoom).toBe(14);
+    expect(vec3d.layers.find((l) => l.id === 'peaks-icon-high')?.layout['text-pitch-alignment']).toBe('viewport');
 
-    // 4. Stable MapLibre 4.7.1 + WebGL context loss guard + unified non-inverted rotation
+    // 4. Stable MapLibre 4.7.1 + WebGL context loss guard + unified non-inverted rotation + keep in-flight tiles
     expect(htmlCode).toContain('maplibre-gl@4.7.1');
     expect(htmlCode).toContain('maplibre-gl-leaflet@0.0.22');
     expect(appCode).toContain('dragRotate: false');
+    expect(appCode).toContain('cancelPendingTileRequestsWhileZooming: false');
     expect(appCode).toContain('webglcontextlost');
 
-    // 5. Functional check on recenterActive3DMap: clamps padding AND backs off zoom slightly in tilted 3D terrain
+    // 5. Balanced 3D recenter (does not zoom way out on normal tours and clamps padding safely)
     let capturedBoundsOpts = null;
     let flewTo = null;
     const mockMap3d = {
-      getContainer: () => ({ clientWidth: 360, clientHeight: 220 }),
-      getPitch: () => 40,
-      getBearing: () => 25,
+      getContainer: () => ({ clientWidth: 800, clientHeight: 480 }),
+      getPitch: () => 25,
+      getBearing: () => 15,
       cameraForBounds: (_b, o) => {
         capturedBoundsOpts = o;
-        return { center: { lng: 13.05, lat: 47.55 }, zoom: 13.5 };
+        return { center: { lng: 13.05, lat: 47.55 }, zoom: 13.8 };
       },
       flyTo: (opts) => { flewTo = opts; }
     };
-    const ok = ctx.recenterActive3DMap(mockMap3d, [[13.0, 47.5], [13.1, 47.6]], { top: 25, bottom: 500, left: 25, right: 55 });
+    const ok = ctx.recenterActive3DMap(mockMap3d, [[13.0, 47.5], [13.1, 47.6]], { top: 30, bottom: 30, left: 30, right: 55 });
     expect(ok).toBe(true);
-    expect(capturedBoundsOpts.padding.top + capturedBoundsOpts.padding.bottom).toBeLessThan(220);
-    expect(flewTo.pitch).toBe(40);
-    expect(flewTo.bearing).toBe(25);
-    expect(flewTo.zoom).toBeLessThan(13.5);
+    expect(capturedBoundsOpts.maxZoom).toBe(14.3);
+    expect(flewTo.zoom).toBe(13.8);
+    expect(flewTo.pitch).toBe(25);
+    expect(flewTo.bearing).toBe(15);
   });
 });

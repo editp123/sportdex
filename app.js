@@ -9364,7 +9364,6 @@ function probeSportdexEdgeTileProxy() {
       if (res && res.ok && res.headers && res.headers.get('X-Sportdex-Tile-Proxy') === '1') {
         sportdexEdgeProxyOrigin = `${location.origin}/tiles`;
         cachedBergfex3DVectorStyle = null;
-        cachedBergfex3DHybridStyle = null;
         if (cachedBergfexVectorStyle) {
           applyEdgeProxyToBergfexStyle(cachedBergfexVectorStyle);
         }
@@ -9472,7 +9471,6 @@ function initBergfexVectorStyle() {
       applyEdgeProxyToBergfexStyle(style);
       cachedBergfexVectorStyle = style;
       cachedBergfex3DVectorStyle = null;
-      cachedBergfex3DHybridStyle = null;
       return style;
     })
     .catch(err => {
@@ -9539,15 +9537,26 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   pruneUnusedBergfexStyleEntries(style3d);
   applyEdgeProxyToBergfexStyle(style3d);
 
-  // 3D DEM Terrain-Quelle (geteilter sportdex-dem:// In-Memory + SW Cache, 512px WebP Terrarium bis Zoom 14)
+  // 3D DEM Terrain-Quelle direkt im MapLibre-Worker laden & dekodieren (kein Main-Thread-Flaschenhals via addProtocol)
   style3d.sources['global-terrain'] = {
     type: 'raster-dem',
-    tiles: ['sportdex-dem://{z}/{x}/{y}'],
+    tiles: [rewriteTileUrlForEdgeProxy('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp')],
     encoding: 'terrarium',
     tileSize: 512,
     minzoom: 5,
     maxzoom: 14
   };
+
+  const microFillIds = new Set([
+    'landuse-patterns', 'wetland-overlay', 'parking', 'sport', 'sport-running',
+    'sport-pitch', 'sport-tennis', 'sport-soccer', 'sport-golf', 'sport-volleyball',
+    'sport-horses', 'pier-poly', 'bridge-manmade', 'buildings-construction'
+  ]);
+  const microLineIds = new Set([
+    'landuse-border', 'military-outline', 'dam', 'pier-case', 'pier', 'steps',
+    'track-grid', 'rail-grid', 'summer toboggan', 'barriers', 'tree_row',
+    'tree_row_case', 'power-line', 'roads-private'
+  ]);
 
   if (Array.isArray(style3d.layers)) {
     style3d.layers.forEach(l => {
@@ -9572,7 +9581,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         }
         l.paint['fill-extrusion-opacity'] = 1;
       }
-      if (l.id === 'buildings-construction') {
+      if (microFillIds.has(l.id) || microLineIds.has(l.id)) {
         l.minzoom = Math.max(l.minzoom || 0, 13);
       }
 
@@ -9620,8 +9629,8 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         l.paint['text-halo-width'] = 1.0;
       }
 
-      // 2. Berggipfel, Bergnamen, Höhenangaben, Sättel, Hütten schweben im 3D-Gelände;
-      //    Mikro-POIs erst im Detailzoom (13.5+) laden, um 84 Symbol-Layer auf dem Terrain zu entlasten
+      // 2. Berggipfel, Bergnamen, Höhenangaben, Sättel, Hütten schweben rein als Vektor im 3D-Gelände;
+      //    Mikro-POIs erst im Detailzoom (14+) laden, um die Terrain-Symbolkollision drastisch zu entlasten
       if (l.type === 'symbol') {
         const id = l.id || '';
         const isFloating = (
@@ -9670,7 +9679,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           id === 'icons-sports'
         );
         if (isMicroDetailSymbol) {
-          l.minzoom = Math.max(l.minzoom || 0, 13.5);
+          l.minzoom = Math.max(l.minzoom || 0, 14);
         }
       }
     });
@@ -9680,116 +9689,6 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
     cachedBergfex3DVectorStyle = style3d;
   }
   return style3d;
-}
-
-let cachedBergfex3DHybridStyle = null;
-function getBergfex3DHybridStyle(overrideStyle = null) {
-  if (!overrideStyle && cachedBergfex3DHybridStyle) {
-    return cachedBergfex3DHybridStyle;
-  }
-  const vecStyle = getBergfex3DVectorStyle(overrideStyle);
-  const hybridLayers = [
-    {
-      id: 'map-background',
-      type: 'background',
-      paint: { 'background-color': '#dce5d5' }
-    },
-    {
-      id: 'base-layer',
-      type: 'raster',
-      source: 'base-raster',
-      paint: { 'raster-opacity': 1.0, 'raster-fade-duration': 0 }
-    }
-  ];
-
-  const floatingMountainLayers = [];
-  let buildingLayer = null;
-  if (vecStyle && Array.isArray(vecStyle.layers)) {
-    for (const l of vecStyle.layers) {
-      if (!l) continue;
-      if (l.id === 'buildings') {
-        buildingLayer = JSON.parse(JSON.stringify(l));
-      } else if (l.type === 'symbol' && l.source === 'vector_tiles') {
-        const id = l.id || '';
-        if (
-          id.startsWith('peaks') ||
-          id.startsWith('saddle') ||
-          id.includes('mountain_pass') ||
-          id.includes('hut') ||
-          id.includes('viewpoint') ||
-          id.includes('icon-cross')
-        ) {
-          floatingMountainLayers.push(JSON.parse(JSON.stringify(l)));
-        }
-      }
-    }
-  }
-
-  if (!buildingLayer) {
-    buildingLayer = {
-      id: 'buildings',
-      type: 'fill-extrusion',
-      source: 'vector_tiles',
-      'source-layer': 'building',
-      minzoom: 13,
-      paint: {
-        'fill-extrusion-height': 8,
-        'fill-extrusion-color': [
-          'interpolate', ['linear'], ['zoom'],
-          13, '#6e6e6e',
-          22, '#525252'
-        ],
-        'fill-extrusion-opacity': 1
-      }
-    };
-  }
-  hybridLayers.push(buildingLayer);
-  for (const sym of floatingMountainLayers) {
-    hybridLayers.push(sym);
-  }
-
-  const hybridStyle = {
-    version: 8,
-    sources: {
-      'base-raster': {
-        type: 'raster',
-        tiles: [
-          rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg'),
-          rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg')
-        ],
-        tileSize: 256,
-        maxzoom: 19
-      },
-      'vector_tiles': (vecStyle && vecStyle.sources && vecStyle.sources.vector_tiles)
-        ? { ...JSON.parse(JSON.stringify(vecStyle.sources.vector_tiles)), minzoom: 10, maxzoom: 14 }
-        : {
-            type: 'vector',
-            tiles: [
-              rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf'),
-              rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf')
-            ],
-            minzoom: 10,
-            maxzoom: 14
-          },
-      'global-terrain': {
-        type: 'raster-dem',
-        tiles: ['sportdex-dem://{z}/{x}/{y}'],
-        encoding: 'terrarium',
-        tileSize: 512,
-        minzoom: 5,
-        maxzoom: 14
-      }
-    },
-    layers: hybridLayers
-  };
-
-  if (vecStyle && vecStyle.sprite) hybridStyle.sprite = rewriteTileUrlForEdgeProxy(vecStyle.sprite);
-  if (vecStyle && vecStyle.glyphs) hybridStyle.glyphs = rewriteTileUrlForEdgeProxy(vecStyle.glyphs);
-
-  if (!overrideStyle && cachedBergfexVectorStyle) {
-    cachedBergfex3DHybridStyle = hybridStyle;
-  }
-  return hybridStyle;
 }
 
 // Sofort beim Start von Sportdex Edge-Proxy prüfen & Bergfex-Vektorstil vorwärmen
@@ -12035,10 +11934,10 @@ function recenterActive3DMap(map3d, bounds, opts = {}) {
     const container = typeof map3d.getContainer === 'function' ? map3d.getContainer() : null;
     const w = (container && container.clientWidth) ? container.clientWidth : 400;
     const h = (container && container.clientHeight) ? container.clientHeight : 280;
-    const topPad = Math.min(Math.max(opts.top ?? 40, Math.round(h * 0.14)), Math.round(h * 0.25));
-    const bottomPad = Math.min(Math.max(opts.bottom ?? 40, Math.round(h * 0.16)), Math.max(24, Math.round(h * 0.45)));
-    const leftPad = Math.min(Math.max(opts.left ?? 40, Math.round(w * 0.12)), Math.round(w * 0.22));
-    const rightPad = Math.min(Math.max(opts.right ?? 60, Math.round(w * 0.14)), Math.round(w * 0.24));
+    const topPad = Math.min(opts.top ?? 32, Math.round(h * 0.22));
+    const bottomPad = Math.min(opts.bottom ?? 32, Math.max(24, Math.round(h * 0.42)));
+    const leftPad = Math.min(opts.left ?? 32, Math.round(w * 0.18));
+    const rightPad = Math.min(opts.right ?? 50, Math.round(w * 0.22));
     const padding = { top: topPad, bottom: bottomPad, left: leftPad, right: rightPad };
 
     const curPitch = typeof map3d.getPitch === 'function' ? (map3d.getPitch() || 0) : 0;
@@ -12047,12 +11946,11 @@ function recenterActive3DMap(map3d, bounds, opts = {}) {
       const cam = map3d.cameraForBounds(bounds, {
         padding,
         bearing: curBearing,
-        maxZoom: 13.5
+        maxZoom: 14.3
       });
       if (cam && cam.center) {
-        // Im 3D-Terrain liegt das Gebirge höher als Meeresspiegel (z=0), daher bei Neigung leicht auszoomen
-        const pitchOffset = curPitch > 20 ? 0.75 : (curPitch > 5 ? 0.35 : 0.15);
-        const safeZoom = Math.max(5, Math.min(13.5, Number(cam.zoom || 12) - pitchOffset));
+        const pitchTrim = curPitch > 30 ? 0.25 : 0;
+        const safeZoom = Math.max(5, Math.min(14.3, Number(cam.zoom || 12.5) - pitchTrim));
         map3d.flyTo({
           center: cam.center,
           zoom: safeZoom,
@@ -13157,7 +13055,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       maplibregl.workerCount = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 4));
     }
 
-    const map3dStyle = (baseType === 'bergfex') ? getBergfex3DHybridStyle() : {
+    const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
       version: 8,
       sources: {
         'base-raster': {
@@ -13198,11 +13096,11 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       dragRotate: false, // Konsistente eigene Rechtsklick-/Shift-Drehung ohne Umkehr in der oberen Bildschirmhälfte
       renderWorldCopies: false,
       crossSourceCollisions: false,
-      cancelPendingTileRequestsWhileZooming: true,
+      cancelPendingTileRequestsWhileZooming: false, // Laufende Tiles fertig laden (SW-Cache!) statt Lücken beim Zoomen/Drehen
       refreshExpiredTiles: false,
       collectResourceTiming: false,
       maxParallelImageRequests: 16,
-      maxTileCacheSize: 160,
+      maxTileCacheSize: 180,
       pixelRatio: 1.0,
       powerPreference: 'high-performance',
       style: map3dStyle,
@@ -13227,12 +13125,12 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
     map3d.on('load', () => {
       map3d._sportdexLoaded = true;
-      // 1. Ultraschnelles 3D-Gelände (geteilter sportdex-dem:// In-Memory + SW + Edge-Cache, minzoom 5, maxzoom 14)
+      // 1. Ultraschnelles 3D-Gelände direkt im MapLibre-Worker (+ SW-Cache & Edge-Proxy)
       try {
         if (!map3d.getSource('global-terrain')) {
           map3d.addSource('global-terrain', {
             type: 'raster-dem',
-            tiles: ['sportdex-dem://{z}/{x}/{y}'],
+            tiles: [rewriteTileUrlForEdgeProxy('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp')],
             encoding: 'terrarium',
             tileSize: 512,
             minzoom: 5,
