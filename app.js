@@ -13190,14 +13190,10 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             id: 'track-3d-glow',
             type: 'line',
             source: 'track-3d-source',
-            layout: {
-              'line-cap': 'round',
-              'line-join': 'round'
-            },
             paint: {
               'line-color': '#ffffff',
-              'line-width': 8,
-              'line-opacity': 0.95
+              'line-width': 7,
+              'line-opacity': 0.85
             }
           });
 
@@ -13205,55 +13201,33 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             id: 'track-3d-line',
             type: 'line',
             source: 'track-3d-source',
-            layout: {
-              'line-cap': 'round',
-              'line-join': 'round'
-            },
             paint: {
               'line-color': ['get', 'color'],
-              'line-width': 5,
+              'line-width': 4.5,
               'line-opacity': 1.0
             }
           });
 
-          // Exakt identischer Richtungspfeil zur 2D-Karte (L.Symbol.arrowHead: pixelSize 5.5, headAngle 42°, Kontur 3px #0369a1 + 1.8px #bae6fd)
+          // Feine, elegante Richtungspfeile entlang der Strecke(n) - wie vorher, in besser sichtbarem Hellblau (#bae6fd)
           if (!map3d.hasImage('direction-arrow')) {
-            const scale = 4;
             const arrowCanvas = document.createElement('canvas');
-            arrowCanvas.width = 16 * scale;
-            arrowCanvas.height = 16 * scale;
+            arrowCanvas.width = 32;
+            arrowCanvas.height = 32;
             const actx = arrowCanvas.getContext('2d');
             actx.lineCap = 'round';
             actx.lineJoin = 'round';
 
-            const halfRad = (42 / 2) * (Math.PI / 180);
-            const wingLen = 5.5 * scale;
-            const dx = wingLen * Math.cos(halfRad);
-            const dy = wingLen * Math.sin(halfRad);
-            const cx = arrowCanvas.width / 2;
-            const cy = arrowCanvas.height / 2;
-            const tipX = cx + dx / 2;
-            const backX = cx - dx / 2;
-
-            actx.globalAlpha = 0.9;
-            actx.strokeStyle = '#0369a1';
-            actx.lineWidth = 3.0 * scale;
-            actx.beginPath();
-            actx.moveTo(backX, cy - dy);
-            actx.lineTo(tipX, cy);
-            actx.lineTo(backX, cy + dy);
-            actx.stroke();
-
-            actx.globalAlpha = 1.0;
+            // Offener Chevron-Pfeil (pixelSize: 4.5, headAngle: 40°, weight: 1.5)
+            // Tip bei (20.0, 16.0), Flügel bei (11.5, 12.9) und (11.5, 19.1)
             actx.strokeStyle = '#bae6fd';
-            actx.lineWidth = 1.8 * scale;
+            actx.lineWidth = 3.0; // 1.5 CSS px bei pixelRatio: 2
             actx.beginPath();
-            actx.moveTo(backX, cy - dy);
-            actx.lineTo(tipX, cy);
-            actx.lineTo(backX, cy + dy);
+            actx.moveTo(11.5, 12.9);
+            actx.lineTo(20.0, 16.0);
+            actx.lineTo(11.5, 19.1);
             actx.stroke();
 
-            map3d.addImage('direction-arrow', actx.getImageData(0, 0, arrowCanvas.width, arrowCanvas.height), { pixelRatio: scale });
+            map3d.addImage('direction-arrow', actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
           }
 
           map3d.addLayer({
@@ -23572,28 +23546,16 @@ async function renderHeatmap(toursToRender = null) {
     const poly = L.polyline(renderPts, { color: color, weight: 4, opacity: 0.85, smoothFactor: 0 }).addTo(heatmapMap);
     if (typeof L.polylineDecorator === 'function' && heatmapArrowLayerGroup) {
       const dec = L.polylineDecorator(poly, {
-        patterns: [
-          {
-            offset: 25,
-            repeat: 140,
-            symbol: L.Symbol.arrowHead({
-              pixelSize: 5.2,
-              headAngle: 42,
-              polygon: false,
-              pathOptions: { stroke: true, color: '#0369a1', weight: 2.8, opacity: 0.85 }
-            })
-          },
-          {
-            offset: 25,
-            repeat: 140,
-            symbol: L.Symbol.arrowHead({
-              pixelSize: 5.2,
-              headAngle: 42,
-              polygon: false,
-              pathOptions: { stroke: true, color: '#bae6fd', weight: 1.7, opacity: 1.0 }
-            })
-          }
-        ]
+        patterns: [{
+          offset: 25,
+          repeat: 140,
+          symbol: L.Symbol.arrowHead({
+            pixelSize: 4.5,
+            headAngle: 40,
+            polygon: false,
+            pathOptions: { stroke: true, color: '#bae6fd', weight: 1.5, opacity: 0.95 }
+          })
+        }]
       });
       heatmapArrowLayerGroup.addLayer(dec);
     }
@@ -26221,28 +26183,16 @@ function renderInteractiveMap(trackData, elevationProfile, tour) {
     if (typeof L.polylineDecorator === 'function') {
       // Pfeile direkt auf activeTrackPolyline setzen, damit sie exakt auf dem Weg bleiben
       const detailDecorator = L.polylineDecorator(activeTrackPolyline, {
-        patterns: [
-          {
-            offset: 25,
-            repeat: 110,
-            symbol: L.Symbol.arrowHead({
-              pixelSize: 5.5,
-              headAngle: 42,
-              polygon: false,
-              pathOptions: { stroke: true, color: '#0369a1', weight: 3.0, opacity: 0.9 }
-            })
-          },
-          {
-            offset: 25,
-            repeat: 110,
-            symbol: L.Symbol.arrowHead({
-              pixelSize: 5.5,
-              headAngle: 42,
-              polygon: false,
-              pathOptions: { stroke: true, color: '#bae6fd', weight: 1.8, opacity: 1.0 }
-            })
-          }
-        ]
+        patterns: [{
+          offset: 25,
+          repeat: 110,
+          symbol: L.Symbol.arrowHead({
+            pixelSize: 4.5,
+            headAngle: 40,
+            polygon: false,
+            pathOptions: { stroke: true, color: '#bae6fd', weight: 1.5, opacity: 0.95 }
+          })
+        }]
       });
       const syncDetailArrows = () => {
         if (!mapInstance) return;
