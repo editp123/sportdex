@@ -13190,10 +13190,14 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             id: 'track-3d-glow',
             type: 'line',
             source: 'track-3d-source',
+            layout: {
+              'line-cap': 'round',
+              'line-join': 'round'
+            },
             paint: {
               'line-color': '#ffffff',
-              'line-width': 7,
-              'line-opacity': 0.85
+              'line-width': 8,
+              'line-opacity': 0.95
             }
           });
 
@@ -13201,40 +13205,55 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             id: 'track-3d-line',
             type: 'line',
             source: 'track-3d-source',
+            layout: {
+              'line-cap': 'round',
+              'line-join': 'round'
+            },
             paint: {
               'line-color': ['get', 'color'],
-              'line-width': 4.5,
+              'line-width': 5,
               'line-opacity': 1.0
             }
           });
 
-          // Gut sichtbare, hellblaue Richtungspfeile mit feiner Kontur entlang der Strecke (synchron zu 2D)
+          // Exakt identischer Richtungspfeil zur 2D-Karte (L.Symbol.arrowHead: pixelSize 5.5, headAngle 42°, Kontur 3px #0369a1 + 1.8px #bae6fd)
           if (!map3d.hasImage('direction-arrow')) {
+            const scale = 4;
             const arrowCanvas = document.createElement('canvas');
-            arrowCanvas.width = 32;
-            arrowCanvas.height = 32;
+            arrowCanvas.width = 16 * scale;
+            arrowCanvas.height = 16 * scale;
             const actx = arrowCanvas.getContext('2d');
             actx.lineCap = 'round';
             actx.lineJoin = 'round';
 
-            // Kontrast-Kontur (#0369a1) unter hellem Eis-/Himmelblau (#bae6fd), damit der Pfeil auf #38bdf8 klar hervorsticht
+            const halfRad = (42 / 2) * (Math.PI / 180);
+            const wingLen = 5.5 * scale;
+            const dx = wingLen * Math.cos(halfRad);
+            const dy = wingLen * Math.sin(halfRad);
+            const cx = arrowCanvas.width / 2;
+            const cy = arrowCanvas.height / 2;
+            const tipX = cx + dx / 2;
+            const backX = cx - dx / 2;
+
+            actx.globalAlpha = 0.9;
             actx.strokeStyle = '#0369a1';
-            actx.lineWidth = 4.6;
+            actx.lineWidth = 3.0 * scale;
             actx.beginPath();
-            actx.moveTo(10.5, 11.8);
-            actx.lineTo(21.2, 16.0);
-            actx.lineTo(10.5, 20.2);
+            actx.moveTo(backX, cy - dy);
+            actx.lineTo(tipX, cy);
+            actx.lineTo(backX, cy + dy);
             actx.stroke();
 
+            actx.globalAlpha = 1.0;
             actx.strokeStyle = '#bae6fd';
-            actx.lineWidth = 2.8;
+            actx.lineWidth = 1.8 * scale;
             actx.beginPath();
-            actx.moveTo(10.5, 11.8);
-            actx.lineTo(21.2, 16.0);
-            actx.lineTo(10.5, 20.2);
+            actx.moveTo(backX, cy - dy);
+            actx.lineTo(tipX, cy);
+            actx.lineTo(backX, cy + dy);
             actx.stroke();
 
-            map3d.addImage('direction-arrow', actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+            map3d.addImage('direction-arrow', actx.getImageData(0, 0, arrowCanvas.width, arrowCanvas.height), { pixelRatio: scale });
           }
 
           map3d.addLayer({

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sportdex-v71';
+const CACHE_NAME = 'sportdex-v72';
 const TILE_CACHE_NAME = 'sportdex-tiles-v2';
 const MAX_TILE_CACHE_ENTRIES = 600;
 let tileCacheWriteCounter = 0;
