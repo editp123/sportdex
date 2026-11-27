@@ -1,4 +1,34 @@
-const CACHE_NAME = 'sportdex-v65';
+const CACHE_NAME = 'sportdex-v66';
+const TILE_CACHE_NAME = 'sportdex-tiles-v1';
+const MAX_TILE_CACHE_ENTRIES = 1800;
+let tileCacheWriteCounter = 0;
+
+const MAP_TILE_HOSTS = [
+  'tiles.bergfex.at',
+  'tiles-preview.bergfex.at',
+  'tile.opentopomap.org',
+  'server.arcgisonline.com',
+  'services.arcgisonline.com',
+  'tiles.mapterhorn.com',
+  'tile.waymarkedtrails.org'
+];
+
+function isMapTileHostname(hostname) {
+  return MAP_TILE_HOSTS.some((h) => hostname === h || hostname.endsWith('.' + h));
+}
+
+async function trimTileCacheIfNeeded() {
+  tileCacheWriteCounter++;
+  if (tileCacheWriteCounter % 40 !== 0) return;
+  try {
+    const cache = await caches.open(TILE_CACHE_NAME);
+    const keys = await cache.keys();
+    if (keys.length > MAX_TILE_CACHE_ENTRIES) {
+      const excess = keys.length - MAX_TILE_CACHE_ENTRIES;
+      await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+    }
+  } catch (e) {}
+}
 
 const APP_SHELL = [
   './',
@@ -32,7 +62,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== TILE_CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -46,6 +76,30 @@ self.addEventListener('fetch', (event) => {
 
   // Skip non-GET requests or Supabase/API calls
   if (event.request.method !== 'GET' || url.hostname.includes('supabase.co')) {
+    return;
+  }
+
+  // Persistenter Instant-Cache für Kartenkacheln & Mapterhorn DEM-Höhenmodelle (2D, 3D & Overlays)
+  if (isMapTileHostname(url.hostname)) {
+    const isStyleJson = url.pathname.endsWith('style.json');
+    event.respondWith(
+      caches.open(TILE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        const networkPromise = fetch(event.request).then((networkResponse) => {
+          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+            cache.put(event.request, networkResponse.clone());
+            trimTileCacheIfNeeded();
+          }
+          return networkResponse;
+        }).catch(() => null);
+
+        if (cached) {
+          if (isStyleJson) event.waitUntil(networkPromise);
+          return cached;
+        }
+        return (await networkPromise) || new Response('', { status: 504 });
+      })
+    );
     return;
   }
 

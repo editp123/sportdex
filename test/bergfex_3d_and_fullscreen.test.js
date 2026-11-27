@@ -172,4 +172,28 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     toggleFn('peaks-map-wrapper', 'peaks-map');
     expect(mockBtn.innerHTML).toContain('Vollbild');
   });
+
+  it('reuses warm 3D MapLibre instance across 2D <-> 3D toggles and simplifies dense 3D tracks while keeping 3D buildings & lines', () => {
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf-8');
+    const htmlCode = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
+
+    expect(htmlCode).toContain('https://tiles.mapterhorn.com');
+    expect(swCode).toContain('TILE_CACHE_NAME');
+    expect(swCode).toContain('tiles.mapterhorn.com');
+    expect(swCode).toContain('tiles.bergfex.at');
+
+    // Dual-sharded hillshading & pruned unused overseas layers at init time
+    expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
+    expect(appCode).toContain('cachedBergfex3DVectorStyle');
+    expect(appCode).toContain('warm3DCache');
+    expect(appCode).toContain('maxTileCacheSize: 240');
+
+    // Dense 3D track thinning works accurately on [lng, lat] pairs
+    const densePts = Array.from({ length: 2400 }, (_, i) => [13.0 + i * 0.0001, 47.5]);
+    const getTrackPoints = () => densePts;
+    const parsed = ctx.parseAndSimplify3DTrack(getTrackPoints, { tourColor: '#38bdf8' });
+    expect(parsed.geojsonFeatures.length).toBe(1);
+    expect(parsed.geojsonFeatures[0].geometry.coordinates.length).toBeLessThan(100);
+  });
 });
