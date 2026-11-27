@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import vm from 'vm';
+
+describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
+  let ctx;
+  beforeAll(() => {
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    ctx = {
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      L: {
+        divIcon: () => ({}),
+        Layer: { extend: () => function(){} },
+        TileLayer: function(){}
+      },
+      window: {
+        devicePixelRatio: 1,
+        addEventListener: () => {},
+        location: { search: '' }
+      },
+      document: {
+        addEventListener: () => {},
+        getElementById: () => null,
+        querySelectorAll: () => [],
+        createElement: () => ({ style: {} }),
+        body: { appendChild: () => {}, removeChild: () => {} }
+      },
+      console: console,
+      setTimeout: setTimeout,
+      clearTimeout: clearTimeout,
+      Math: Math,
+      Number: Number,
+      Array: Array,
+      Object: Object,
+      parseFloat: parseFloat,
+      parseInt: parseInt,
+      isNaN: isNaN,
+      Infinity: Infinity,
+      Blob: class {},
+      URL: { createObjectURL: () => '', revokeObjectURL: () => {} }
+    };
+    ctx.window.document = ctx.document;
+    ctx.window.localStorage = ctx.localStorage;
+    ctx.window.L = ctx.L;
+    vm.createContext(ctx);
+    vm.runInContext(appCode, ctx);
+  });
+
+  it('calculateElevationGainAndLossCore should calculate hysteresis correctly', () => {
+    const fn = ctx.calculateElevationGainAndLossCore;
+    expect(typeof fn).toBe('function');
+
+    // Simple profile: 1000 -> 1500 -> 1200 -> 1400 -> 900
+    const profile = [1000, 1100, 1300, 1500, 1400, 1200, 1300, 1400, 1100, 900];
+    const stats = fn(profile, 2.0);
+    expect(stats.ascent).toBe(700);
+    expect(stats.descent).toBe(800);
+  });
+
+  it('interpolateNewGpxPointElevation should interpolate points along the slope without adding hm', () => {
+    const fn = ctx.interpolateNewGpxPointElevation;
+    expect(typeof fn).toBe('function');
+
+    const p1 = { lat: 47.0, lon: 14.0, ele: 1000 };
+    const p2 = { lat: 47.0, lon: 14.02, ele: 1200 };
+
+    // Exactly halfway
+    const midEle = fn(p1, p2, 47.0, 14.01);
+    expect(midEle).toBeCloseTo(1100, 0);
+
+    // Quarter way
+    const qEle = fn(p1, p2, 47.0, 14.005);
+    expect(qEle).toBeCloseTo(1050, 0);
+  });
+
+  it('calculateEditorElevationStats should compute accurate ascent, descent, max and min elevation', () => {
+    const fn = ctx.calculateEditorElevationStats;
+    expect(typeof fn).toBe('function');
+
+    const points = [
+      { lat: 47.0, lon: 14.0, ele: 800 },
+      { lat: 47.01, lon: 14.01, ele: 1200 },
+      { lat: 47.02, lon: 14.02, ele: 1100 },
+      { lat: 47.03, lon: 14.03, ele: 1500 }
+    ];
+
+    const stats = fn(points, 2.0);
+    expect(stats.ascent).toBe(800);
+    expect(stats.descent).toBe(100);
+    expect(stats.maxEle).toBe(1500);
+    expect(stats.minEle).toBe(800);
+  });
+
+  it('getAccurateGpxFixStats should preserve baseline tour ascent when tour has 0 edits', () => {
+    const initSession = ctx.initGpxFixEditorSession;
+    const getStats = ctx.getAccurateGpxFixStats;
+
+    const points = [
+      { lat: 47.0, lon: 14.0, ele: 1000 },
+      { lat: 47.01, lon: 14.01, ele: 1500 },
+      { lat: 47.02, lon: 14.02, ele: 1300 },
+      { lat: 47.03, lon: 14.03, ele: 1800 }
+    ];
+
+    const mockTour = {
+      id: 999,
+      tourName: 'Test Tour',
+      distanz: 5.2,
+      aufstieg: 1000,
+      abstieg: 200
+    };
+
+    initSession(mockTour, points);
+    const stats = getStats(points);
+
+    expect(stats.ascent).toBe(1000);
+    expect(stats.descent).toBe(200);
+    expect(stats.dist).toBe(5.2);
+    expect(stats.maxEle).toBe(1800);
+    expect(stats.minEle).toBe(1000);
+  });
+
+  it('GPX Editor point deletion should update elevation stats without altering baseline', () => {
+    const initSession = ctx.initGpxFixEditorSession;
+    const getStats = ctx.getAccurateGpxFixStats;
+
+    // Mountain with a fake 50m drift spike:
+    // 1000 -> 1200 -> 1250 (spike) -> 1200 -> 1400
+    const points = [
+      { lat: 47.00, lon: 14.00, ele: 1000 },
+      { lat: 47.01, lon: 14.01, ele: 1200 },
+      { lat: 47.02, lon: 14.02, ele: 1250 }, // spike point
+      { lat: 47.03, lon: 14.03, ele: 1200 },
+      { lat: 47.04, lon: 14.04, ele: 1400 }
+    ];
+
+    const mockTour = {
+      id: 1000,
+      tourName: 'Spike Tour',
+      distanz: 4.0,
+      aufstieg: 450, // 250 + 200 = 450
+      abstieg: 50
+    };
+
+    initSession(mockTour, points);
+    const beforeStats = getStats(points);
+    expect(beforeStats.ascent).toBe(450);
+
+    // Delete the spike point (index 2)
+    const cleanedPoints = points.filter((_, idx) => idx !== 2);
+    const afterStats = getStats(cleanedPoints);
+
+    // After deleting the 50m spike, ascent reduces by exactly 50m
+    expect(afterStats.ascent).toBe(400);
+    expect(afterStats.descent).toBe(0);
+  });
+});

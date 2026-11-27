@@ -1,0 +1,50 @@
+name: Update Global & Europe Snow Grids
+
+on:
+  schedule:
+    - cron: '25 1,7,13,19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-snow-grid:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python & eccodes for DWD ICON-EU
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install eccodes, numpy & pillow
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeccodes0 libeccodes-dev
+          pip install --no-cache-dir eccodes numpy pillow
+
+      - name: Build Global Snow Grid (NOAA GFS 0.25deg)
+        run: node scripts/build-snow-grid.mjs
+
+      - name: Build Europe Snow Grid (DWD ICON-EU 7km)
+        run: python scripts/build_snow_europe.py
+
+      - name: Commit & push updated snow grids
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/snow-global.png data/snow-europe.png data/snow-meta.json
+          if git diff --cached --quiet; then
+            echo "No snow grid changes to commit"
+          else
+            git commit -m "chore: update global & Europe snow grids"
+            git push
+          fi

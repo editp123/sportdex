@@ -1,0 +1,2654 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a5f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SportDex">
+  <link rel="manifest" href="manifest.json">
+  <title>SportDex – Kletter- & Touren-Tagebuch</title>
+
+  <!-- Favicon / Browser-Symbol & App-Icons -->
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="icon" type="image/png" href="sportdex-logo.png">
+  <link rel="shortcut icon" href="favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+
+  <!-- Google Fonts (Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS für Karten -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <!-- Preconnect für schnelle Karten-Kacheln (Bergfex, Esri, OpenTopoMap) -->
+  <link rel="preconnect" href="https://tiles.bergfex.at" crossorigin>
+  <link rel="dns-prefetch" href="https://tiles.bergfex.at">
+  <link rel="preconnect" href="https://tiles-preview.bergfex.at" crossorigin>
+  <link rel="dns-prefetch" href="https://tiles-preview.bergfex.at">
+  <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+  <link rel="dns-prefetch" href="https://server.arcgisonline.com">
+  <link rel="preconnect" href="https://services.arcgisonline.com" crossorigin>
+  <link rel="dns-prefetch" href="https://services.arcgisonline.com">
+  <link rel="preconnect" href="https://a.tile.opentopomap.org" crossorigin>
+  <link rel="dns-prefetch" href="https://a.tile.opentopomap.org">
+  <link rel="preconnect" href="https://b.tile.opentopomap.org" crossorigin>
+  <link rel="dns-prefetch" href="https://b.tile.opentopomap.org">
+  <link rel="preconnect" href="https://c.tile.opentopomap.org" crossorigin>
+  <link rel="dns-prefetch" href="https://c.tile.opentopomap.org">
+  <link rel="preconnect" href="https://tile.waymarkedtrails.org" crossorigin>
+  <link rel="dns-prefetch" href="https://tile.waymarkedtrails.org">
+
+  <!-- Eigene Stylesheets -->
+  <link rel="stylesheet" href="style.css?v=14.21">
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Leaflet JS für GPX- & Satelliten-Karten -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <!-- Leaflet PolylineDecorator für Richtungspfeile -->
+  <script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js"></script>
+
+  <!-- Chart.js für Statistiken & interaktives Höhenprofil -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Supabase JS Client für Cloud-Sync & Authentifizierung -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- MapLibre GL für 3D-Geländeansicht & Vektorkarten (Weltweites DEM Höhenmodell & WebGL2) -->
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <!-- MapLibre GL Leaflet Plugin für hochauflösende Vektorkarten (Bergfex OSM style.json) -->
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
+
+  <!-- EXIF Reader für Foto-Geotagging auf Tourenkarten -->
+  <script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
+
+  <!-- HEIC/HEIF Konverter für Apple iPhone Fotos (asynchron geladen) -->
+  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" defer></script>
+</head>
+<body data-active-tab="klettern">
+  <!-- Desktop / Tablet Header -->
+  <header class="header" id="header">
+    <div class="header-brand">
+      <div class="header-logo" id="header-profile-logo">
+        <img src="sportdex-logo.png" alt="Sportdex" class="header-logo-img">
+      </div>
+    </div>
+
+    <!-- Header Search Bar -->
+    <div class="header-search-wrap">
+      <div class="header-search-box">
+        <span class="header-search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </span>
+        <input type="text" id="header-search-input" class="header-search-input" placeholder="Klettereien durchsuchen..." autocomplete="off">
+        <button type="button" id="header-search-clear" class="header-search-clear-btn" style="display: none;" title="Suche leeren">
+          <svg viewBox="0 0 24 24" width="12" height="12" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="header-right desktop-nav">
+      <button class="header-nav-btn active" data-tab="klettern">
+        <i data-lucide="mountain-snow" style="width: 18px; height: 18px;"></i> Klettereien
+      </button>
+      <button class="header-nav-btn" data-tab="touren">
+        <i data-lucide="footprints" style="width: 18px; height: 18px;"></i> Touren
+      </button>
+
+      <!-- Dropdown Menü für Statistiken, Jahresrückblick & Einstellungen -->
+      <div class="header-dropdown-wrap" id="header-dropdown-wrap">
+        <button class="header-nav-btn dropdown-btn" id="menu-dropdown-toggle" type="button" aria-haspopup="true" aria-expanded="false" title="Menü">
+          <i data-lucide="menu" style="width: 20px; height: 20px;"></i>
+        </button>
+        <div class="header-dropdown-menu" id="header-dropdown-menu">
+          <button class="header-dropdown-item" data-tab="statistiken" type="button">
+            <i data-lucide="bar-chart-2" style="width: 16px; height: 16px;"></i> Statistiken
+          </button>
+          <button class="header-dropdown-item" data-tab="jahresrueckblick" type="button">
+            <i data-lucide="sparkles" style="width: 16px; height: 16px;"></i> Jahresrückblick
+          </button>
+          <button class="header-dropdown-item" data-tab="einstellungen" type="button">
+            <i data-lucide="settings" style="width: 16px; height: 16px;"></i> Einstellungen
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-layout">
+    <!-- Mobile Aktivitäten Top-Leiste (Nur auf Mobilgeräten sichtbar) -->
+    <div class="mobile-activities-header" id="mobile-activities-header">
+      <div class="mobile-activities-bar">
+        <div class="mobile-activities-segmented">
+          <button type="button" class="mobile-seg-btn active" id="mobile-seg-klettern" onclick="switchMobileActivityTab('klettern')">
+            <i data-lucide="mountain-snow" style="width: 15px; height: 15px;"></i>
+            <span>Klettereien</span>
+          </button>
+          <button type="button" class="mobile-seg-btn" id="mobile-seg-touren" onclick="switchMobileActivityTab('touren')">
+            <i data-lucide="footprints" style="width: 15px; height: 15px;"></i>
+            <span>Touren</span>
+          </button>
+        </div>
+        <div class="mobile-activities-actions">
+          <button type="button" class="mobile-act-btn" id="mobile-btn-search-toggle" onclick="toggleMobileActivitiesSearch()" title="Aktivitäten suchen">
+            <i data-lucide="search" style="width: 17px; height: 17px;"></i>
+          </button>
+          <button type="button" class="mobile-act-btn plus-btn" id="mobile-btn-add-activity" onclick="handleMobileAddActivity(event)" title="Aktivität hinzufügen">
+            <i data-lucide="plus" style="width: 19px; height: 19px;"></i>
+          </button>
+        </div>
+      </div>
+      
+      <!-- Aufklappbare Mobile Suchleiste -->
+      <div class="mobile-search-bar-expand" id="mobile-search-bar-expand" style="display: none;">
+        <div class="mobile-search-input-wrap">
+          <i data-lucide="search" class="mobile-search-inner-icon"></i>
+          <input type="text" id="mobile-activity-search-input" placeholder="Klettereien suchen..." autocomplete="off">
+        </div>
+      </div>
+    </div>
+    <!-- Klettern Section -->
+    <div id="tab-klettern" class="tab-content active">
+      <!-- Linke Seitenleiste: Kletterprotokoll & Kletterei erfassen -->
+      <aside class="touren-sidebar klettern-sidebar">
+        <nav class="touren-nav-list">
+          <!-- 1. Feld: Kletterprotokoll -->
+          <button type="button" class="touren-nav-item active" id="btn-nav-kletterprotokoll">
+            <div class="touren-nav-item-left">
+              <i data-lucide="mountain-snow" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Kletterprotokoll</span>
+            </div>
+          </button>
+
+          <!-- 2. Feld: Kletterei erfassen (öffnet direkt das Modal) -->
+          <button type="button" class="touren-nav-item" id="btn-nav-climb-erfassen">
+            <div class="touren-nav-item-left">
+              <i data-lucide="plus-circle" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Kletterei erfassen</span>
+            </div>
+          </button>
+        </nav>
+      </aside>
+
+      <section class="kletter-protocol-card" id="kletter-protocol-card">
+        <div class="card-heading-split protocol-heading">
+          <div class="card-heading-left">
+            <h2 class="card-heading-text">Kletterprotokoll</h2>
+          </div>
+          <div class="card-heading-right">
+            <span class="list-count" id="location-display">0 Einheiten</span>
+            <button type="button" class="list-action-btn" id="btn-filter-climbs" title="Kletterfilter" aria-label="Kletterfilter">
+              <i data-lucide="sliders-horizontal" style="width: 18px; height: 18px;"></i>
+              <span class="filter-active-dot" id="dot-filter-climbs" style="display: none;"></span>
+            </button>
+            <button type="button" class="list-action-btn" id="btn-edit-climbs" title="Klettereien bearbeiten / auswählen" aria-label="Bearbeiten">
+              <i data-lucide="check-square" style="width: 18px; height: 18px;"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="day-navigation">
+          <button class="day-nav-btn" id="first-day" title="Zum ältesten Tag"><i data-lucide="chevrons-left" style="width: 18px; height: 18px;"></i></button>
+          <button class="day-nav-btn" id="prev-day" title="Vorheriger Tag"><i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i></button>
+          <span class="day-nav-label" id="day-label">Alle Tage</span>
+          <button class="day-nav-btn" id="next-day" title="Nächster Tag"><i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i></button>
+          <button class="day-nav-btn" id="last-day" title="Zu Alle Tage"><i data-lucide="chevrons-right" style="width: 18px; height: 18px;"></i></button>
+        </div>
+
+        <div id="entries-list" class="entries-container"></div>
+      </section>
+    </div>
+
+    <!-- Touren Section -->
+    <div id="tab-touren" class="tab-content">
+      <!-- Linke Seitenleiste: Tourenprotokoll & Tour erfassen -->
+      <aside class="touren-sidebar">
+        <nav class="touren-nav-list">
+          <!-- 1. Feld: Tourenprotokoll -->
+          <button type="button" class="touren-nav-item active" id="btn-nav-tourenprotokoll">
+            <div class="touren-nav-item-left">
+              <i data-lucide="footprints" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Tourenprotokoll</span>
+            </div>
+          </button>
+
+          <!-- 2. Feld: Tour erfassen mit aufklappbaren Unterfeldern -->
+          <div class="touren-nav-group" id="group-nav-tour-erfassen">
+            <button type="button" class="touren-nav-item touren-nav-accordion-btn" id="btn-nav-tour-erfassen">
+              <div class="touren-nav-item-left">
+                <i data-lucide="plus-circle" class="touren-nav-icon"></i>
+                <span class="touren-nav-label">Tour erfassen</span>
+              </div>
+              <i data-lucide="chevron-down" class="touren-nav-chevron"></i>
+            </button>
+
+            <!-- Unterfelder (erscheinen bei Klick auf 'Tour erfassen') -->
+            <div class="touren-nav-sublist" id="touren-nav-sublist">
+              <!-- Unterfeld 1: Manuell eintragen -->
+              <button type="button" class="touren-sub-item" id="btn-action-manuell-eintragen">
+                Manuell eintragen
+              </button>
+
+              <!-- Unterfeld 2: GPX importieren -->
+              <button type="button" class="touren-sub-item" id="btn-action-gpx-importieren">
+                GPX importieren
+              </button>
+            </div>
+          </div>
+        </nav>
+
+        <!-- Unsichtbares File-Input für GPX-Import -->
+        <input type="file" id="gpx-file-input" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" style="display: none;">
+      </aside>
+
+      <section class="touren-protocol-card" id="touren-protocol-card">
+        <div class="card-heading-split protocol-heading">
+          <div class="card-heading-left">
+            <h2 class="card-heading-text">Tourenprotokoll</h2>
+          </div>
+          <div class="card-heading-right">
+            <span class="list-count" id="tour-count-display">0 Touren</span>
+            <button type="button" class="list-action-btn" id="btn-filter-tours" title="Tourenfilter" aria-label="Tourenfilter">
+              <i data-lucide="sliders-horizontal" style="width: 18px; height: 18px;"></i>
+              <span class="filter-active-dot" id="dot-filter-tours" style="display: none;"></span>
+            </button>
+            <button type="button" class="list-action-btn" id="btn-edit-tours" title="Touren bearbeiten / auswählen" aria-label="Bearbeiten">
+              <i data-lucide="check-square" style="width: 18px; height: 18px;"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="day-navigation">
+          <button class="day-nav-btn" id="first-day-tour" title="Zum ältesten Tag"><i data-lucide="chevrons-left" style="width: 18px; height: 18px;"></i></button>
+          <button class="day-nav-btn" id="prev-day-tour" title="Vorheriger Tag"><i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i></button>
+          <span class="day-nav-label" id="day-label-tour">Alle Tage</span>
+          <button class="day-nav-btn" id="next-day-tour" title="Nächster Tag"><i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i></button>
+          <button class="day-nav-btn" id="last-day-tour" title="Zu Alle Tage"><i data-lucide="chevrons-right" style="width: 18px; height: 18px;"></i></button>
+        </div>
+
+        <div id="tours-list" class="entries-container"></div>
+      </section>
+    </div>
+
+    <!-- Statistiken Section -->
+    <div id="tab-statistiken" class="tab-content">
+      <!-- Mobile Statistiken Top-Leiste (Nur auf Mobilgeräten sichtbar) -->
+      <div class="mobile-stats-header" id="mobile-stats-header">
+        <div class="mobile-stats-bar">
+          <div class="mobile-stats-segmented">
+            <button type="button" class="mobile-seg-btn active" id="mobile-stats-seg-klettern" onclick="switchMobileStatsTab('klettern')">
+              <i data-lucide="mountain-snow" style="width: 15px; height: 15px;"></i>
+              <span>Kletterstats</span>
+            </button>
+            <button type="button" class="mobile-seg-btn" id="mobile-stats-seg-touren" onclick="switchMobileStatsTab('touren')">
+              <i data-lucide="footprints" style="width: 15px; height: 15px;"></i>
+              <span>Tourenstats</span>
+            </button>
+          </div>
+          <div class="mobile-stats-actions">
+            <select id="mobile-stats-timeframe" class="mobile-top-select" onchange="syncMobileStatsTimeframe(this.value)">
+              <option value="all">Gesamt</option>
+              <option value="30">Letzte 30 Tage</option>
+              <option value="90">Letzte 90 Tage</option>
+              <option value="365">Letzte 365 Tage</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="statistik-tabs">
+        <button class="statistik-tab-btn active" onclick="showStatisticsTab('klettern')">Kletterstatistiken</button>
+        <button class="statistik-tab-btn" onclick="showStatisticsTab('touren')">Tourenstatistiken</button>
+      </div>
+
+      <!-- Kletterstatistiken -->
+      <div id="kletter-statistiken" class="statistik-content active">
+        <div class="stat-summary-top-row">
+          <select id="climb-stats-timeframe" class="stat-timeframe-select" onchange="updateClimbingStatistics()">
+            <option value="all">Gesamt</option>
+            <option value="30">Letzte 30 Tage</option>
+            <option value="90">Letzte 90 Tage</option>
+            <option value="365">Letzte 365 Tage</option>
+          </select>
+        </div>
+        <div class="stat-summary">
+          <div class="stat-card">
+            <div class="stat-card-value" id="total-routes">0</div>
+            <div class="stat-card-label">Klettereien gesamt</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-value" id="avg-grade">-</div>
+            <div class="stat-card-label">Ø Schwierigkeit</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-value" id="best-grade">-</div>
+            <div class="stat-card-label">Beste Leistung</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-value" id="total-locations">0</div>
+            <div class="stat-card-label">Verschiedene Orte</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-container">
+            <div class="chart-header-row">
+              <h3>Anzahl Routen nach Schwierigkeit</h3>
+              <select id="diff-chart-filter" class="chart-filter-select" onchange="updateClimbingStatistics()">
+                <option value="all">Alle Kletterarten</option>
+                <option value="Hallenklettern">Hallenklettern</option>
+                <option value="Hallenbouldern">Hallenbouldern</option>
+                <option value="Felsklettern">Felsklettern</option>
+                <option value="Felsbouldern">Felsbouldern</option>
+                <option value="Plaisirklettern">Plaisirklettern</option>
+                <option value="Trad-Klettern">Trad-Klettern</option>
+                <option value="Technisches Klettern">Technisches Klettern</option>
+              </select>
+            </div>
+            <div class="chart-canvas-wrapper">
+              <canvas id="difficulty-chart" class="chart-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="chart-container">
+            <div class="chart-header-row">
+              <h3>Schwierigkeits-Entwicklung</h3>
+              <select id="prog-chart-filter" class="chart-filter-select" onchange="updateClimbingStatistics()">
+                <option value="Hallenklettern">Hallenklettern</option>
+                <option value="Hallenbouldern">Hallenbouldern</option>
+                <option value="Felsklettern">Felsklettern</option>
+                <option value="Felsbouldern">Felsbouldern</option>
+                <option value="Plaisirklettern">Plaisirklettern</option>
+                <option value="Trad-Klettern">Trad-Klettern</option>
+                <option value="Technisches Klettern">Technisches Klettern</option>
+              </select>
+            </div>
+            <div class="chart-canvas-wrapper">
+              <canvas id="progression-chart" class="chart-canvas"></canvas>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- CPR – Climber Performance Rating je Kletterart -->
+        <div class="chart-container cpr-section" style="margin-top: 24px;">
+          <div class="chart-header-row">
+            <h3>CPR – Climber Performance Rating</h3>
+          </div>
+          <p class="cpr-info-text">
+            Deine Leistungsstufe je Kletterart – basierend auf deinen besten Begehungen der letzten 2 Jahre, gewichtet nach Stil und Aktualität.
+          </p>
+          <div id="cpr-grid" class="cpr-grid"></div>
+        </div>
+      </div>
+
+      <!-- Tourenstatistiken -->
+      <div id="touren-statistiken" class="statistik-content">
+        <div class="stat-summary-top-row">
+          <select id="tour-stats-timeframe" class="stat-timeframe-select" onchange="updateTourStatistics()">
+            <option value="all">Gesamt</option>
+            <option value="30">Letzte 30 Tage</option>
+            <option value="90">Letzte 90 Tage</option>
+            <option value="365">Letzte 365 Tage</option>
+          </select>
+        </div>
+        <div class="stat-summary">
+          <div class="stat-card">
+            <div class="stat-card-value" id="total-tours-duration">0h 0m</div>
+            <div class="stat-card-label">Gesamtdauer</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-value" id="total-distance">0 km</div>
+            <div class="stat-card-label">Gesamtdistanz</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-value" id="total-ascent">0 Hm</div>
+            <div class="stat-card-label">Gesamtaufstieg</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-value" id="total-peaks">0</div>
+            <div class="stat-card-label">Gipfel gesamt</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-container">
+            <div class="chart-header-row">
+              <h3>Höchste Gipfel</h3>
+            </div>
+            <div class="peaks-ranking" id="peaks-ranking-scroll-container">
+              <div class="peaks-ranking-header">
+                <span style="text-align: center;">#</span>
+                <span>Gipfel</span>
+                <span>Gebirge</span>
+                <span style="text-align: right;">Höhe</span>
+              </div>
+              <div id="peaks-ranking-list"></div>
+            </div>
+          </div>
+
+          <div class="chart-container">
+            <div class="chart-header-row">
+              <h3>Höhenprofil der Gipfel</h3>
+            </div>
+            <div class="chart-canvas-wrapper">
+              <canvas id="peaks-chart" class="chart-canvas"></canvas>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Mein Gipfelbuch & Heatmap Nebeneinander -->
+        <div class="charts-grid" style="margin-top: 24px;">
+          <!-- Mein Gipfelbuch -->
+          <div class="chart-container" id="peaks-map-card">
+            <div class="chart-header-row">
+              <h3>Mein Gipfelbuch</h3>
+              <span id="peaks-map-count-badge" class="peaks-map-badge">0 Gipfel</span>
+            </div>
+            <div class="card-map-wrapper" id="peaks-map-wrapper">
+              <div class="map-tools-overlay" id="peaks-map-tools" style="display: none;">
+                <button type="button" class="map-tool-btn" onclick="toggleCardMapFullscreen('peaks-map-wrapper', 'peaks-map')" title="Vollbild">
+                  <span>Vollbild</span>
+                </button>
+              </div>
+              <div id="peaks-map-empty-state" class="empty-state" style="display: none; padding: 36px 16px;">
+                <div class="empty-text">Noch keine Gipfel erfasst. Trage Gipfel bei deinen Touren ein, um sie hier auf der Karte zu sehen!</div>
+              </div>
+              <div id="peaks-map" class="peaks-map-container"></div>
+            </div>
+          </div>
+
+          <!-- Heatmap Karte -->
+          <div class="chart-container" id="heatmap-map-card">
+            <div class="chart-header-row">
+              <h3>Heatmap</h3>
+              <span id="heatmap-tours-count-badge" class="peaks-map-badge">0 Touren</span>
+            </div>
+            <div class="card-map-wrapper" id="heatmap-map-wrapper">
+              <div class="map-tools-overlay" id="heatmap-map-tools" style="display: none;">
+                <button type="button" class="map-tool-btn" id="btn-heatmap-legend" onclick="toggleHeatmapLegend(event)" title="Legende">
+                  <span>Legende</span>
+                </button>
+                <button type="button" class="map-tool-btn" onclick="toggleCardMapFullscreen('heatmap-map-wrapper', 'heatmap-map')" title="Vollbild">
+                  <span>Vollbild</span>
+                </button>
+              </div>
+
+              <!-- Floating Popover for Heatmap Legend -->
+              <div class="heatmap-legend-popover" id="heatmap-legend-popover" style="display: none;" onclick="event.stopPropagation()">
+                <div class="heatmap-legend-popover-title">Sportarten</div>
+                <div class="heatmap-legend-list">
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #f472b6;"></span><span>Hochtour</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #38bdf8;"></span><span>Laufen</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #c084fc;"></span><span>Trailrunning</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #84cc16;"></span><span>Wandern</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #fb923c;"></span><span>Radfahren</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #eab308;"></span><span>Bergsteigen</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #06b6d4;"></span><span>Klettersteig</span></div>
+                  <div class="heatmap-legend-popover-item"><span class="heatmap-legend-color" style="background: #14b8a6;"></span><span>Skitour</span></div>
+                </div>
+              </div>
+              <div id="heatmap-map-empty-state" class="empty-state" style="display: none; padding: 36px 16px;">
+                <div class="empty-text">Noch keine Touren erfasst. Trage Touren ein, um deine Touren-Heatmap zu sehen!</div>
+              </div>
+              <div id="heatmap-map" class="heatmap-container"></div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Jahresrückblick Section (Redesigned im einheitlichen boxfreien Statistiken-Design) -->
+    <div id="tab-jahresrueckblick" class="tab-content">
+      <!-- Mobile Jahresrückblick Top-Leiste (Nur auf Mobilgeräten sichtbar) -->
+      <div class="mobile-review-header" id="mobile-review-header">
+        <div class="mobile-review-bar">
+          <div class="mobile-review-summary-wrap">
+            <i data-lucide="sparkles" class="mobile-review-icon" style="width: 15px; height: 15px; color: #ffffff; flex-shrink: 0;"></i>
+            <span class="mobile-review-summary-text" id="mobile-review-summary-text">Jahresrückblick</span>
+          </div>
+          <div class="mobile-review-actions">
+            <select id="mobile-review-year-select" class="mobile-top-select" onchange="syncMobileReviewYear(this.value)"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="review-top-row">
+        <div class="review-header-title-wrap">
+          <div class="review-hero-title" id="review-hero-title">Saison 2026 im Rückblick</div>
+          <div class="review-hero-sub" id="review-hero-sub">Deine Meilensteine, Gipfelmomente und Klettererfolge</div>
+        </div>
+        <div class="review-year-control">
+          <select id="review-year-select" class="stat-timeframe-select" onchange="renderYearReview()"></select>
+        </div>
+      </div>
+
+      <div class="stat-summary">
+        <div class="stat-card">
+          <div class="stat-card-value" id="review-total-activities">0</div>
+          <div class="stat-card-label">Aktivitäten im Jahr</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-value" id="review-total-dist">0 km</div>
+          <div class="stat-card-label">Gesamtdistanz</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-value" id="review-total-ascent">0 Hm</div>
+          <div class="stat-card-label">Gesamtaufstieg</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-value" id="review-total-duration">0h 0m</div>
+          <div class="stat-card-label">Zeit in Bewegung</div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-container">
+          <div class="chart-header-row">
+            <h3>Top Highlights</h3>
+          </div>
+          <div class="review-highlights-list" id="review-highlights-list"></div>
+        </div>
+
+        <div class="chart-container">
+          <div class="chart-header-row">
+            <h3>Aktivitäten im Jahresverlauf</h3>
+          </div>
+          <div class="chart-canvas-wrapper">
+            <canvas id="review-monthly-chart" class="chart-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid" style="margin-top: 24px;">
+        <div class="chart-container">
+          <div class="chart-header-row">
+            <h3>Höchste Gipfel im Jahr</h3>
+          </div>
+          <div class="peaks-ranking" id="review-peaks-scroll-container">
+            <div class="peaks-ranking-header">
+              <span style="text-align: center;">#</span>
+              <span>Gipfel</span>
+              <span>Gebirge</span>
+              <span style="text-align: right;">Höhe</span>
+            </div>
+            <div id="review-peaks-list"></div>
+          </div>
+        </div>
+
+        <div class="chart-container">
+          <div class="chart-header-row">
+            <h3>Schwerste Klettereien im Jahr</h3>
+          </div>
+          <div class="peaks-ranking no-scrollbar" id="review-climbs-scroll-container">
+            <div class="peaks-ranking-header">
+              <span style="text-align: center;">#</span>
+              <span>Route</span>
+              <span>Art</span>
+              <span style="text-align: right;">Grad</span>
+            </div>
+            <div id="review-climbs-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Einstellungen Section -->
+    <div id="tab-einstellungen" class="tab-content">
+      <!-- Linke Seitenleiste: Freunde, Profil, Erweiterte Einstellungen, Papierkorb -->
+      <aside class="touren-sidebar einstellungen-sidebar">
+        <!-- Mobiler Einstellungs-Header (Übersicht) -->
+        <div class="mobile-settings-overview-header">
+          <h2 class="mobile-settings-overview-title">Einstellungen</h2>
+        </div>
+
+        <nav class="touren-nav-list">
+          <!-- 1. Feld: Freunde -->
+          <button type="button" class="touren-nav-item active" id="btn-nav-settings-friends">
+            <div class="touren-nav-item-left">
+              <i data-lucide="users" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Freunde</span>
+            </div>
+            <i data-lucide="chevron-right" class="settings-nav-arrow-right"></i>
+          </button>
+
+          <!-- 2. Feld: Profil -->
+          <button type="button" class="touren-nav-item" id="btn-nav-settings-profile">
+            <div class="touren-nav-item-left">
+              <i data-lucide="user" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Profil</span>
+            </div>
+            <i data-lucide="chevron-right" class="settings-nav-arrow-right"></i>
+          </button>
+
+          <!-- 3. Feld: Erweiterte Einstellungen -->
+          <button type="button" class="touren-nav-item" id="btn-nav-settings-advanced">
+            <div class="touren-nav-item-left">
+              <i data-lucide="sliders" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Erweiterte Einstellungen</span>
+            </div>
+            <i data-lucide="chevron-right" class="settings-nav-arrow-right"></i>
+          </button>
+
+          <!-- 4. Feld: Papierkorb -->
+          <button type="button" class="touren-nav-item" id="btn-nav-settings-trash">
+            <div class="touren-nav-item-left">
+              <i data-lucide="trash-2" class="touren-nav-icon"></i>
+              <span class="touren-nav-label">Papierkorb</span>
+            </div>
+            <i data-lucide="chevron-right" class="settings-nav-arrow-right"></i>
+          </button>
+
+          <!-- 5. Feld: Abmelden / Anmelden (Unterm Papierkorb) -->
+          <button type="button" class="touren-nav-item" id="btn-nav-settings-auth" onclick="handleSidebarAuthClick()">
+            <div class="touren-nav-item-left">
+              <i data-lucide="log-out" class="touren-nav-icon" id="sidebar-auth-icon"></i>
+              <span class="touren-nav-label" id="sidebar-auth-label">Abmelden</span>
+            </div>
+            <i data-lucide="chevron-right" class="settings-nav-arrow-right"></i>
+          </button>
+        </nav>
+      </aside>
+
+      <!-- Rechter Inhaltsbereich mit den 4 Abschnitten -->
+      <div class="einstellungen-content-area">
+        <!-- Mobiler Zurück-Button zu allen Einstellungen -->
+        <div class="mobile-settings-header" id="mobile-settings-header">
+          <button type="button" class="mobile-settings-back-btn" onclick="closeMobileSettingsDetail()">
+            <i data-lucide="chevron-left" style="width: 20px; height: 20px;"></i>
+            <span id="mobile-settings-back-title">Einstellungen</span>
+          </button>
+        </div>
+
+        <!-- 1. Bereich: Freunde -->
+        <div class="settings-section active" id="settings-section-friends">
+          <section class="settings-clean-card" id="settings-friends-card">
+            <div class="card-heading-split protocol-heading" style="border-bottom: 2px solid var(--card-border); padding-bottom: 16px; margin-bottom: 18px;">
+              <div class="card-heading-left">
+                <h2 class="card-heading-text">Freunde</h2>
+              </div>
+              <span id="friends-count-display" style="display: none;">0 Freunde</span>
+            </div>
+
+            <p class="settings-info-text" style="margin-top: 0; margin-bottom: 16px;">
+              Finde Freunde über deren Benutzernamen, vernetze dich mit anderen Sportlern und sieh dir deren Touren an.
+            </p>
+
+            <!-- Freund hinzufügen Suchleiste -->
+            <div class="friends-search-bar-unified">
+              <span class="friends-search-icon" aria-hidden="true">
+                <i data-lucide="search"></i>
+              </span>
+              <input type="text" id="friend-network-search-input" class="friends-search-input" placeholder="Freund hinzufügen..." autocomplete="off">
+              <button type="button" id="btn-clear-friend-input" class="friends-clear-btn" style="display: none;" title="Eingabe löschen">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+
+            <!-- Live-Suchergebnisse Container -->
+            <div id="friends-search-results-box" class="friends-search-results-box" style="display: none;">
+              <div class="friends-search-results-header">
+                <span class="friends-search-results-title">Suchergebnisse</span>
+                <button type="button" class="btn-close-results" onclick="closeFriendsSearchResults()" title="Schließen"><i data-lucide="x" style="width: 15px; height: 15px;"></i></button>
+              </div>
+              <div id="friends-search-results-list" class="friends-search-results-list"></div>
+            </div>
+
+            <!-- Offene Anfragen -->
+            <div id="friends-pending-section" style="margin-bottom: 20px; display: none;">
+              <h4 style="font-size: 13px; font-weight: 700; color: var(--accent-orange); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                <i data-lucide="clock" style="width: 15px; height: 15px;"></i> Offene Freundschaftsanfragen (<span id="pending-requests-count">0</span>)
+              </h4>
+              <div id="friends-pending-list" class="friends-list-container"></div>
+            </div>
+
+            <!-- Subheading über den Freunden -->
+            <h3 class="friends-list-title" id="heading-my-friends" style="font-size: 15px; font-weight: 700; color: var(--text-heading); margin-top: 24px; margin-bottom: 12px;">Meine Freunde</h3>
+
+            <div id="friends-list-container" class="friends-list-container"></div>
+          </section>
+        </div>
+
+        <!-- 2. Bereich: Profil -->
+        <div class="settings-section" id="settings-section-profile">
+          <!-- Benutzerprofil & Körpermaße -->
+          <section class="settings-clean-card" id="settings-profile-card">
+            <div class="card-heading-split protocol-heading">
+              <div class="card-heading-left">
+                <h2 class="card-heading-text">Profil</h2>
+              </div>
+            </div>
+
+            <div class="profile-settings-wrap">
+              <div class="profile-avatar-customizer">
+                <!-- Profilbild links, Benutzername rechts -->
+                <div class="profile-main-row">
+                  <div class="profile-avatar-preview" id="profile-avatar-preview-box" title="Profilbild">
+                    <div id="profile-avatar-render-target" class="avatar-render-wrap">
+                      <i data-lucide="sparkles" style="width: 34px; height: 34px;"></i>
+                    </div>
+                  </div>
+                  <div class="profile-username-group">
+                    <label class="profile-username-label" for="user-username">Benutzername</label>
+                    <input type="text" id="user-username" class="profile-seamless-username" placeholder="Benutzername..." maxlength="30" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" disabled>
+                  </div>
+                </div>
+                <input type="file" id="custom-avatar-file-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" style="display: none;">
+              </div>
+
+              <!-- Körpermaße (Box-frei & modernes Responsive Grid) -->
+              <div class="profile-metrics-grid">
+                <div class="profile-metric-item" data-metric="gender">
+                  <label class="profile-metric-label" for="user-gender">Geschlecht</label>
+                  <div class="profile-metric-right">
+                    <select id="user-gender" class="profile-metric-field" disabled>
+                      <option value="male" selected>Männlich</option>
+                      <option value="female">Weiblich</option>
+                    </select>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+
+                <div class="profile-metric-item" id="profile-metric-item-age" data-metric="age">
+                  <label class="profile-metric-label" id="profile-age-label" for="user-birthdate">Alter</label>
+                  <div class="profile-metric-right">
+                    <div id="profile-age-view-wrap" class="profile-age-view">
+                      <span id="user-display-age" class="profile-metric-field">--</span>
+                    </div>
+                    <input type="date" id="user-birthdate" class="profile-metric-field" min="1920-01-01" max="2026-12-31" style="display: none;">
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+
+                <div class="profile-metric-item" data-metric="height">
+                  <label class="profile-metric-label" for="user-height">Körpergröße</label>
+                  <div class="profile-metric-right">
+                    <div class="profile-metric-input-wrap">
+                      <input type="number" id="user-height" class="profile-metric-field" placeholder="180" min="100" max="240" value="180" disabled>
+                      <span class="profile-metric-unit">cm</span>
+                    </div>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+
+                <div class="profile-metric-item" data-metric="weight">
+                  <label class="profile-metric-label" for="user-weight">Körpergewicht</label>
+                  <div class="profile-metric-right">
+                    <div class="profile-metric-input-wrap">
+                      <input type="number" id="user-weight" class="profile-metric-field" placeholder="75" min="30" max="250" value="75" disabled>
+                      <span class="profile-metric-unit">kg</span>
+                    </div>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+              </div>
+
+              <div id="profile-actions-wrapper" class="profile-actions-clean-row">
+                <button type="button" id="btn-cancel-profile-metrics" class="filter-btn-text" style="display: none;">
+                  Abbrechen
+                </button>
+                <button type="button" id="btn-edit-profile-metrics" class="filter-btn-apply" title="Profil bearbeiten">
+                  <i data-lucide="edit-3" style="width: 15px; height: 15px;"></i> Bearbeiten
+                </button>
+                <button type="button" id="btn-save-profile-metrics" class="filter-btn-apply" style="display: none;" title="Änderungen speichern">
+                  <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 3. Bereich: Erweiterte Einstellungen (mit GPX-Editor) -->
+        <div class="settings-section" id="settings-section-advanced">
+          <!-- GPX-Editor -->
+          <section class="settings-clean-card" id="settings-gpx-fix-card">
+            <div class="card-heading-split protocol-heading">
+              <div class="card-heading-left">
+                <h2 class="card-heading-text">GPX-Editor</h2>
+              </div>
+            </div>
+
+            <div class="profile-settings-wrap">
+              <div class="settings-tour-select-wrap">
+                <select id="gpx-fix-tour-select" class="settings-clean-tour-select is-empty" onchange="onGpxFixTourSelected(this.value)">
+                  <option value="">Tour wählen...</option>
+                </select>
+              </div>
+
+              <!-- Karte der ausgewählten Tour (über den Tourenwerten, ohne Zoom/Vollbild/Zentrieren, mit Kartenwechsel) -->
+              <div id="gpx-fix-map-container" style="display: none; margin-top: 14px; width: 100%;">
+                <div id="gpx-fix-preview-map"></div>
+              </div>
+
+              <!-- Werte der ausgewählten Tour (Box-frei & im selben Stil wie Profil / Präferenzen) -->
+              <div class="profile-metrics-grid" id="gpx-fix-metrics-grid" style="display: none; margin-top: 14px;">
+                <div class="profile-metric-item">
+                  <span class="profile-metric-label">Datum</span>
+                  <span id="gpx-fix-preview-date" class="profile-metric-field">--</span>
+                </div>
+                <div class="profile-metric-item">
+                  <span class="profile-metric-label">Distanz</span>
+                  <span id="gpx-fix-preview-dist" class="profile-metric-field">--</span>
+                </div>
+                <div class="profile-metric-item">
+                  <span class="profile-metric-label">Aufstieg</span>
+                  <span id="gpx-fix-preview-hm" class="profile-metric-field">--</span>
+                </div>
+                <div class="profile-metric-item">
+                  <span class="profile-metric-label">Dauer</span>
+                  <span id="gpx-fix-preview-dur" class="profile-metric-field">--</span>
+                </div>
+              </div>
+              <span id="gpx-fix-preview-title" style="display: none;"></span>
+
+              <div class="profile-actions-clean-row">
+                <button type="button" id="btn-open-gpx-fix" class="filter-btn-apply" disabled onclick="openGpxFixModalForSelected()" title="Im GPX-Editor öffnen">
+                  <i data-lucide="map" style="width: 15px; height: 15px;"></i> Im GPX-Editor öffnen
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Präferenzen Card -->
+          <section class="settings-clean-card" id="settings-preferences-card" style="margin-top: 32px;">
+            <div class="card-heading-split protocol-heading">
+              <div class="card-heading-left">
+                <h2 class="card-heading-text">Präferenzen</h2>
+              </div>
+            </div>
+
+            <div class="profile-settings-wrap">
+              <div class="profile-metrics-grid" id="preferences-metrics-grid">
+                <div class="profile-metric-item" data-pref="theme">
+                  <label class="profile-metric-label" for="pref-theme-select">Erscheinungsbild</label>
+                  <div class="profile-metric-right">
+                    <select id="pref-theme-select" class="profile-metric-field" disabled>
+                      <option value="dark">Dunkel</option>
+                      <option value="light">Hell</option>
+                      <option value="system">System</option>
+                    </select>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+
+                <div class="profile-metric-item" data-pref="unit">
+                  <label class="profile-metric-label" for="unit-system-select">Einheitensystem</label>
+                  <div class="profile-metric-right">
+                    <select id="unit-system-select" class="profile-metric-field" disabled>
+                      <option value="metric">Metrisch</option>
+                      <option value="imperial">Imperial</option>
+                    </select>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+
+                <div class="profile-metric-item" data-pref="climbScale">
+                  <label class="profile-metric-label" for="climbing-grade-system-select">Bevorzugte Skala (Klettern)</label>
+                  <div class="profile-metric-right">
+                    <select id="climbing-grade-system-select" class="profile-metric-field" disabled>
+                      <option value="UIAA">UIAA</option>
+                      <option value="FRENCH">Französisch</option>
+                      <option value="YDS">YDS (USA)</option>
+                    </select>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+
+                <div class="profile-metric-item" data-pref="boulderScale">
+                  <label class="profile-metric-label" for="boulder-grade-system-select">Bevorzugte Skala (Bouldern)</label>
+                  <div class="profile-metric-right">
+                    <select id="boulder-grade-system-select" class="profile-metric-field" disabled>
+                      <option value="FB">Fontainebleau (Fb)</option>
+                      <option value="V_SCALE">V-Skala</option>
+                    </select>
+                    <i data-lucide="chevron-right" class="profile-metric-chevron"></i>
+                  </div>
+                </div>
+              </div>
+
+              <div id="preferences-actions-wrapper" class="profile-actions-clean-row">
+                <button type="button" id="btn-cancel-preferences" class="filter-btn-text" style="display: none;">
+                  Abbrechen
+                </button>
+                <button type="button" id="btn-edit-preferences" class="filter-btn-apply" title="Präferenzen bearbeiten">
+                  <i data-lucide="edit-3" style="width: 15px; height: 15px;"></i> Bearbeiten
+                </button>
+                <button type="button" id="btn-save-preferences" class="filter-btn-apply" style="display: none;" title="Änderungen speichern">
+                  <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Datensicherung & Export/Import Card -->
+          <section class="settings-clean-card" id="settings-backup-card" style="margin-top: 32px;">
+            <div class="card-heading-split protocol-heading">
+              <div class="card-heading-left">
+                <h2 class="card-heading-text">Datensicherung</h2>
+              </div>
+            </div>
+
+            <div class="profile-settings-wrap">
+              <p class="settings-info-text" style="margin-top: 0; margin-bottom: 0;">
+                Daten als JSON exportieren oder importieren.
+              </p>
+
+              <div class="profile-actions-clean-row">
+                <button type="button" class="filter-btn-apply" id="btn-export-data" title="Daten exportieren">
+                  <i data-lucide="download" style="width: 15px; height: 15px;"></i> Exportieren
+                </button>
+                <button type="button" class="filter-btn-apply" id="btn-import-trigger" title="Daten importieren">
+                  <i data-lucide="upload" style="width: 15px; height: 15px;"></i> Importieren
+                </button>
+                <button type="button" class="filter-btn-apply" id="btn-install-pwa" onclick="triggerPwaInstall()" style="display: none;" title="App installieren">
+                  <i data-lucide="download-cloud" style="width: 15px; height: 15px;"></i> App installieren
+                </button>
+                <input type="file" id="file-import-input" accept=".json" style="display: none;">
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 4. Bereich: Papierkorb -->
+        <div class="settings-section" id="settings-section-trash">
+          <section class="settings-clean-card" id="settings-trash-card">
+            <div class="card-heading-split protocol-heading">
+              <div class="card-heading-left">
+                <h2 class="card-heading-text">Papierkorb</h2>
+              </div>
+              <div class="card-heading-right">
+                <span class="list-count" id="trash-count-display">0 Elemente</span>
+                <button type="button" class="filter-btn-apply" id="btn-empty-trash" title="Papierkorb leeren">
+                  <i data-lucide="trash" style="width: 14px; height: 14px;"></i> Papierkorb leeren
+                </button>
+              </div>
+            </div>
+
+            <p class="settings-info-text" style="margin-top: 14px; margin-bottom: 16px;">
+              Gelöschte Klettereien und Touren können hier wiederhergestellt oder endgültig aus der Datenbank entfernt werden.
+            </p>
+
+            <div id="trash-items-list" class="entries-container"></div>
+          </section>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav">
+    <button class="mobile-nav-item active" data-tab="aktivitaeten" id="mobile-nav-aktivitaeten">
+      <i data-lucide="activity"></i>
+      <span>Aktivitäten</span>
+    </button>
+    <button class="mobile-nav-item" data-tab="statistiken">
+      <i data-lucide="bar-chart-2"></i>
+      <span>Stats</span>
+    </button>
+    <button class="mobile-nav-item" data-tab="jahresrueckblick">
+      <i data-lucide="sparkles"></i>
+      <span>Rückblick</span>
+    </button>
+    <button class="mobile-nav-item" data-tab="einstellungen">
+      <i data-lucide="settings"></i>
+      <span>Optionen</span>
+    </button>
+  </nav>
+
+
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Detail Modal -->
+  <div class="modal-overlay" id="detail-modal">
+    <div class="modal-content detail-modal-modern">
+      <div class="modal-header modal-header-clean">
+        <div class="mobile-sheet-drag-bar" id="mobile-sheet-drag-handle">
+          <span class="mobile-sheet-drag-pill"></span>
+        </div>
+        <div class="modal-header-main-row">
+          <div class="detail-header-left">
+            <div class="detail-avatar-icon" id="detail-sport-icon">
+              <div id="detail-avatar-render-target" class="avatar-render-wrap"></div>
+            </div>
+            <div class="detail-header-meta">
+              <h2 class="detail-activity-title" id="detail-title-display">Aktivität</h2>
+              <div class="detail-subtitle-row">
+                <span id="detail-author-date" class="detail-meta-text">01.01.2026, 12:00</span>
+                <span id="detail-subtitle-sep" class="detail-meta-text" style="display: none;">-</span>
+                <span id="detail-location-badge" class="detail-meta-text detail-location-pill"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-actions-modern">
+            <button class="detail-btn-outline" id="btn-modal-edit">
+              Bearbeiten
+            </button>
+            
+            <div class="detail-more-dropdown-wrap">
+              <button class="detail-btn-icon" id="btn-modal-more-toggle" type="button">
+                <i data-lucide="chevron-down" style="width: 18px; height: 18px;"></i>
+              </button>
+              <div class="detail-more-dropdown-menu" id="detail-more-menu">
+                <button class="detail-dropdown-action" id="btn-modal-edit-dropdown" type="button">
+                  <i data-lucide="pencil" style="width: 16px; height: 16px;"></i> Bearbeiten
+                </button>
+                <button class="detail-dropdown-action" id="btn-modal-download-gpx" type="button">
+                  <i data-lucide="download" style="width: 16px; height: 16px;"></i> GPX Download
+                </button>
+                <button class="detail-dropdown-action" id="btn-modal-share" type="button">
+                  <i data-lucide="share-2" style="width: 16px; height: 16px;"></i> Aktivität teilen
+                </button>
+                <button class="detail-dropdown-action danger" id="btn-modal-delete" type="button">
+                  <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i> Aktivität löschen
+                </button>
+              </div>
+            </div>
+
+            <button class="modal-close" id="modal-close" title="Schließen">
+              <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div id="detail-view" class="detail-view">
+          
+          <!-- Foto-Raster -->
+          <div class="activity-gallery-hero" id="modal-gallery-hero" style="display: none;">
+            <div class="gallery-hero-main" id="gallery-main-img-wrap"></div>
+            <div class="gallery-hero-side" id="gallery-side-thumbs-wrap"></div>
+          </div>
+
+          <!-- Metriken-Karten / Sport-Header -->
+          <div class="activity-metrics-card" id="detail-metrics-card">
+            <div class="detail-sport-header-row" id="detail-sport-header-row">
+              <div class="activity-sport-pill" id="detail-sport-tag">
+                <i id="detail-sport-tag-icon" data-lucide="footprints" style="width: 18px; height: 18px;"></i>
+                <span id="detail-sport-label">Wanderung</span>
+              </div>
+              <div class="detail-sport-header-right" id="detail-sport-header-right"></div>
+            </div>
+
+            <div class="metrics-hero-grid" id="detail-hero-metrics"></div>
+
+            <div class="metrics-secondary-row" id="detail-secondary-metrics"></div>
+          </div>
+
+          <!-- Leaflet Map Container & Tools -->
+          <div class="map-container-box" id="map-container-wrapper">
+            <div class="map-tools-overlay">
+              <button type="button" class="map-tool-btn" id="btn-recenter-map" title="Zentrieren">
+                <i data-lucide="crosshair" style="width: 14px; height: 14px;"></i>
+                <span class="map-tool-label">Zentrieren</span>
+              </button>
+              <button type="button" class="map-tool-btn" id="btn-toggle-km-markers" title="Kilometer-Marker">
+                <i data-lucide="milestone" style="width: 14px; height: 14px;"></i>
+                <span class="map-tool-label">KM</span>
+              </button>
+              <button type="button" class="map-tool-btn" id="btn-fullscreen-map" title="Vollbild">
+                <i data-lucide="maximize" style="width: 14px; height: 14px;"></i>
+                <span class="map-tool-label">Vollbild</span>
+              </button>
+              <button type="button" class="map-tool-btn" id="btn-toggle-3d-detail" title="3D-Gelände" onclick="toggle3DDetailMode(event)">
+                <span class="btn-3d-shield">3D</span>
+              </button>
+            </div>
+            <div id="modal-map-view"></div>
+          </div>
+
+          <!-- DEM-Höhenprofil -->
+          <div class="elevation-profile-container" id="elevation-profile-box">
+            <div class="mobile-elevation-bar" id="mobile-elevation-bar">
+              <div class="mobile-elevation-header">
+                <div class="mobile-elevation-meta">
+                  <span class="mobile-elevation-sport-icon" id="mobile-ele-sport-icon">
+                    <i data-lucide="ruler" style="width: 12px; height: 12px;"></i>
+                  </span>
+                  <span class="mobile-elevation-stat" id="mobile-ele-dist">-- km</span>
+                  <span class="mobile-elevation-sep">↑</span>
+                  <span class="mobile-elevation-stat" id="mobile-ele-gain">-- hm</span>
+                  <span class="mobile-elevation-sep">⏱</span>
+                  <span class="mobile-elevation-stat" id="mobile-ele-time">--</span>
+                </div>
+                <button type="button" class="modal-close mobile-elevation-close-btn" id="btn-close-mobile-elevation" title="Schließen" aria-label="Schließen">
+                  <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+                </button>
+              </div>
+              <div class="mobile-elevation-subtext" id="mobile-elevation-subtext">Übers Profil streichen für mehr Details</div>
+            </div>
+
+            <div class="elevation-profile-header">
+              <span id="elevation-hover-info">Bewege die Maus über das Profil</span>
+            </div>
+            <div class="elevation-canvas-wrapper">
+              <canvas id="elevation-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- KM-Split Statistik-Tabelle -->
+          <div class="splits-statistic-card is-collapsed" id="detail-splits-card" style="display: none;">
+            <div class="splits-card-header">
+              <div class="splits-card-title-row" onclick="toggleSplitsCollapse()" style="cursor: pointer;">
+                <h3 class="splits-table-heading">Statistik</h3>
+                <button type="button" class="splits-collapse-toggle-btn" id="btn-toggle-splits-collapse" title="Statistik ein-/ausklappen" aria-label="Statistik ein-/ausklappen">
+                  <i data-lucide="chevron-down" style="width: 18px; height: 18px;"></i>
+                </button>
+              </div>
+              <div class="splits-interval-toggle" id="splits-interval-toggle">
+                <button type="button" class="splits-toggle-btn active" id="btn-split-1km" onclick="setSplitsInterval(1)">1 km</button>
+                <button type="button" class="splits-toggle-btn" id="btn-split-5km" onclick="setSplitsInterval(5)">5 km</button>
+              </div>
+            </div>
+            <div class="splits-table-wrap">
+              <table class="splits-table" id="splits-table">
+                <thead>
+                  <tr>
+                    <th>Distanz ▲</th>
+                    <th>Ø Geschwindigkeit</th>
+                    <th>Ø Pace</th>
+                    <th>aufwärts</th>
+                    <th>abwärts</th>
+                  </tr>
+                </thead>
+                <tbody id="splits-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Alpinklettern Seillängen-Details -->
+          <div id="detail-climb-pitches-section" class="detail-climb-pitches-section" style="display: none;"></div>
+
+          <!-- Bemerkungs-Box -->
+          <div class="detail-remark-card" id="detail-remark-card" style="display: none;">
+            <div class="detail-remark-text" id="detail-remark-text"></div>
+          </div>
+
+        </div>
+
+        <div id="edit-form" class="edit-form"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Modal für Kletterei erfassen (aufgeteilt in 2 Schritte wie GPX-Import) -->
+  <div class="modal-overlay" id="climb-manual-modal">
+    <div class="modal-content detail-modal-modern" style="max-width: 780px;" onclick="event.stopPropagation()">
+      <!-- HEADER -->
+      <div class="modal-header modal-header-clean">
+        <h3 class="modal-title" style="margin: 0; font-size: 18px; font-weight: 700; color: var(--text-heading);">
+          Kletterei erfassen
+        </h3>
+        <button type="button" class="modal-close" id="climb-manual-modal-close" onclick="closeClimbManualModal()" title="Schließen">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <!-- SCHRITT 1: Einheit (Werte die für die gesamte Einheit gleich bleiben) -->
+      <div class="modal-body gpx-step-page edit-form active" id="climb-step-1" style="padding: 24px;">
+        <!-- Zeile 1: Kletterart Stepper -->
+        <div class="form-group">
+          <label class="form-label">Kletterart der Einheit</label>
+          <div class="edit-stepper-row" id="climb-art-stepper">
+            <button type="button" class="filter-step-btn prev" id="climb-art-prev" onclick="updateArtStepper(currentCreateArtIdx - 1)" title="Vorherige Kletterart" aria-label="Vorherige Kletterart">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="climb-art-display">Indoorklettern</div>
+            <button type="button" class="filter-step-btn next" id="climb-art-next" onclick="updateArtStepper(currentCreateArtIdx + 1)" title="Nächste Kletterart" aria-label="Nächste Kletterart">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+            <input type="hidden" id="kletterart-select" value="Indoorklettern">
+          </div>
+        </div>
+
+        <!-- Zeile 2: Datum & Ort nebeneinander, bei nicht-Alpin auch Partner daneben -->
+        <div class="grid-2" id="climb-date-location-row">
+          <div class="form-group" id="climb-date-group">
+            <label class="form-label">Datum</label>
+            <input type="date" id="entry-date" class="input-box" required>
+          </div>
+          <div class="form-group" id="climb-location-group">
+            <label class="form-label">Ort / Halle / Klettergebiet</label>
+            <input type="text" id="location-input" class="input-box" placeholder="Ort eingeben..." list="suggest-climb-location">
+          </div>
+        </div>
+
+        <!-- Zeile 3: Bei Alpinklettern: Seillängen (links) | Gesamtlänge (Mitte) | Partner (rechts) -->
+        <div class="grid-3" id="climb-partner-row">
+          <div class="form-group conditional-group" id="climb-pitches-group">
+            <label class="form-label">Anzahl der Seillängen</label>
+            <div class="edit-stepper-row pitch-lead-stepper pitch-count-stepper">
+              <button type="button" class="filter-step-btn prev pitch-count-btn minus" onclick="stepAlpinePitchCount(-1, false)" title="Weniger (-)" aria-label="Weniger Seillängen">
+                <i data-lucide="minus" style="width: 14px; height: 14px;"></i>
+              </button>
+              <input type="text" class="input-box alpine-pitch-count-input" id="climb-pitches" value="1" readonly tabindex="-1">
+              <button type="button" class="filter-step-btn next pitch-count-btn plus" onclick="stepAlpinePitchCount(1, false)" title="Mehr (+)" aria-label="Mehr Seillängen">
+                <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+              </button>
+            </div>
+          </div>
+          <div class="form-group conditional-group" id="climb-total-length-group">
+            <label class="form-label">Gesamtlänge</label>
+            <div class="alpine-pitch-len-wrap alpine-total-len-wrap" onclick="this.querySelector('#climb-total-length')?.focus()">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" id="climb-total-length" class="input-box pitch-input-len" placeholder="-" maxlength="4" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
+              <span class="pitch-len-unit">m</span>
+            </div>
+          </div>
+          <div class="form-group" id="climb-partner-group">
+            <label class="form-label">Partner / Begleitung</label>
+            <input type="text" id="partner-input" class="input-box" placeholder="Partner..." list="suggest-climb-partner" value="Alleine">
+          </div>
+        </div>
+
+        <!-- Ausklappbarer Bereich: Erweiterte Daten (Schritt 1 - nur für Bouldern auf Seite 1, bei Hallen-/Alpinklettern/Felsklettern nur auf Seite 2) -->
+        <div id="climb-step1-advanced-wrapper" style="display: none;">
+          <div style="margin-top: 18px; margin-bottom: 4px;">
+            <button type="button" class="btn-tour-edit-advanced" id="btn-toggle-climb-step1-advanced" onclick="toggleClimbStep1Advanced()" title="Erweiterte Daten ein-/ausklappen">
+              <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i>
+              <span id="climb-step1-advanced-btn-label">Erweiterte Daten</span>
+              <i data-lucide="chevron-down" id="climb-step1-advanced-chevron" style="width: 14px; height: 14px; transition: transform 0.2s;"></i>
+            </button>
+          </div>
+          <div id="climb-step1-advanced-section" class="advanced-tour-edit-section" style="display: none; margin-top: 14px; margin-bottom: 8px; border-top: 1px solid var(--card-border, rgba(255, 255, 255, 0.08)); padding-top: 14px;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--hover-baby-blue, #0ea5e9); margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
+              <i data-lucide="sliders-horizontal" style="width: 15px; height: 15px;"></i>
+              <span>Erweiterte Daten</span>
+            </div>
+            <div class="climb-advanced-content" id="climb-step1-advanced-content" style="min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 18px; border: 1px dashed var(--card-border, rgba(255, 255, 255, 0.15)); border-radius: var(--radius-md, 10px); color: var(--text-muted); font-size: 13px;">
+              <span>Erweiterte Daten (noch keine Felder hinterlegt)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCHRITT 2: Einzelne Klettereien dieser Einheit -->
+      <div class="modal-body gpx-step-page edit-form" id="climb-step-2" style="display: none; padding: 24px;">
+        <!-- Zeile 1: Name & Art Stepper nebeneinander -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Name</label>
+            <input type="text" id="route-name" class="input-box" placeholder="Name eingeben..." list="suggest-climb-route" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" id="climb-subtype-label">Art</label>
+            <div class="edit-stepper-row" id="climb-subtype-stepper" style="touch-action: manipulation;">
+              <button type="button" class="filter-step-btn prev" id="climb-subtype-prev" onclick="cycleCreateClimbSubtype(-1)" title="Vorherige Art" aria-label="Vorherige Art">
+                <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+              </button>
+              <div class="filter-step-display" id="climb-subtype-display" onclick="cycleCreateClimbSubtype(1)" style="cursor: pointer;" title="Tippen zum Wechseln der Art">Hallenklettern</div>
+              <button type="button" class="filter-step-btn next" id="climb-subtype-next" onclick="cycleCreateClimbSubtype(1)" title="Nächste Art" aria-label="Nächste Art">
+                <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+              </button>
+            </div>
+            <input type="hidden" id="climb-subtype-select" value="Hallenklettern">
+          </div>
+        </div>
+
+        <!-- Zeile 2: Schwierigkeitsgrad: Skala & Slider -->
+        <div class="form-group" style="margin-bottom: 12px;">
+          <div class="edit-slider-label-row" style="margin-bottom: 6px;">
+            <label class="form-label" style="margin-bottom: 0;">Skala</label>
+          </div>
+          <div class="edit-stepper-row" id="climb-system-stepper" style="touch-action: manipulation;">
+            <button type="button" class="filter-step-btn prev" id="climb-system-prev" onclick="cycleCreateGradeSystem(-1)" title="Vorherige Skala" aria-label="Vorherige Skala">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="climb-system-display" onclick="cycleCreateGradeSystem(1)" style="cursor: pointer;" title="Tippen zum Wechseln der Skala">UIAA</div>
+            <button type="button" class="filter-step-btn next" id="climb-system-next" onclick="cycleCreateGradeSystem(1)" title="Nächste Skala" aria-label="Nächste Skala">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+          </div>
+          <input type="hidden" id="climb-selected-system" value="UIAA">
+        </div>
+
+        <!-- Schwierigkeitsgrad: Nur die ausgewählte Schwierigkeit mit Slider -->
+        <div class="form-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;" id="primary-grade-label">UIAA</label>
+            <span class="edit-slider-val" id="climb-uiaa-display" style="color: #38bdf8;">--</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="slider-uiaa" class="grade-slider-input" min="0" max="40" step="1" value="0" style="--thumb-color: #38bdf8;" aria-label="Schwierigkeit in der gewählten Skala" oninput="updateCreateGradeSlidersUI(parseInt(this.value) || 0)" onchange="updateCreateGradeSlidersUI(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="select-uiaa" value="0">
+        </div>
+
+        <!-- Farbe (Hallenklettern / Bouldern) -->
+        <div class="form-group" id="climb-color-group">
+          <label class="form-label">Farbe</label>
+          <div id="color-picker" class="edit-color-row"></div>
+        </div>
+
+        <!-- Zeile 3: Begehung & Begehungsstil Stepper nebeneinander -->
+        <div class="grid-2" id="climb-begehung-row">
+          <div class="form-group" id="climb-begehung-group">
+            <label class="form-label">Begehung</label>
+            <div class="edit-stepper-row" id="climb-begehung-stepper">
+              <button type="button" class="filter-step-btn prev" id="climb-begehung-prev" title="Vorherige Begehung" aria-label="Vorherige Begehung">
+                <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+              </button>
+              <div class="filter-step-display" id="climb-begehung-display">Vorstieg</div>
+              <button type="button" class="filter-step-btn next" id="climb-begehung-next" title="Nächste Begehung" aria-label="Nächste Begehung">
+                <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+              </button>
+            </div>
+          </div>
+          <div class="form-group" id="climb-sub-begehung-group">
+            <label class="form-label" id="climb-sub-begehung-label">Begehungsstil</label>
+            <div class="edit-stepper-row" id="climb-sub-begehung-stepper">
+              <button type="button" class="filter-step-btn prev" id="climb-sub-begehung-prev" title="Vorheriger Stil" aria-label="Vorheriger Stil">
+                <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+              </button>
+              <div class="filter-step-display" id="climb-sub-begehung-display">Onsight</div>
+              <button type="button" class="filter-step-btn next" id="climb-sub-begehung-next" title="Nächster Stil" aria-label="Nächster Stil">
+                <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Redpoint Versuche Slider -->
+        <div id="begehung-attempts-row" class="form-group" style="display: none;">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">Versuche</label>
+            <span class="edit-slider-val" id="climb-attempts-display" style="color: var(--text-heading, #ffffff); font-weight: 700;">2 Versuche</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="climb-slider-attempts" class="grade-slider-input" min="1" max="5" step="1" value="2" aria-label="Anzahl der Versuche">
+          </div>
+          <input type="hidden" id="climb-attempts-count" value="2">
+          <input type="hidden" id="boulder-attempts-count" value="2">
+        </div>
+
+        <!-- Go Hänger Slider -->
+        <div id="begehung-hangs-row" class="form-group" style="display: none;">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">Hängen im Seil</label>
+            <span class="edit-slider-val" id="climb-hangs-display" style="color: var(--text-heading, #ffffff); font-weight: 700;">1x im Seil</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="climb-slider-hangs" class="grade-slider-input" min="1" max="10" step="1" value="1" aria-label="Anzahl Hängen im Seil">
+          </div>
+          <input type="hidden" id="climb-hang-count" value="1">
+        </div>
+
+        <!-- Fotos verwalten -->
+        <div class="form-group">
+          <label class="form-label">Fotos verwalten</label>
+          <div class="photo-actions-row">
+            <div class="image-upload-wrapper" onclick="document.getElementById('climb-photo-input').click()">
+              <i data-lucide="image-plus" style="width: 20px; height: 20px; color: var(--accent-blue);"></i>
+              <div class="image-upload-text" style="font-weight: 600;">Fotos hinzufügen</div>
+              <input type="file" id="climb-photo-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" multiple style="display: none;">
+            </div>
+            <button type="button" class="same-day-photo-trigger-btn" id="btn-same-day-photos-climb-photo-preview" onclick="openSameDayPhotoGallery('climb-photo-preview')" style="display: none;">
+              <i data-lucide="images" style="width: 20px; height: 20px;"></i>
+              <span class="same-day-photo-trigger-label">Aus Tages-Galerie wählen</span>
+            </button>
+          </div>
+          <div id="climb-photo-preview" class="image-preview-strip"></div>
+        </div>
+
+        <!-- Notizen zur Route -->
+        <div class="form-group">
+          <label class="form-label">Notizen zur Kletterei</label>
+          <textarea id="remark-input" class="textarea-box" rows="2" placeholder="Notizen zur Route (Beta, Schlüsselstelle, Crux...)" style="resize: none; overflow-y: auto; max-height: 80px;"></textarea>
+        </div>
+
+        <!-- Ausklappbarer Bereich: Erweiterte Daten (Schritt 2) -->
+        <div style="margin-top: 18px; margin-bottom: 4px;">
+          <button type="button" class="btn-tour-edit-advanced" id="btn-toggle-climb-manual-advanced" onclick="toggleClimbManualAdvanced()" title="Erweiterte Daten ein-/ausklappen">
+            <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i>
+            <span id="climb-manual-advanced-btn-label">Erweitert erfassen</span>
+            <i data-lucide="chevron-down" id="climb-manual-advanced-chevron" style="width: 14px; height: 14px; transition: transform 0.2s;"></i>
+          </button>
+        </div>
+        <div id="climb-manual-advanced-section" class="advanced-tour-edit-section" style="display: none; margin-top: 14px; margin-bottom: 8px; border-top: 1px solid var(--card-border, rgba(255, 255, 255, 0.08)); padding-top: 14px;">
+          <div style="font-size: 13px; font-weight: 700; color: var(--hover-baby-blue, #0ea5e9); margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="sliders-horizontal" style="width: 15px; height: 15px;"></i>
+            <span>Erweiterte Daten</span>
+          </div>
+          <div class="climb-advanced-content" id="climb-manual-advanced-content" style="min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 18px; border: 1px dashed var(--card-border, rgba(255, 255, 255, 0.15)); border-radius: var(--radius-md, 10px); color: var(--text-muted); font-size: 13px;">
+            <span>Erweiterte Daten (noch keine Felder hinterlegt)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- FOOTER: Zurück / Punkte / Weiter / Speichern (wie GPX-Import) -->
+      <div class="gpx-modal-footer-clean" id="climb-modal-footer">
+        <!-- Links: Zurück (nur Seite 2) oder unsichtbarer Platzhalter (Seite 1) -->
+        <button type="button" class="filter-btn-text" id="btn-climb-back" onclick="switchClimbStep(1)" style="display: none; min-width: 80px;">
+          <i data-lucide="chevron-left" style="width: 16px; height: 16px;"></i> Zurück
+        </button>
+        <div id="climb-footer-left-placeholder" style="min-width: 80px;"></div>
+
+        <!-- Mitte: Zwei Punkte (Standort-Anzeige) -->
+        <div class="modal-step-dots">
+          <span class="step-dot active" id="climb-dot-1" onclick="switchClimbStep(1)" title="Seite 1: Einheit-Daten"></span>
+          <span class="step-dot" id="climb-dot-2" onclick="switchClimbStep(2)" title="Seite 2: Klettereien erfassen"></span>
+        </div>
+
+        <!-- Rechts: Weiter (Seite 1) oder Speichern / Fertig (Seite 2) -->
+        <button type="button" class="filter-btn-apply" id="btn-climb-next" onclick="switchClimbStep(2)" style="min-width: 80px; justify-content: flex-end;">
+          Weiter <i data-lucide="chevron-right" style="width: 16px; height: 16px;"></i>
+        </button>
+        <button type="button" class="filter-btn-apply" id="btn-climb-save" onclick="handleClimbSaveOrFinish()" style="display: none; min-width: 80px; justify-content: flex-end;">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal für Tour erfassen (Manuell eintragen) -->
+  <div class="modal-overlay" id="tour-manual-modal">
+    <div class="modal-content detail-modal-modern" style="max-width: 780px;" onclick="event.stopPropagation()">
+      <div class="modal-header modal-header-clean">
+        <h3 class="modal-title" style="margin: 0; font-size: 18px; font-weight: 700; color: var(--text-heading);">
+          Toureneintrag
+        </h3>
+        <button type="button" class="modal-close" id="tour-manual-modal-close" onclick="closeTourManualModal()" title="Schließen">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <div class="modal-body edit-form active" style="padding: 24px;">
+        <!-- Zeile 1: Links Tourenname, rechts Sportart Stepper -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Tourenname</label>
+            <input type="text" id="tour-name" class="input-box" placeholder="Tourenname..." required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Sportart</label>
+            <div class="edit-stepper-row" id="tour-sport-stepper">
+              <button type="button" class="filter-step-btn prev" id="tour-sport-prev" title="Vorherige Sportart" aria-label="Vorherige Sportart">
+                <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+              </button>
+              <div class="filter-step-display" id="tour-sport-display">Wandern</div>
+              <button type="button" class="filter-step-btn next" id="tour-sport-next" title="Nächste Sportart" aria-label="Nächste Sportart">
+                <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+              </button>
+              <input type="hidden" id="tour-sportart" value="wandern">
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Klettersteig-Schwierigkeit (Schall-Skala) conditional -->
+        <div class="form-group conditional-group" id="klettersteig-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">Schall-Skala</label>
+            <span class="edit-slider-val" id="tour-klettersteig-grade-display" style="color: #84cc16;">A – Wenig schwierig</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="tour-klettersteig-slider" class="grade-slider-input" min="0" max="10" step="1" value="0" style="--thumb-color: #84cc16; background: linear-gradient(to right, #22c55e 0%, #84cc16 15%, #eab308 30%, #f97316 45%, #ef4444 65%, #ec4899 85%, #4338ca 100%);" aria-label="Klettersteigschwierigkeit" oninput="onManualKlettersteigSliderInput(parseInt(this.value) || 0)" onchange="onManualKlettersteigSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="tour-klettersteig-grade" value="A">
+        </div>
+
+        <!-- Klettersteig UIAA-Schwierigkeit conditional -->
+        <div class="form-group conditional-group ks-uiaa-grade-group" id="klettersteig-uiaa-grade-group">
+          <div class="edit-slider-label-row ks-uiaa-toggle-row" id="tour-klettersteig-uiaa-toggle" onclick="toggleKlettersteigUiaaCollapse('manual')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleKlettersteigUiaaCollapse('manual');}" title="UIAA-Skala ein-/ausklappen" role="button" tabindex="0">
+            <div class="ks-uiaa-toggle-left">
+              <label class="form-label" style="margin-bottom: 0; cursor: pointer;">UIAA-Skala</label>
+              <i data-lucide="chevron-down" class="ks-uiaa-chevron"></i>
+            </div>
+            <span class="edit-slider-val" id="tour-klettersteig-uiaa-grade-display" style="color: #64748b;"></span>
+          </div>
+          <div class="ks-uiaa-collapse-body" id="tour-klettersteig-uiaa-collapse-body">
+            <div class="grade-slider-wrap">
+              <input type="range" id="tour-klettersteig-uiaa-slider" class="grade-slider-input" min="0" max="6" step="1" value="0" style="--thumb-color: #f97316; background: linear-gradient(to right, #f97316 0%, #fb923c 18%, #ef4444 38%, #dc2626 58%, #ec4899 80%, #d946ef 100%);" aria-label="Klettersteig UIAA-Schwierigkeit" oninput="onManualKlettersteigUiaaSliderInput(parseInt(this.value) || 0)" onchange="onManualKlettersteigUiaaSliderInput(parseInt(this.value) || 0)">
+            </div>
+          </div>
+          <input type="hidden" id="tour-klettersteig-uiaa-grade" value="">
+        </div>
+
+        <!-- Skitouren-Schwierigkeit (SAC-Skala) conditional -->
+        <div class="form-group conditional-group" id="skitour-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">SAC-Skala</label>
+            <span class="edit-slider-val" id="tour-skitour-grade-display" style="color: #22c55e;">L- – Sehr leicht</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="tour-skitour-slider" class="grade-slider-input" min="0" max="20" step="1" value="0" style="--thumb-color: #22c55e; background: linear-gradient(to right, #22c55e 0%, #84cc16 15%, #eab308 28%, #f97316 45%, #ef4444 60%, #ec4899 75%, #8b5cf6 88%, #312e81 100%);" aria-label="Skitourenschwierigkeit" oninput="onManualSkitourSliderInput(parseInt(this.value) || 0)" onchange="onManualSkitourSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="tour-skitour-grade" value="L-">
+        </div>
+
+        <!-- Hochtouren-Schwierigkeit (SAC-Skala) conditional -->
+        <div class="form-group conditional-group" id="hochtour-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">SAC-Skala</label>
+            <span class="edit-slider-val" id="tour-hochtour-grade-display" style="color: #22c55e;">L- – Sehr leicht</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="tour-hochtour-slider" class="grade-slider-input" min="0" max="20" step="1" value="0" style="--thumb-color: #22c55e; background: linear-gradient(to right, #22c55e 0%, #84cc16 15%, #eab308 28%, #f97316 45%, #ef4444 60%, #ec4899 75%, #8b5cf6 88%, #312e81 100%);" aria-label="Hochtourenschwierigkeit" oninput="onManualHochtourSliderInput(parseInt(this.value) || 0)" onchange="onManualHochtourSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="tour-hochtour-grade" value="L-">
+        </div>
+
+        <!-- Skala Stepper (nur sichtbar bei Bergsteigen) -->
+        <div class="form-group conditional-group" id="tour-hiking-scale-group" style="display: none; margin-bottom: 12px;">
+          <div class="edit-slider-label-row" style="margin-bottom: 6px;">
+            <label class="form-label" style="margin-bottom: 0;">Skala</label>
+          </div>
+          <div class="edit-stepper-row" id="tour-hiking-scale-stepper" style="touch-action: manipulation;">
+            <button type="button" class="filter-step-btn prev" id="tour-hiking-scale-prev" onclick="cycleManualHikingScale(-1)" title="Vorherige Skala" aria-label="Vorherige Skala">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="tour-hiking-scale-display" onclick="cycleManualHikingScale(1)" style="cursor: pointer;" title="Tippen zum Wechseln der Skala">SAC-Skala</div>
+            <button type="button" class="filter-step-btn next" id="tour-hiking-scale-next" onclick="cycleManualHikingScale(1)" title="Nächste Skala" aria-label="Nächste Skala">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+          </div>
+          <input type="hidden" id="tour-hiking-scale" value="SAC">
+        </div>
+
+        <!-- Wandern & Bergsteigen Schwierigkeitsgrad Slider -->
+        <div class="form-group conditional-group visible" id="hiking-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;" id="hiking-grade-label">SAC-Skala</label>
+            <span class="edit-slider-val" id="tour-hiking-grade-display" style="color: #84cc16;">T2 – Bergwandern</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="tour-hiking-slider" class="grade-slider-input" min="0" max="1" step="1" value="1" style="--thumb-color: #84cc16; background: linear-gradient(to right, #22c55e 0%, #84cc16 100%);" aria-label="Wander- und Bergsteigschwierigkeit" oninput="onManualHikingSliderInput(parseInt(this.value) || 0)" onchange="onManualHikingSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="tour-hiking-grade" value="T2">
+        </div>
+
+        <!-- Zeile 2: Links Datum, daneben Ausgangspunkt und rechts daneben Gebirgsgruppe -->
+        <div class="edit-grid-3">
+          <div class="form-group">
+            <label class="form-label">Datum</label>
+            <input type="date" id="tour-date" class="input-box" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ausgangspunkt</label>
+            <input type="text" id="tour-start" class="input-box" placeholder="Startpunkt..." list="suggest-tour-start">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Gebirgsgruppe</label>
+            <input type="text" id="tour-mountain" class="input-box" placeholder="Gebirgsgruppe..." list="suggest-tour-mountain">
+          </div>
+        </div>
+
+        <!-- Zeile 3: Links Gipfel, rechts Temperatur -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Gipfel</label>
+            <input type="text" id="tour-gipfel" class="input-box" placeholder="Gipfel...">
+          </div>
+          <div class="form-group">
+            <div class="edit-slider-label-row">
+              <label class="form-label" style="margin-bottom: 0;">Temperatur</label>
+              <span class="edit-slider-val" id="tour-temp-display" style="color: #38bdf8;">0 °C</span>
+            </div>
+            <div class="temp-slider-wrap">
+              <input type="range" id="tour-temp" class="temp-slider-input" min="-25" max="45" step="1" value="0" style="--thumb-color: #38bdf8;" aria-label="Temperatur in Grad Celsius">
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Zeile 4: Links Begleitung, rechts Einkehr -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Begleitung</label>
+            <input type="text" id="tour-begleitung" class="input-box" placeholder="Begleitung..." list="suggest-tour-begleitung" value="Alleine">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Einkehr</label>
+            <input type="text" id="tour-einkehr" class="input-box" placeholder="Einkehr..." list="suggest-tour-einkehr">
+          </div>
+        </div>
+
+        <!-- Fotos verwalten -->
+        <div class="form-group">
+          <label class="form-label">Fotos verwalten</label>
+          <div class="photo-actions-row">
+            <div class="image-upload-wrapper" onclick="document.getElementById('tour-photo-input').click()">
+              <i data-lucide="image-plus" style="width: 20px; height: 20px; color: var(--accent-blue);"></i>
+              <div class="image-upload-text" style="font-weight: 600;">Fotos hinzufügen</div>
+              <input type="file" id="tour-photo-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" multiple style="display: none;">
+            </div>
+            <button type="button" class="same-day-photo-trigger-btn" id="btn-same-day-photos-tour-photo-preview" onclick="openSameDayPhotoGallery('tour-photo-preview')" style="display: none;">
+              <i data-lucide="images" style="width: 20px; height: 20px;"></i>
+              <span class="same-day-photo-trigger-label">Aus Tages-Galerie wählen</span>
+            </button>
+          </div>
+          <div id="tour-photo-preview" class="image-preview-strip"></div>
+        </div>
+
+        <!-- Bemerkungen -->
+        <div class="form-group">
+          <label class="form-label">Bemerkungen</label>
+          <textarea id="tour-bemerkungen" class="textarea-box" rows="3" placeholder="Bemerkungen..." style="resize: none; overflow-y: auto; max-height: 95px;"></textarea>
+        </div>
+
+        <!-- Ausklappbarer Bereich: Erweitert bearbeiten -->
+        <div id="tour-manual-advanced-section" class="advanced-tour-edit-section" style="display: none; margin-top: 18px; margin-bottom: 8px; border-top: 1px solid var(--card-border, rgba(255, 255, 255, 0.08)); padding-top: 18px;">
+          <div style="font-size: 13px; font-weight: 700; color: var(--hover-baby-blue, #0ea5e9); margin-bottom: 14px; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="sliders-horizontal" style="width: 15px; height: 15px;"></i>
+            <span>Erweiterte Daten</span>
+          </div>
+
+          <!-- Zeile 1: Distanz & Dauer -->
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">Distanz (km)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-dist" class="input-box custom-stepper-input" step="0.1" min="0" placeholder="0.0">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-dist', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-dist', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Dauer</label>
+              <div class="dauer-group">
+                <div>
+                  <div class="custom-stepper-wrap">
+                    <input type="number" id="tour-dauer-h" class="dauer-input custom-stepper-input" step="1" min="0" placeholder="0">
+                    <div class="custom-stepper-actions">
+                      <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-dauer-h', 1)" tabindex="-1" title="Erhöhen">
+                        <i data-lucide="chevron-up"></i>
+                      </button>
+                      <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-dauer-h', -1)" tabindex="-1" title="Verringern">
+                        <i data-lucide="chevron-down"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <span class="dauer-label">Std</span>
+                </div>
+                <div>
+                  <div class="custom-stepper-wrap">
+                    <input type="number" id="tour-dauer-m" class="dauer-input custom-stepper-input" step="1" min="0" max="59" placeholder="0">
+                    <div class="custom-stepper-actions">
+                      <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-dauer-m', 1)" tabindex="-1" title="Erhöhen">
+                        <i data-lucide="chevron-up"></i>
+                      </button>
+                      <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-dauer-m', -1)" tabindex="-1" title="Verringern">
+                        <i data-lucide="chevron-down"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <span class="dauer-label">Min</span>
+                </div>
+                <div>
+                  <div class="custom-stepper-wrap">
+                    <input type="number" id="tour-dauer-s" class="dauer-input custom-stepper-input" step="1" min="0" max="59" placeholder="0">
+                    <div class="custom-stepper-actions">
+                      <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-dauer-s', 1)" tabindex="-1" title="Erhöhen">
+                        <i data-lucide="chevron-up"></i>
+                      </button>
+                      <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-dauer-s', -1)" tabindex="-1" title="Verringern">
+                        <i data-lucide="chevron-down"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <span class="dauer-label">Sek</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zeile 2: Aufstieg & Abstieg -->
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">Aufstieg (hm)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-aufstieg" class="input-box custom-stepper-input" step="1" min="0" placeholder="0">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-aufstieg', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-aufstieg', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Abstieg (hm)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-abstieg" class="input-box custom-stepper-input" step="1" min="0" placeholder="0">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-abstieg', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-abstieg', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zeile 3: Höchster & Tiefster Punkt -->
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">Höchster Punkt (m)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-hoechster" class="input-box custom-stepper-input" step="1" min="0" placeholder="0">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-hoechster', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-hoechster', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tiefster Punkt (m)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-niedrigster" class="input-box custom-stepper-input" step="1" min="0" placeholder="0">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-niedrigster', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-niedrigster', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zeile 4: Max. Puls, Ø Puls, Max. Tempo -->
+          <div class="edit-grid-3">
+            <div class="form-group">
+              <label class="form-label">Max. Puls (bpm)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-puls" class="input-box custom-stepper-input" step="1" min="0" placeholder="Max. Puls...">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-puls', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-puls', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Ø Puls (bpm)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-avg-puls" class="input-box custom-stepper-input" step="1" min="0" placeholder="Ø Puls...">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-avg-puls', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-avg-puls', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Max. Tempo (km/h)</label>
+              <div class="custom-stepper-wrap">
+                <input type="number" id="tour-max-speed" class="input-box custom-stepper-input" step="0.5" min="0" placeholder="Max. km/h...">
+                <div class="custom-stepper-actions">
+                  <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-max-speed', 1)" tabindex="-1" title="Erhöhen">
+                    <i data-lucide="chevron-up"></i>
+                  </button>
+                  <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-max-speed', -1)" tabindex="-1" title="Verringern">
+                    <i data-lucide="chevron-down"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zeile 5: VO2max (nur für Trailrunning & Laufen) -->
+          <div class="form-group conditional-group" id="tour-vo2max-group" style="display: none; margin-top: 14px;">
+            <label class="form-label">VO2max (ml/kg/min)</label>
+            <div class="custom-stepper-wrap">
+              <input type="number" id="tour-vo2max" class="input-box custom-stepper-input" step="0.5" min="10" max="100" placeholder="z. B. 52.0">
+              <div class="custom-stepper-actions">
+                <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('tour-vo2max', 1)" tabindex="-1" title="Erhöhen">
+                  <i data-lucide="chevron-up"></i>
+                </button>
+                <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('tour-vo2max', -1)" tabindex="-1" title="Verringern">
+                  <i data-lucide="chevron-down"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Footer mit "Erweitert erfassen" ganz links unten und "Tour speichern" rechts -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px; gap: 12px; flex-wrap: wrap;">
+          <button type="button" class="btn-tour-edit-advanced" id="btn-toggle-manual-advanced" onclick="toggleManualTourAdvanced()" title="Weitere Werte wie km, hm, Dauer erfassen">
+            <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i>
+            <span id="manual-advanced-btn-label">Erweitert erfassen</span>
+            <i data-lucide="chevron-down" id="manual-advanced-chevron" style="width: 14px; height: 14px; transition: transform 0.2s;"></i>
+          </button>
+          <button type="button" class="filter-btn-apply" id="btn-save-tour" onclick="saveTour()">
+            <i data-lucide="check" style="width: 16px; height: 16px;"></i> Tour speichern
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPX Import Modal -->
+  <div class="modal-overlay" id="gpx-modal">
+    <div class="modal-content gpx-modal-custom" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Toureneintrag</h3>
+        <button class="modal-close" id="gpx-modal-close" title="Schließen">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <!-- SEITE 1: GPX-Vorschau (Karte & importierte Werte) -->
+      <div class="modal-body gpx-step-page active" id="gpx-step-1">
+        <!-- GPX Track Vorschau-Karte -->
+        <div id="gpx-preview-map" class="gpx-preview-map-box"></div>
+
+        <!-- Importierte Werte im boxfreien Look -->
+        <div class="gpx-metrics-clean-grid">
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Datum</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-date">-</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Distanz</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-dist">-</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Dauer</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-dauer">-</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Aufstieg</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-ascent">-</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Abstieg</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-descent">-</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Höchster Pkt.</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-max">-</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Tiefster Pkt.</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-min">-</span>
+          </div>
+          <div class="gpx-metric-clean-item" id="gpx-prev-puls-box" style="display: none;">
+            <span class="gpx-metric-clean-label">Max. Puls</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-puls">-</span>
+          </div>
+          <div class="gpx-metric-clean-item" id="gpx-prev-vo2max-box" style="display: none;">
+            <span class="gpx-metric-clean-label">VO2max</span>
+            <span class="gpx-metric-clean-val" id="gpx-prev-vo2max">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SEITE 2: Manuelle Details erfassen (nur nicht berechnete Felder) -->
+      <div class="modal-body gpx-step-page edit-form" id="gpx-step-2" style="display: none;">
+        <!-- Zeile 1: Links Tourenname, rechts Sportart Stepper -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Tourenname</label>
+            <input type="text" id="gpx-tour-name" class="input-box" placeholder="Tourenname..." required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Sportart</label>
+            <div class="edit-stepper-row" id="gpx-tour-sport-stepper">
+              <button type="button" class="filter-step-btn prev" id="gpx-tour-sport-prev" title="Vorherige Sportart" aria-label="Vorherige Sportart">
+                <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+              </button>
+              <div class="filter-step-display" id="gpx-tour-sport-display">Wandern</div>
+              <button type="button" class="filter-step-btn next" id="gpx-tour-sport-next" title="Nächste Sportart" aria-label="Nächste Sportart">
+                <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+              </button>
+              <input type="hidden" id="gpx-tour-sportart" value="wandern">
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Klettersteig-Schwierigkeit (Schall-Skala) conditional -->
+        <div class="form-group conditional-group" id="gpx-klettersteig-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">Schall-Skala</label>
+            <span class="edit-slider-val" id="gpx-tour-klettersteig-grade-display" style="color: #84cc16;">A – Wenig schwierig</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="gpx-tour-klettersteig-slider" class="grade-slider-input" min="0" max="10" step="1" value="0" style="--thumb-color: #84cc16; background: linear-gradient(to right, #22c55e 0%, #84cc16 15%, #eab308 30%, #f97316 45%, #ef4444 65%, #ec4899 85%, #4338ca 100%);" aria-label="Klettersteigschwierigkeit" oninput="onGpxKlettersteigSliderInput(parseInt(this.value) || 0)" onchange="onGpxKlettersteigSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="gpx-tour-klettersteig-grade" value="A">
+        </div>
+
+        <!-- Klettersteig UIAA-Schwierigkeit conditional -->
+        <div class="form-group conditional-group ks-uiaa-grade-group" id="gpx-klettersteig-uiaa-grade-group">
+          <div class="edit-slider-label-row ks-uiaa-toggle-row" id="gpx-tour-klettersteig-uiaa-toggle" onclick="toggleKlettersteigUiaaCollapse('gpx')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleKlettersteigUiaaCollapse('gpx');}" title="UIAA-Skala ein-/ausklappen" role="button" tabindex="0">
+            <div class="ks-uiaa-toggle-left">
+              <label class="form-label" style="margin-bottom: 0; cursor: pointer;">UIAA-Skala</label>
+              <i data-lucide="chevron-down" class="ks-uiaa-chevron"></i>
+            </div>
+            <span class="edit-slider-val" id="gpx-tour-klettersteig-uiaa-grade-display" style="color: #64748b;"></span>
+          </div>
+          <div class="ks-uiaa-collapse-body" id="gpx-tour-klettersteig-uiaa-collapse-body">
+            <div class="grade-slider-wrap">
+              <input type="range" id="gpx-tour-klettersteig-uiaa-slider" class="grade-slider-input" min="0" max="6" step="1" value="0" style="--thumb-color: #f97316; background: linear-gradient(to right, #f97316 0%, #fb923c 18%, #ef4444 38%, #dc2626 58%, #ec4899 80%, #d946ef 100%);" aria-label="Klettersteig UIAA-Schwierigkeit" oninput="onGpxKlettersteigUiaaSliderInput(parseInt(this.value) || 0)" onchange="onGpxKlettersteigUiaaSliderInput(parseInt(this.value) || 0)">
+            </div>
+          </div>
+          <input type="hidden" id="gpx-tour-klettersteig-uiaa-grade" value="">
+        </div>
+
+        <!-- Skitouren-Schwierigkeit (SAC-Skala) conditional -->
+        <div class="form-group conditional-group" id="gpx-skitour-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">SAC-Skala</label>
+            <span class="edit-slider-val" id="gpx-tour-skitour-grade-display" style="color: #22c55e;">L- – Sehr leicht</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="gpx-tour-skitour-slider" class="grade-slider-input" min="0" max="20" step="1" value="0" style="--thumb-color: #22c55e; background: linear-gradient(to right, #22c55e 0%, #84cc16 15%, #eab308 28%, #f97316 45%, #ef4444 60%, #ec4899 75%, #8b5cf6 88%, #312e81 100%);" aria-label="Skitourenschwierigkeit" oninput="onGpxSkitourSliderInput(parseInt(this.value) || 0)" onchange="onGpxSkitourSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="gpx-tour-skitour-grade" value="L-">
+        </div>
+
+        <!-- Hochtouren-Schwierigkeit (SAC-Skala) conditional -->
+        <div class="form-group conditional-group" id="gpx-hochtour-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;">SAC-Skala</label>
+            <span class="edit-slider-val" id="gpx-tour-hochtour-grade-display" style="color: #22c55e;">L- – Sehr leicht</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="gpx-tour-hochtour-slider" class="grade-slider-input" min="0" max="20" step="1" value="0" style="--thumb-color: #22c55e; background: linear-gradient(to right, #22c55e 0%, #84cc16 15%, #eab308 28%, #f97316 45%, #ef4444 60%, #ec4899 75%, #8b5cf6 88%, #312e81 100%);" aria-label="Hochtourenschwierigkeit" oninput="onGpxHochtourSliderInput(parseInt(this.value) || 0)" onchange="onGpxHochtourSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="gpx-tour-hochtour-grade" value="L-">
+        </div>
+
+        <!-- Skala Stepper (nur sichtbar bei Bergsteigen) -->
+        <div class="form-group conditional-group" id="gpx-tour-hiking-scale-group" style="display: none; margin-bottom: 12px;">
+          <div class="edit-slider-label-row" style="margin-bottom: 6px;">
+            <label class="form-label" style="margin-bottom: 0;">Skala</label>
+          </div>
+          <div class="edit-stepper-row" id="gpx-tour-hiking-scale-stepper" style="touch-action: manipulation;">
+            <button type="button" class="filter-step-btn prev" id="gpx-tour-hiking-scale-prev" onclick="cycleGpxHikingScale(-1)" title="Vorherige Skala" aria-label="Vorherige Skala">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="gpx-tour-hiking-scale-display" onclick="cycleGpxHikingScale(1)" style="cursor: pointer;" title="Tippen zum Wechseln der Skala">SAC-Skala</div>
+            <button type="button" class="filter-step-btn next" id="gpx-tour-hiking-scale-next" onclick="cycleGpxHikingScale(1)" title="Nächste Skala" aria-label="Nächste Skala">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+          </div>
+          <input type="hidden" id="gpx-tour-hiking-scale" value="SAC">
+        </div>
+
+        <!-- Wandern & Bergsteigen Schwierigkeitsgrad Slider -->
+        <div class="form-group conditional-group visible" id="gpx-hiking-grade-group">
+          <div class="edit-slider-label-row">
+            <label class="form-label" style="margin-bottom: 0;" id="gpx-hiking-grade-label">SAC-Skala</label>
+            <span class="edit-slider-val" id="gpx-tour-hiking-grade-display" style="color: #84cc16;">T2 – Bergwandern</span>
+          </div>
+          <div class="grade-slider-wrap">
+            <input type="range" id="gpx-tour-hiking-slider" class="grade-slider-input" min="0" max="1" step="1" value="1" style="--thumb-color: #84cc16; background: linear-gradient(to right, #22c55e 0%, #84cc16 100%);" aria-label="Wander- und Bergsteigschwierigkeit" oninput="onGpxHikingSliderInput(parseInt(this.value) || 0)" onchange="onGpxHikingSliderInput(parseInt(this.value) || 0)">
+          </div>
+          <input type="hidden" id="gpx-tour-hiking-grade" value="T2">
+        </div>
+
+        <!-- VO2max (Laufen & Trailrunning) conditional -->
+        <div class="form-group conditional-group" id="gpx-vo2max-group" style="display: none;">
+          <label class="form-label">VO2max (ml/kg/min)</label>
+          <div class="custom-stepper-wrap">
+            <input type="number" id="gpx-tour-vo2max" class="input-box custom-stepper-input" step="0.5" min="10" max="100" placeholder="z. B. 52.0">
+            <div class="custom-stepper-actions">
+              <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('gpx-tour-vo2max', 1)" tabindex="-1" title="Erhöhen">
+                <i data-lucide="chevron-up"></i>
+              </button>
+              <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('gpx-tour-vo2max', -1)" tabindex="-1" title="Verringern">
+                <i data-lucide="chevron-down"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Zeile 2: Links Ausgangspunkt, rechts Gebirgsgruppe -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Ausgangspunkt</label>
+            <input type="text" id="gpx-tour-start" class="input-box" placeholder="Startpunkt..." list="suggest-tour-start">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Gebirgsgruppe</label>
+            <input type="text" id="gpx-tour-mountain" class="input-box" placeholder="Gebirgsgruppe..." list="suggest-tour-mountain">
+          </div>
+        </div>
+
+        <!-- Zeile 3: Links Gipfel, rechts Begleitung -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Gipfel</label>
+            <input type="text" id="gpx-tour-gipfel" class="input-box" placeholder="Gipfel...">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Begleitung</label>
+            <input type="text" id="gpx-tour-begleitung" class="input-box" placeholder="Begleitung..." list="suggest-tour-begleitung" value="Alleine">
+          </div>
+        </div>
+
+        <!-- Zeile 4: Links Einkehr, rechts Temperatur -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Einkehr</label>
+            <input type="text" id="gpx-tour-einkehr" class="input-box" placeholder="Einkehr..." list="suggest-tour-einkehr">
+          </div>
+          <div class="form-group">
+            <div class="edit-slider-label-row">
+              <label class="form-label" style="margin-bottom: 0;">Temperatur</label>
+              <span class="edit-slider-val" id="gpx-tour-temp-display" style="color: #10b981;">+18 °C</span>
+            </div>
+            <div class="temp-slider-wrap">
+              <input type="range" id="gpx-tour-temp" class="temp-slider-input" min="-25" max="45" step="1" value="18" style="--thumb-color: #10b981;" aria-label="Temperatur in Grad Celsius">
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Fotos verwalten -->
+        <div class="form-group">
+          <label class="form-label">Fotos verwalten</label>
+          <div class="photo-actions-row">
+            <div class="image-upload-wrapper" onclick="document.getElementById('gpx-tour-photo-input').click()">
+              <i data-lucide="image-plus" style="width: 20px; height: 20px; color: var(--accent-blue);"></i>
+              <div class="image-upload-text" style="font-weight: 600;">Weitere Fotos hinzufügen</div>
+              <input type="file" id="gpx-tour-photo-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" multiple style="display: none;">
+            </div>
+            <button type="button" class="same-day-photo-trigger-btn" id="btn-same-day-photos-gpx-tour-photo-preview" onclick="openSameDayPhotoGallery('gpx-tour-photo-preview')" style="display: none;">
+              <i data-lucide="images" style="width: 20px; height: 20px;"></i>
+              <span class="same-day-photo-trigger-label">Aus Tages-Galerie wählen</span>
+            </button>
+          </div>
+          <div id="gpx-tour-photo-preview" class="image-preview-strip"></div>
+        </div>
+
+        <!-- Bemerkungen -->
+        <div class="form-group">
+          <label class="form-label">Bemerkungen</label>
+          <textarea id="gpx-tour-bemerkungen" class="textarea-box" rows="3" placeholder="Bemerkungen..." style="resize: none; overflow-y: auto; max-height: 95px;"></textarea>
+        </div>
+      </div>
+
+      <!-- FOOTER: Zurück / Punkte / Weiter / Speichern -->
+      <div class="gpx-modal-footer-clean" id="gpx-modal-footer">
+        <!-- Links: Zurück (nur Seite 2) oder unsichtbarer Platzhalter (Seite 1) -->
+        <button type="button" class="filter-btn-text" id="btn-gpx-back" onclick="switchGpxStep(1)" style="display: none; min-width: 80px;">
+          <i data-lucide="chevron-left" style="width: 16px; height: 16px;"></i> Zurück
+        </button>
+        <div id="gpx-footer-left-placeholder" style="min-width: 80px;"></div>
+
+        <!-- Mitte: Zwei Punkte (Standort-Anzeige) -->
+        <div class="modal-step-dots">
+          <span class="step-dot active" id="gpx-dot-1" onclick="switchGpxStep(1)" title="Seite 1: GPX-Vorschau"></span>
+          <span class="step-dot" id="gpx-dot-2" onclick="switchGpxStep(2)" title="Seite 2: Details erfassen"></span>
+        </div>
+
+        <!-- Rechts: Weiter (Seite 1) oder Speichern (Seite 2) -->
+        <button type="button" class="filter-btn-apply" id="btn-gpx-next" onclick="switchGpxStep(2)" style="min-width: 80px; justify-content: flex-end;">
+          Weiter <i data-lucide="chevron-right" style="width: 16px; height: 16px;"></i>
+        </button>
+        <button type="button" class="filter-btn-apply" id="btn-gpx-save" style="display: none; min-width: 80px; justify-content: flex-end;">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal für Bildtitel bearbeiten -->
+  <div class="modal-overlay" id="photo-title-modal">
+    <div class="modal-content" style="max-width: 440px; border-radius: 18px;" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <h3 style="margin: 0; font-size: 17px; font-weight: 700; color: var(--text-main);">Bildtitel bearbeiten</h3>
+        <button type="button" class="modal-close" onclick="closePhotoTitleModal()" title="Schließen">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 20px 22px;">
+        <div style="margin-bottom: 18px; text-align: center; border-radius: 14px; overflow: hidden; background: var(--input-bg); border: 1px solid var(--card-border); height: 210px; width: 100%; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);">
+          <img id="photo-title-modal-preview" src="" alt="Vorschau" style="width: 100%; height: 100%; object-fit: cover; display: block;">
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label class="form-label" for="photo-title-input">Bildtitel</label>
+          <input type="text" id="photo-title-input" class="photo-title-borderless-input" placeholder="Beschreibung des Bildes..." maxlength="120" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-form-type="other" onkeydown="if(event.key==='Enter') savePhotoTitleFromModal()">
+        </div>
+      </div>
+      <div style="padding: 8px 22px 20px 22px; display: flex; justify-content: flex-end; align-items: center;">
+        <button type="button" id="btn-save-photo-title" class="filter-btn-apply" onclick="savePhotoTitleFromModal()">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Änderungen speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Warnung bei ungespeicherten Eingaben beim Abbrechen -->
+  <div class="modal-overlay" id="unsaved-discard-modal" onclick="cancelUnsavedDiscard()">
+    <div class="modal-content unsaved-discard-modal-content" style="max-width: 420px; border-radius: 18px;" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <h3 id="unsaved-discard-title" style="margin: 0; font-size: 17px; font-weight: 700; color: var(--text-heading);">Eingaben verwerfen?</h3>
+      </div>
+      <div class="modal-body" style="padding: 18px 22px 10px 22px;">
+        <p id="unsaved-discard-message" style="margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-main);">
+          Du hast bereits Werte eingetragen. Möchtest du wirklich abbrechen? Alle nicht gespeicherten Eingaben gehen verloren.
+        </p>
+      </div>
+      <div class="unsaved-discard-footer">
+        <button type="button" class="filter-btn-apply unsaved-discard-confirm-btn" id="btn-unsaved-discard" onclick="confirmUnsavedDiscard()">
+          <i data-lucide="trash-2" style="width: 15px; height: 15px;"></i> Verwerfen
+        </button>
+        <button type="button" class="filter-btn-apply" id="btn-unsaved-keep" onclick="cancelUnsavedDiscard()">
+          Weiter bearbeiten
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal für Foto-Auswahl vom selben Tag (Tages-Galerie ohne doppelte Speicherung) -->
+  <div class="modal-overlay" id="same-day-photo-modal" onclick="closeSameDayPhotoGallery(event)">
+    <div class="modal-content same-day-photo-modal-content" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <div style="min-width: 0;">
+          <h3 style="margin: 0; font-size: 17px; font-weight: 700; color: var(--text-main);">Tages-Galerie</h3>
+          <div id="same-day-photo-modal-date" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeSameDayPhotoGallery()" title="Schließen">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body same-day-photo-modal-body" id="same-day-photo-gallery-body">
+      </div>
+      <div class="same-day-photo-modal-footer">
+        <span id="same-day-photo-selection-label" class="same-day-photo-selection-label">0 ausgewählt</span>
+        <button type="button" class="filter-btn-apply" id="btn-apply-same-day-photos" onclick="applySameDayPhotoSelection()">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal mit Blätterfunktion & Bildtitel -->
+  <div class="lightbox-overlay" id="lightbox-overlay">
+    <button type="button" class="lightbox-close-btn" onclick="closeLightbox(event)" title="Schließen">
+      <i data-lucide="x" style="width: 26px; height: 26px;"></i>
+    </button>
+    <button type="button" class="lightbox-nav-btn prev" id="lightbox-btn-prev" onclick="event.stopPropagation(); prevLightboxImg()" title="Vorheriges Foto">
+      <i data-lucide="chevron-left" style="width: 34px; height: 34px;"></i>
+    </button>
+    <div class="lightbox-content-wrap" onclick="event.stopPropagation()">
+      <div class="lightbox-img-card">
+        <img src="" id="lightbox-img" class="lightbox-img" alt="Großansicht">
+        <div id="lightbox-counter" class="lightbox-counter-badge" style="display: none;">1 / 1</div>
+        <!-- Story Progress Bar direkt am unteren Bildrand -->
+        <div id="lightbox-story-bar" class="lightbox-story-bar" style="display: none;"></div>
+      </div>
+      <div id="lightbox-caption" class="lightbox-caption" style="display: none;"></div>
+    </div>
+    <button type="button" class="lightbox-nav-btn next" id="lightbox-btn-next" onclick="event.stopPropagation(); nextLightboxImg()" title="Nächstes Foto">
+      <i data-lucide="chevron-right" style="width: 34px; height: 34px;"></i>
+    </button>
+  </div>
+
+  <!-- Modal für Freund-Spitzname bearbeiten -->
+  <div class="modal-overlay" id="friend-nickname-modal">
+    <div class="modal-content" style="max-width: 440px; border-radius: 18px;" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div style="width: 36px; height: 36px; border-radius: 10px; background: var(--input-bg); border: 1.5px solid var(--card-border); display: flex; align-items: center; justify-content: center;">
+            <i data-lucide="pencil" class="friend-nickname-icon" style="width: 18px; height: 18px; color: #000000;"></i>
+          </div>
+          <h3 style="margin: 0; font-size: 17px; font-weight: 700; color: var(--text-main);">Spitzname bearbeiten</h3>
+        </div>
+        <button type="button" class="modal-close" onclick="closeNicknameModal()" title="Schließen">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 20px 22px;">
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.4;">
+          Vergib einen persönlichen Spitznamen für <strong id="friend-nickname-target-name">dieses Profil</strong>. Dieser wird nur dir angezeigt.
+        </p>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label class="form-label" for="friend-nickname-input" style="font-size: 11px; font-weight: 800; color: var(--text-heading); letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 8px; display: block;">Spitzname</label>
+          <input type="text" id="friend-nickname-input" class="text-input" placeholder="z. B. Oma Helene" maxlength="40" style="width: 100%; font-size: 15px; padding: 12px 16px; border-radius: 10px; background: var(--input-bg); border: 1.5px solid var(--card-border);" onkeydown="if(event.key==='Enter') saveFriendNicknameFromModal()">
+        </div>
+      </div>
+      <div style="padding: 12px 22px 20px 22px; display: flex; gap: 10px; justify-content: flex-end;">
+        <button type="button" id="btn-delete-friend-nickname" class="btn-foot" style="color: var(--danger-text); padding: 10px 14px; font-size: 14px; display: none;" onclick="deleteFriendNicknameFromModal()">
+          Löschen
+        </button>
+        <button type="button" class="btn-foot" style="padding: 10px 16px; font-size: 14px;" onclick="closeNicknameModal()">
+          Abbrechen
+        </button>
+        <button type="button" class="btn-save" onclick="saveFriendNicknameFromModal()" style="margin: 0; padding: 10px 20px; font-size: 14px; font-weight: 700; border-radius: 10px; display: flex; align-items: center; gap: 8px;">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal für Profilbild anpassen (Zuschneiden & Ranzoomen) -->
+  <div class="modal-overlay" id="avatar-crop-modal" style="display: none;">
+    <div class="modal-content" style="max-width: 380px; border-radius: 18px;" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <h3 style="margin: 0; font-size: 18px; font-weight: 700; color: var(--text-main);">Profilbild anpassen</h3>
+        <button type="button" class="modal-close" onclick="closeAvatarCropModal()" title="Schließen">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px 20px 8px 20px; display: flex; flex-direction: column; align-items: center;">
+        <!-- Interaktiver Crop-Bereich (rein kreisförmig, nur Kreis sichtbar) -->
+        <div class="avatar-crop-stage" id="avatar-crop-stage">
+          <img id="avatar-crop-image" alt="Zuschneiden" draggable="false">
+        </div>
+      </div>
+
+      <!-- Footer mit Speichern-Button rechts unterm Kreis (boxfrei) -->
+      <div class="avatar-crop-footer">
+        <button type="button" class="filter-btn-apply" id="btn-save-cropped-avatar" onclick="applyAvatarCrop()">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tour Erfassen Dropdown / Mini-Sheet (wenn bei Touren auf + geklickt wird) -->
+  <div class="mobile-tour-add-menu" id="mobile-tour-add-menu" style="display: none;">
+    <div class="mobile-tour-add-backdrop"></div>
+    <div class="mobile-tour-add-card">
+      <div class="mobile-tour-add-header">
+        <button type="button" class="mobile-tour-add-close" onclick="closeMobileTourAddMenu()" aria-label="Schließen" title="Schließen">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <button type="button" class="mobile-tour-add-option" onclick="closeMobileTourAddMenu(); openTourManualModal();">
+        <div class="option-text">
+          <span class="option-title">Manuell eintragen</span>
+          <span class="option-desc">Tourendetails von Hand erfassen</span>
+        </div>
+      </button>
+      <button type="button" class="mobile-tour-add-option" onclick="closeMobileTourAddMenu(); document.getElementById('gpx-file-input').click();">
+        <div class="option-text">
+          <span class="option-title">GPX importieren</span>
+          <span class="option-desc">GPX-Datei vom Handy hochladen</span>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- Vollbild-Modal zur Bearbeitung persönlicher Daten auf Mobilgeräten -->
+  <div class="profile-metric-fullscreen-modal" id="profile-metric-fullscreen-modal" style="display: none;">
+    <div class="mobile-metric-modal-header">
+      <h3 class="mobile-metric-modal-title" id="mobile-metric-modal-title">Wert bearbeiten</h3>
+      <button type="button" class="mobile-metric-close-btn" id="btn-close-mobile-metric-modal" aria-label="Schließen">
+        <i data-lucide="x" style="width: 22px; height: 22px;"></i>
+      </button>
+    </div>
+
+    <div class="mobile-metric-modal-body" id="mobile-metric-modal-body"></div>
+
+    <div class="mobile-metric-modal-footer">
+      <button type="button" class="filter-btn-apply mobile-metric-save-btn" id="btn-save-mobile-metric" aria-label="Speichern" title="Speichern">
+        Speichern
+      </button>
+    </div>
+  </div>
+
+
+  <!-- Modal für Kletterfilter -->
+  <div class="modal-overlay" id="climb-filter-modal">
+    <div class="modal-content" style="max-width: 480px; border-radius: 18px;" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <h3 style="margin: 0; font-size: 18px; font-weight: 700; color: var(--text-main);">Kletterfilter</h3>
+        <button type="button" class="modal-close" onclick="closeClimbFilterModal()" title="Schließen">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 18px 22px;">
+        <div class="filter-stepper-group">
+          <label class="form-label" style="margin-bottom: 6px;">Kletterart</label>
+          <div class="filter-stepper-row" id="stepper-climb-art" data-stepper="climb-art">
+            <button type="button" class="filter-step-btn prev" title="Vorherige Option" aria-label="Vorherige Option">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="display-climb-art">Alle</div>
+            <button type="button" class="filter-step-btn next" title="Nächste Option" aria-label="Nächste Option">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+            <input type="hidden" id="filter-climb-art" value="all">
+          </div>
+        </div>
+
+        <div class="filter-stepper-group">
+          <label class="form-label" style="margin-bottom: 6px;">Kletterstil</label>
+          <div class="filter-stepper-row" id="stepper-climb-stil" data-stepper="climb-stil">
+            <button type="button" class="filter-step-btn prev" title="Vorherige Option" aria-label="Vorherige Option">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="display-climb-stil">Alle</div>
+            <button type="button" class="filter-step-btn next" title="Nächste Option" aria-label="Nächste Option">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+            <input type="hidden" id="filter-climb-stil" value="all">
+          </div>
+        </div>
+
+        <div class="filter-slider-group">
+          <div class="filter-slider-header">
+            <label class="filter-slider-label">Kletterschwierigkeit</label>
+            <span class="filter-slider-value" id="display-climb-grade">Beliebig</span>
+          </div>
+          <div class="filter-slider-wrapper" id="slider-wrap-climb-grade">
+            <div class="filter-slider-track"></div>
+            <div class="filter-slider-highlight" id="highlight-climb-grade"></div>
+            <input type="range" class="filter-range-input range-min" id="range-climb-grade-min" min="0" max="34" step="1" value="0" aria-label="Kletterschwierigkeit Ab">
+            <input type="range" class="filter-range-input range-max" id="range-climb-grade-max" min="0" max="34" step="1" value="34" aria-label="Kletterschwierigkeit Bis">
+          </div>
+          <input type="hidden" id="filter-climb-grade-min" value="">
+          <input type="hidden" id="filter-climb-grade-max" value="">
+        </div>
+      </div>
+      <div class="filter-modal-footer">
+        <button type="button" class="filter-btn-text" onclick="resetClimbFilter()">
+          Zurücksetzen
+        </button>
+        <button type="button" class="filter-btn-apply" onclick="applyClimbFilter()">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Anwenden
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal für Tourenfilter -->
+  <div class="modal-overlay" id="tour-filter-modal">
+    <div class="modal-content" style="max-width: 480px; border-radius: 18px;" onclick="event.stopPropagation()">
+      <div class="modal-header-clean">
+        <h3 style="margin: 0; font-size: 18px; font-weight: 700; color: var(--text-main);">Tourenfilter</h3>
+        <button type="button" class="modal-close" onclick="closeTourFilterModal()" title="Schließen">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 18px 22px;">
+        <div class="filter-stepper-group">
+          <label class="form-label" style="margin-bottom: 6px;">Tourentyp / Sportart</label>
+          <div class="filter-stepper-row" id="stepper-tour-sport" data-stepper="tour-sport">
+            <button type="button" class="filter-step-btn prev" title="Vorherige Option" aria-label="Vorherige Option">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="display-tour-sport">Alle</div>
+            <button type="button" class="filter-step-btn next" title="Nächste Option" aria-label="Nächste Option">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+            <input type="hidden" id="filter-tour-sport" value="all">
+          </div>
+        </div>
+
+        <div class="filter-slider-group">
+          <div class="filter-slider-header">
+            <label class="filter-slider-label">Distanz</label>
+            <span class="filter-slider-value" id="display-tour-dist">0 km – Beliebig</span>
+          </div>
+          <div class="filter-slider-wrapper" id="slider-wrap-tour-dist">
+            <div class="filter-slider-track"></div>
+            <div class="filter-slider-highlight" id="highlight-tour-dist"></div>
+            <input type="range" class="filter-range-input range-min" id="range-tour-dist-min" min="0" max="100" step="1" value="0" aria-label="Distanz Ab">
+            <input type="range" class="filter-range-input range-max" id="range-tour-dist-max" min="0" max="100" step="1" value="100" aria-label="Distanz Bis">
+          </div>
+          <input type="hidden" id="filter-tour-dist-min" value="">
+          <input type="hidden" id="filter-tour-dist-max" value="">
+        </div>
+
+        <div class="filter-slider-group">
+          <div class="filter-slider-header">
+            <label class="filter-slider-label">Anstieg</label>
+            <span class="filter-slider-value" id="display-tour-hm">0 Hm – Beliebig</span>
+          </div>
+          <div class="filter-slider-wrapper" id="slider-wrap-tour-hm">
+            <div class="filter-slider-track"></div>
+            <div class="filter-slider-highlight" id="highlight-tour-hm"></div>
+            <input type="range" class="filter-range-input range-min" id="range-tour-hm-min" min="0" max="3000" step="50" value="0" aria-label="Anstieg Ab">
+            <input type="range" class="filter-range-input range-max" id="range-tour-hm-max" min="0" max="3000" step="50" value="3000" aria-label="Anstieg Bis">
+          </div>
+          <input type="hidden" id="filter-tour-hm-min" value="">
+          <input type="hidden" id="filter-tour-hm-max" value="">
+        </div>
+
+        <div class="filter-slider-group">
+          <div class="filter-slider-header">
+            <label class="filter-slider-label">Dauer</label>
+            <span class="filter-slider-value" id="display-tour-dur">0 h – Beliebig</span>
+          </div>
+          <div class="filter-slider-wrapper" id="slider-wrap-tour-dur">
+            <div class="filter-slider-track"></div>
+            <div class="filter-slider-highlight" id="highlight-tour-dur"></div>
+            <input type="range" class="filter-range-input range-min" id="range-tour-dur-min" min="0" max="15" step="0.5" value="0" aria-label="Dauer Ab">
+            <input type="range" class="filter-range-input range-max" id="range-tour-dur-max" min="0" max="15" step="0.5" value="15" aria-label="Dauer Bis">
+          </div>
+          <input type="hidden" id="filter-tour-dur-min" value="">
+          <input type="hidden" id="filter-tour-dur-max" value="">
+        </div>
+      </div>
+      <div class="filter-modal-footer">
+        <button type="button" class="filter-btn-text" onclick="resetTourFilter()">
+          Zurücksetzen
+        </button>
+        <button type="button" class="filter-btn-apply" onclick="applyTourFilter()">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Anwenden
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPX Fix & Track-Editor Modal -->
+  <div class="modal-overlay" id="gpx-fix-modal" style="display: none;">
+    <div class="modal-content gpx-modal-custom" style="max-width: 680px;">
+      
+      <!-- Modal Header (nur Tourenname) -->
+      <div class="modal-header">
+        <h3 class="modal-title" id="gpx-fix-modal-title">Tour</h3>
+        <button class="modal-close" type="button" onclick="closeGpxFixModal()" title="Schließen">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body (analog GPX-Import Seite 1) -->
+      <div class="modal-body" style="padding: 16px 20px 18px 20px;">
+        
+        <!-- Unsichtbare Werkzeug-Buttons für interne Events -->
+        <div class="gpx-fix-minimal-toolbar" style="display: none;">
+          <button type="button" data-mode="move" id="tool-gpx-move"></button>
+          <button type="button" data-mode="delete" id="tool-gpx-delete"></button>
+          <button type="button" data-mode="add" id="tool-gpx-add"></button>
+        </div>
+
+        <!-- GPX Track Karte (wie bei GPX-Import Seite 1) -->
+        <div id="gpx-fix-map" class="gpx-preview-map-box" style="height: 330px; margin-bottom: 16px; position: relative;">
+          
+          <!-- Vereinheitlichte Map-Tools Leiste (Zentrieren | Vollbild) -->
+          <div class="gpx-fix-segmented-tools" id="gpx-fix-map-tools">
+            <button type="button" class="gpx-fix-tool-segment" id="btn-gpx-fix-recenter" title="Karte auf Track zentrieren">
+              <i data-lucide="crosshair" style="width: 13px; height: 13px;"></i> Zentrieren
+            </button>
+            <button type="button" class="gpx-fix-tool-segment" id="btn-gpx-fix-fullscreen" title="Vollbild umschalten">
+              <i data-lucide="maximize" id="gpx-fix-fs-icon" style="width: 13px; height: 13px;"></i> Vollbild
+            </button>
+          </div>
+
+
+
+          <!-- Floating Bar in Vollbild-Modus -->
+          <div class="gpx-fix-fs-floating-bar" id="gpx-fix-fs-floating-bar">
+            <div class="gpx-fix-fs-stat"><span class="label">Distanz:</span> <span id="gpx-fix-fs-dist">0.00 km</span></div>
+            <div class="gpx-fix-fs-stat"><span class="label">Aufstieg:</span> <span id="gpx-fix-fs-ascent">0 hm</span></div>
+            <button type="button" class="filter-btn-apply" onclick="saveGpxFixToTour()" style="padding: 5px 14px; font-size: 12px; border-radius: 20px;">
+              <i data-lucide="check" style="width: 14px; height: 14px;"></i> Speichern
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Importierte Werte im boxfreien Look (wie bei GPX-Import) -->
+        <div class="gpx-metrics-clean-grid gpx-fix-metrics-grid">
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Distanz</span>
+            <span class="gpx-metric-clean-val" id="gpx-fix-stat-dist">0.00 km</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Aufstieg</span>
+            <span class="gpx-metric-clean-val" id="gpx-fix-stat-ascent">0 hm</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Abstieg</span>
+            <span class="gpx-metric-clean-val" id="gpx-fix-stat-descent">0 hm</span>
+          </div>
+          <div class="gpx-metric-clean-item">
+            <span class="gpx-metric-clean-label">Höchster Pkt.</span>
+            <span class="gpx-metric-clean-val" id="gpx-fix-stat-maxele">0 m</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Footer mit prominentem Speichern-Button -->
+      <div class="gpx-modal-footer-clean" style="justify-content: flex-end; display: flex; align-items: center;">
+        <button type="button" class="filter-btn-apply" id="btn-save-gpx-fix" onclick="saveGpxFixToTour()" style="min-width: 100px; justify-content: center;">
+          <i data-lucide="check" style="width: 16px; height: 16px;"></i> Speichern
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Floating Batch Bar Touren -->
+  <div id="tour-batch-bar" class="batch-action-bar" style="display: none;">
+    <div class="batch-bar-left">
+      <button type="button" class="btn-batch-action" id="btn-tour-select-all" title="Alle auswählen">
+        <i data-lucide="check-check" style="width: 16px; height: 16px;"></i>
+        <span>Alle</span>
+      </button>
+      <span class="batch-count-badge" id="tour-batch-count">0 ausgewählt</span>
+    </div>
+    <div class="batch-bar-right">
+      <button type="button" class="btn-batch-action danger" id="btn-tour-batch-trash" disabled title="In den Papierkorb verschieben">
+        <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
+        <span class="batch-label-desktop">In den Papierkorb</span>
+        <span class="batch-label-mobile">Löschen</span>
+      </button>
+      <button type="button" class="btn-batch-action secondary" id="btn-tour-batch-cancel" title="Abbrechen">
+        <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+        <span>Fertig</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Batch Bar Klettern -->
+  <div id="climb-batch-bar" class="batch-action-bar" style="display: none;">
+    <div class="batch-bar-left">
+      <button type="button" class="btn-batch-action" id="btn-climb-select-all" title="Alle auswählen">
+        <i data-lucide="check-check" style="width: 16px; height: 16px;"></i>
+        <span>Alle</span>
+      </button>
+      <span class="batch-count-badge" id="climb-batch-count">0 ausgewählt</span>
+    </div>
+    <div class="batch-bar-right">
+      <button type="button" class="btn-batch-action danger" id="btn-climb-batch-trash" disabled title="In den Papierkorb verschieben">
+        <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
+        <span class="batch-label-desktop">In den Papierkorb</span>
+        <span class="batch-label-mobile">Löschen</span>
+      </button>
+      <button type="button" class="btn-batch-action secondary" id="btn-climb-batch-cancel" title="Abbrechen">
+        <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+        <span>Fertig</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Datalists für automatische Vorschläge -->
+  <datalist id="suggest-climb-route"></datalist>
+  <datalist id="suggest-climb-partner"></datalist>
+  <datalist id="suggest-climb-location"></datalist>
+  <datalist id="suggest-tour-start"></datalist>
+  <datalist id="suggest-tour-mountain"></datalist>
+  <datalist id="suggest-tour-begleitung"></datalist>
+  <datalist id="suggest-tour-einkehr"></datalist>
+
+  <!-- Moderner App-Anmeldebildschirm (Typischer App-Stil) -->
+  <div class="app-auth-overlay" id="app-auth-screen">
+    <div class="app-auth-card">
+      <div class="app-auth-logo-badge">
+        <i data-lucide="mountain" style="width: 30px; height: 30px;"></i>
+      </div>
+      <h2 class="app-auth-title">Sportdex</h2>
+      <div id="app-auth-msg-banner" class="app-auth-msg-banner"></div>
+
+      <form id="app-auth-form" class="app-auth-form" onsubmit="event.preventDefault(); handleAppAuthAction('login');">
+        <div class="app-auth-input-wrap">
+          <i data-lucide="mail" class="app-auth-input-icon"></i>
+          <input type="email" id="auth-screen-email" class="app-auth-input" placeholder="E-Mail-Adresse" autocomplete="email" required>
+        </div>
+        <div class="app-auth-input-wrap">
+          <i data-lucide="lock" class="app-auth-input-icon"></i>
+          <input type="password" id="auth-screen-password" class="app-auth-input" placeholder="Passwort" autocomplete="current-password" required>
+        </div>
+
+        <div class="app-auth-btn-row">
+          <button type="submit" id="btn-auth-screen-login" class="btn-auth-primary">
+            <i data-lucide="log-in" style="width: 17px; height: 17px;"></i> Anmelden
+          </button>
+          <button type="button" id="btn-auth-screen-register" class="btn-auth-secondary" onclick="handleAppAuthAction('register')">
+            <i data-lucide="user-plus" style="width: 17px; height: 17px;"></i> Registrieren
+          </button>
+        </div>
+      </form>
+
+      <div class="app-auth-divider">
+        <span>oder</span>
+      </div>
+
+      <button type="button" id="btn-auth-screen-offline" class="btn-auth-offline" onclick="continueOfflineAuthScreen()">
+        <i data-lucide="cloud-off" style="width: 16px; height: 16px;"></i> Offline fortfahren
+      </button>
+    </div>
+  </div>
+
+  <!-- Eigene App-Logik -->
+  <script src="grades.js?v=13.61"></script>
+  <script src="app.js?v=13.109"></script>
+</body>
+</html>

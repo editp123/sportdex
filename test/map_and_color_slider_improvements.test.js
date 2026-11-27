@@ -1,0 +1,50 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+
+describe('Map and Color Slider Mobile Improvements', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf-8');
+  const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+
+  it('Color slider wrapper has no horizontal padding, making it as wide as the climbing grade slider', () => {
+    // Desktop check
+    expect(css).toMatch(/\.color-slider-wrapper\s*\{[^}]*padding:\s*10px 0 14px 0;/);
+    // Mobile check
+    expect(css).toMatch(/\.color-slider-wrapper\s*\{[^}]*padding:\s*10px 0 14px 0\s*!important;/);
+  });
+
+  it('Mein Gipfelbuch and Heatmap maps are 350px on mobile with a small gap below the popover', () => {
+    expect(css).toMatch(/\.peaks-map-container[^{]*#peaks-map[^{]*\{[^}]*height:\s*350px\s*!important/s);
+    expect(css).toMatch(/\.heatmap-container[^{]*#heatmap-map[^{]*\{[^}]*height:\s*350px\s*!important/s);
+  });
+
+  it('Mein Gipfelbuch and Heatmap layer popovers open downwards instead of to the left on mobile without height clipping', () => {
+    expect(css).toMatch(/#peaks-map\s+\.sportdex-map-switcher-popover,\s*#heatmap-map\s+\.sportdex-map-switcher-popover[^{]*\{[^}]*top:\s*calc\(100% \+ 8px\)\s*!important;[^}]*right:\s*0\s*!important;[^}]*left:\s*auto\s*!important;/);
+    expect(css).toContain('@keyframes slideDownMapMenu');
+    // Ensure max-height does not collapse due to containing block % calculation
+    expect(css).not.toMatch(/#peaks-map\s+\.sportdex-map-switcher-popover[^{]*\{[^}]*max-height:\s*min\([^)]*calc\(100%/);
+  });
+
+  it('Heatmap and Mein Gipfelbuch retain 3D overlay card and switch arrows on mobile like desktop', () => {
+    expect(css).toMatch(/#peaks-map\s+\.sportdex-overlay-card\[data-overlay="3d"\],\s*#peaks-map\s+\.sportdex-card:has\(\.sportdex-thumb-3d\)[^{]*\{[^}]*display:\s*flex\s*!important;/);
+    expect(css).toMatch(/#peaks-map\s+\.sportdex-slider-nav-btn,\s*#heatmap-map\s+\.sportdex-slider-nav-btn[^{]*\{[^}]*display:\s*flex\s*!important;/);
+    expect(appJs).toContain("addSportdexLayerControl(peaksMapInstance, { supports3D: true, mapContainerId: 'peaks-map'");
+  });
+
+  it('Tour detail view keeps 3D card hidden on mobile while showing overlay slider navigation arrows for 5+ overlays', () => {
+    expect(css).toMatch(/#detail-modal\s+\.sportdex-slider-nav-btn[^{]*\{[^}]*display:\s*flex\s*!important;/);
+    expect(css).toMatch(/\.mobile-tour-active\s+\.sportdex-slider-nav-btn[^{]*\{[^}]*display:\s*flex\s*!important;/);
+    expect(css).toMatch(/#detail-modal\s+\.sportdex-overlay-card\[data-overlay="3d"\],[^{]*\{[^}]*display:\s*none\s*!important;/);
+  });
+
+  it('Active cards and overlays have non-clipping border and containers have breathing padding', () => {
+    // Active card border is part of element geometry, avoiding clipping
+    expect(css).toMatch(/\.sportdex-card\.active\s+\.sportdex-thumb-wrap\s*\{[^}]*border:\s*2\.5px solid #0284c7\s*!important;/);
+    // Slider container uses vertical-only breathing padding so peeking corners of adjacent cards are clipped cleanly
+    expect(css).toMatch(/\.sportdex-slider\s*\{[^}]*padding:\s*5px 0;/);
+    expect(css).toMatch(/\.sportdex-slider\s*\{[^}]*margin:\s*-5px 0;/);
+    // Base card grid has matching padding and margin
+    expect(css).toMatch(/\.sportdex-card-grid\s*\{[^}]*padding:\s*5px 6px;/);
+    expect(css).toMatch(/\.sportdex-card-grid\s*\{[^}]*margin:\s*-5px -6px;/);
+  });
+});

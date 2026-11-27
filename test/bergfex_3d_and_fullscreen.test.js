@@ -1,0 +1,175 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import vm from 'vm';
+
+describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
+  let ctx;
+
+  beforeAll(() => {
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    ctx = {
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      L: {
+        divIcon: () => ({}),
+        Layer: { extend: () => function(){} },
+        TileLayer: function(){}
+      },
+      window: {
+        devicePixelRatio: 1,
+        addEventListener: () => {},
+        location: { search: '' }
+      },
+      document: {
+        addEventListener: () => {},
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        createElement: () => ({ style: {} }),
+        body: { appendChild: () => {}, removeChild: () => {}, classList: { add: () => {}, remove: () => {} } },
+        documentElement: { classList: { add: () => {}, remove: () => {} } }
+      },
+      console: console,
+      setTimeout: setTimeout,
+      clearTimeout: clearTimeout,
+      Math: Math,
+      Number: Number,
+      Array: Array,
+      Object: Object,
+      parseFloat: parseFloat,
+      parseInt: parseInt,
+      isNaN: isNaN,
+      Infinity: Infinity,
+      JSON: JSON
+    };
+    ctx.window.document = ctx.document;
+    ctx.window.localStorage = ctx.localStorage;
+    vm.createContext(ctx);
+    vm.runInContext(appCode, ctx);
+  });
+
+  it('getBergfex3DVectorStyle should generate pure 3D vector style with billboarded symbols, 3D buildings, and global-terrain', () => {
+    expect(typeof ctx.getBergfex3DVectorStyle).toBe('function');
+
+    const mockStyle = {
+      version: 8,
+      sources: {
+        vector_tiles: { type: 'vector', tiles: ['https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf'] },
+        contours: { type: 'vector', tiles: ['https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf'] }
+      },
+      layers: [
+        { id: 'contour', type: 'line', source: 'contours' },
+        { id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles', layout: { 'text-field': 'Peak' }, paint: { 'text-color': '#000' } },
+        { id: 'saddles', type: 'symbol', source: 'vector_tiles', layout: { 'text-field': 'Saddle' }, paint: { 'text-color': '#000' } },
+        { id: 'buildings name', type: 'symbol', source: 'vector_tiles', layout: { 'text-field': 'Building' }, paint: { 'text-color': '#000' } },
+        { id: 'buildings', type: 'fill-extrusion', 'source-layer': 'building', paint: { 'fill-extrusion-height': 8 } },
+        { id: 'slope-north_america', type: 'raster', source: 'slope-north_america' }
+      ]
+    };
+
+    const style3d = ctx.getBergfex3DVectorStyle(mockStyle);
+    expect(style3d).toBeDefined();
+    // Sources check: pure vector sources + global-terrain (NO base-raster!)
+    expect(style3d.sources['vector_tiles']).toBeDefined();
+    expect(style3d.sources['contours']).toBeDefined();
+    expect(style3d.sources['global-terrain']).toBeDefined();
+    expect(style3d.sources['global-terrain'].type).toBe('raster-dem');
+    expect(style3d.sources['base-raster']).toBeUndefined();
+
+    // Check symbol billboard alignment (floating upright above peaks and buildings)
+    const peakLayer = style3d.layers.find(l => l.id === 'peaks-icon-high');
+    expect(peakLayer.layout['text-pitch-alignment']).toBe('viewport');
+    expect(peakLayer.layout['icon-pitch-alignment']).toBe('viewport');
+    expect(peakLayer.paint['text-halo-color']).toBe('#ffffff');
+    expect(peakLayer.paint['text-halo-width']).toBe(2.0);
+
+    const saddleLayer = style3d.layers.find(l => l.id === 'saddles');
+    expect(saddleLayer.layout['text-pitch-alignment']).toBe('viewport');
+    expect(saddleLayer.layout['icon-pitch-alignment']).toBe('viewport');
+
+    const bldNameLayer = style3d.layers.find(l => l.id === 'buildings name');
+    expect(bldNameLayer.layout['text-pitch-alignment']).toBe('viewport');
+    expect(bldNameLayer.layout['icon-pitch-alignment']).toBe('viewport');
+
+    // Check 3D building extrusion
+    const bldLayer = style3d.layers.find(l => l.id === 'buildings');
+    expect(bldLayer.type).toBe('fill-extrusion');
+    expect(bldLayer.paint['fill-extrusion-height']).toBeDefined();
+
+    // Check overseas and unneeded layers pruned
+    expect(style3d.layers.find(l => l.id === 'slope-north_america')).toBeUndefined();
+    expect(style3d.sources['slope-north_america']).toBeUndefined();
+    expect(style3d.sources['global-terrain'].maxzoom).toBe(14);
+
+    // Check contour layers preserved untouched and optimized for close-zoom
+    const contourLayer = style3d.layers.find(l => l.id === 'contour');
+    expect(contourLayer).toBeDefined();
+    expect(contourLayer.source).toBe('contours');
+    expect(contourLayer.paint['line-color']).toBe('hsl(30, 35%, 19%)');
+  });
+
+  it('calculateKmPointsFromCoords should generate km marker points at 1km intervals', () => {
+    expect(typeof ctx.calculateKmPointsFromCoords).toBe('function');
+    // Coords approximately 2.5 km apart (0.01 deg latitude ~ 1.11 km)
+    const sampleCoords = [
+      [13.0400, 47.8000],
+      [13.0400, 47.8100], // ~1.11 km -> yields km 1
+      [13.0400, 47.8200], // ~2.22 km -> yields km 2
+      [13.0400, 47.8250]  // ~2.78 km
+    ];
+    const kmPoints = ctx.calculateKmPointsFromCoords(sampleCoords, 'metric');
+    expect(kmPoints.length).toBe(2);
+    expect(kmPoints[0].unit).toBe(1);
+    expect(kmPoints[1].unit).toBe(2);
+    expect(kmPoints[0].lat).toBeCloseTo(47.8100, 2);
+    expect(kmPoints[1].lat).toBeCloseTo(47.8200, 2);
+  });
+
+  it('toggleCardMapFullscreen toggles button text between Vollbild and Minimieren', () => {
+    let innerHTML = '<span>Vollbild</span>';
+    let classList = new Set();
+    const mockBtn = {
+      set innerHTML(val) { innerHTML = val; },
+      get innerHTML() { return innerHTML; },
+      classList: {
+        add: (c) => classList.add(c),
+        remove: (c) => classList.delete(c),
+        toggle: (c, force) => {
+          if (force !== undefined) {
+            if (force) classList.add(c); else classList.delete(c);
+          } else {
+            if (classList.has(c)) classList.delete(c); else classList.add(c);
+          }
+        },
+        contains: (c) => classList.has(c)
+      },
+      title: 'Vollbild'
+    };
+
+    let wrapperClasses = new Set();
+    const mockWrapper = {
+      classList: {
+        toggle: (c) => {
+          if (wrapperClasses.has(c)) wrapperClasses.delete(c);
+          else wrapperClasses.add(c);
+        },
+        contains: (c) => wrapperClasses.has(c),
+        remove: (c) => wrapperClasses.delete(c)
+      },
+      querySelector: () => mockBtn
+    };
+
+    ctx.document.getElementById = (id) => (id === 'peaks-map-wrapper' ? mockWrapper : null);
+
+    const toggleFn = ctx.window.toggleCardMapFullscreen || ctx.toggleCardMapFullscreen;
+    expect(typeof toggleFn).toBe('function');
+
+    // 1st toggle: activate fullscreen -> button must say Minimieren
+    toggleFn('peaks-map-wrapper', 'peaks-map');
+    expect(mockBtn.innerHTML).toContain('Minimieren');
+
+    // 2nd toggle: deactivate fullscreen -> button must say Vollbild
+    toggleFn('peaks-map-wrapper', 'peaks-map');
+    expect(mockBtn.innerHTML).toContain('Vollbild');
+  });
+});
