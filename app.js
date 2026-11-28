@@ -11897,22 +11897,26 @@ function createSportdexTileLayers(overrides = {}) {
 
   // Hochauflösende Bergfex-Rasterkarte (1:1 wie OpenTopo & Satellit, 0 Drift beim Verschieben & Hineinzoomen)
   if (!bergfex) {
-    const bfxTiles = sportdexEdgeProxyOrigin
-      ? [`${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}.jpg`, `${sportdexEdgeProxyOrigin}/bfxp/styles/bergfex-osm/{z}/{x}/{y}.jpg`]
-      : null;
-    bergfex = new LayerClass(bfxTiles ? bfxTiles[0] : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg', {
-      ...defaultOpts,
-      subdomains: bfxTiles ? [] : ['tiles', 'tiles-preview'],
-      maxNativeZoom: 19,
-      maxZoom: 22,
-      minZoom: 0,
-      zIndex: 2,
-      attribution: 'Map &copy; <a href="https://www.bergfex.at" target="_blank">Bergfex</a> / OpenStreetMap'
-    });
+    bergfex = new LayerClass(
+      sportdexEdgeProxyOrigin
+        ? `${sportdexEdgeProxyOrigin}/{s}/styles/bergfex-osm/{z}/{x}/{y}.jpg`
+        : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
+      {
+        ...defaultOpts,
+        subdomains: sportdexEdgeProxyOrigin ? ['bfx', 'bfxp'] : ['tiles', 'tiles-preview'],
+        keepBuffer: preferRaster && overrides.keepBuffer === undefined ? 3 : defaultOpts.keepBuffer,
+        updateInterval: preferRaster ? 40 : defaultOpts.updateInterval,
+        maxNativeZoom: 19,
+        maxZoom: 22,
+        minZoom: 0,
+        zIndex: 2,
+        attribution: 'Map &copy; <a href="https://www.bergfex.at" target="_blank">Bergfex</a> / OpenStreetMap'
+      }
+    );
     bergfex.isVector = false;
   }
 
-  // Bergfex Instant-Übersichtskissen nur für Raster-Modus erforderlich (im Vektormodus rendert GPU direkt)
+  // Bergfex Instant-Übersichtskissen nur für niedrige Zooms (<= 12), verhindert doppeltes Kachel-Overdraw ab Zoom 13+
   const bergfexOverview = bergfex.isVector ? null : new LayerClass(
     sportdexEdgeProxyOrigin
       ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}.jpg`
@@ -11921,10 +11925,12 @@ function createSportdexTileLayers(overrides = {}) {
       ...defaultOpts,
       subdomains: sportdexEdgeProxyOrigin ? [] : ['tiles', 'tiles-preview'],
       maxNativeZoom: 11,
-      maxZoom: 22,
+      maxZoom: 12,
       minZoom: 0,
       zIndex: 1,
-      keepBuffer: 4,
+      keepBuffer: 0,
+      updateInterval: 200,
+      updateWhenIdle: true,
       updateWhenZooming: false,
       attribution: ''
     }
@@ -30907,10 +30913,7 @@ function renderGpxFixInlinePreviewMap(tour) {
       gpxFixInlineMapInstance.setView(latLngs[0], 13);
     }
 
-    const fixLayers = createSportdexTileLayers({ preferRaster: true });
-    if (fixLayers && fixLayers.bergfexOverview) {
-      fixLayers.bergfexOverview.addTo(gpxFixInlineMapInstance);
-    }
+    const fixLayers = createSportdexTileLayers({ preferRaster: true, keepBuffer: 0 });
     if (fixLayers && fixLayers.bergfex) {
       fixLayers.bergfex.addTo(gpxFixInlineMapInstance);
     }
@@ -31054,23 +31057,16 @@ function openGpxFixModal(tour) {
   updateGpxFixUndoRedoButtons();
   recalculateGpxFixStats(true);
 
-  // Karte zuverlässig initialisieren & Bounds setzen
-  setTimeout(() => {
+  // Karte ohne Warte-Kaskade direkt im nächsten Frame auf Track-Bounds initialisieren (keine doppelten Tile-Requests)
+  const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+  raf(() => {
     initGpxFixMap();
-    renderGpxFixTrack(true);
+    renderGpxFixTrack(false);
+    if (gpxFixMapInstance) {
+      gpxFixMapInstance.invalidateSize({ animate: false });
+    }
     refreshIcons();
-
-    setTimeout(() => {
-      if (gpxFixMapInstance) {
-        gpxFixMapInstance.invalidateSize();
-        if (gpxFixPolyline) {
-          try {
-            gpxFixMapInstance.fitBounds(gpxFixPolyline.getBounds(), { padding: [35, 35] });
-          } catch(e){}
-        }
-      }
-    }, 180);
-  }, 100);
+  });
 }
 
 function closeGpxFixModal() {
@@ -31141,13 +31137,13 @@ function toggleGpxFixFullscreen() {
 
   if (gpxFixMapInstance) {
     setTimeout(() => {
-      gpxFixMapInstance.invalidateSize();
+      gpxFixMapInstance.invalidateSize({ animate: false });
       if (gpxFixPolyline) {
         try {
-          gpxFixMapInstance.fitBounds(gpxFixPolyline.getBounds(), { padding: [40, 40] });
+          gpxFixMapInstance.fitBounds(gpxFixPolyline.getBounds(), { padding: [40, 40], animate: false });
         } catch(e){}
       }
-    }, 80);
+    }, 50);
   }
 }
 
@@ -31172,7 +31168,7 @@ function initGpxFixMap() {
   gpxFixMarkersLayer = null;
 
   const startPt = (gpxFixPoints && gpxFixPoints.length > 0) ? gpxFixPoints[0] : { lat: 47.5, lon: 14.5 };
-  
+
   try {
     gpxFixMapInstance = L.map('gpx-fix-map', {
       scrollWheelZoom: true,
@@ -31181,13 +31177,33 @@ function initGpxFixMap() {
       preferCanvas: true,
       zoomAnimation: true,
       markerZoomAnimation: true,
-      fadeAnimation: true,
+      fadeAnimation: false,
       minZoom: 2,
       maxBounds: [[-85, -180], [85, 180]],
       maxBoundsViscosity: 1.0,
       worldCopyJump: false,
+      wheelDebounceTime: 40,
+      wheelPxPerZoomLevel: 90,
       maxZoom: 22
-    }).setView([startPt.lat, startPt.lon], 14);
+    });
+
+    // Direkt auf echte Track-Bounds setzen, bevor TileLayer hinzugefügt wird (verhindert unnötigen Zoom-14-Kaltstart)
+    if (gpxFixPoints && gpxFixPoints.length > 1) {
+      const initCoords = [];
+      for (let i = 0; i < gpxFixPoints.length; i++) {
+        const pt = gpxFixPoints[i];
+        if (pt && typeof pt.lat === 'number' && typeof pt.lon === 'number' && !isNaN(pt.lat) && !isNaN(pt.lon)) {
+          initCoords.push([pt.lat, pt.lon]);
+        }
+      }
+      if (initCoords.length > 1) {
+        gpxFixMapInstance.fitBounds(L.latLngBounds(initCoords), { padding: [35, 35], animate: false });
+      } else {
+        gpxFixMapInstance.setView([startPt.lat, startPt.lon], 14);
+      }
+    } else {
+      gpxFixMapInstance.setView([startPt.lat, startPt.lon], 14);
+    }
 
     addSportdexLayerControl(gpxFixMapInstance, { supports3D: false, defaultLayer: 'bergfex', preferRaster: true });
     L.control.scale({ metric: true, imperial: false }).addTo(gpxFixMapInstance);
@@ -31454,11 +31470,20 @@ function updateVisibleGpxFixMarkers() {
     else if (inRange) icon = gpxFixCachedIconRange;
 
     const isDraggable = isMoveMode && (isSelected || currentZoom >= 17);
-    const marker = L.marker([pt.lat, pt.lon], {
-      icon: icon,
-      draggable: isDraggable,
-      riseOnHover: true
-    });
+    const useCanvasDot = !isDraggable && !isSelected && !isStart && !isFinish && !inRange && typeof L.circleMarker === 'function';
+    const marker = useCanvasDot
+      ? L.circleMarker([pt.lat, pt.lon], {
+          radius: 4.5,
+          color: '#ffffff',
+          weight: 1.5,
+          fillColor: '#38bdf8',
+          fillOpacity: 1
+        })
+      : L.marker([pt.lat, pt.lon], {
+          icon: icon,
+          draggable: isDraggable,
+          riseOnHover: true
+        });
 
     marker.pointIndex = idx;
 

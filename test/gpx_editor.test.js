@@ -166,5 +166,10 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
 
     const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf-8');
     expect(css).toContain('body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar');
+
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    expect(appCode).toContain("subdomains: sportdexEdgeProxyOrigin ? ['bfx', 'bfxp']");
+    expect(appCode).toContain('maxZoom: 12,');
+    expect(appCode).toContain('L.circleMarker([pt.lat, pt.lon]');
   });
 });
