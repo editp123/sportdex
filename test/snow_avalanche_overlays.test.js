@@ -592,5 +592,77 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     const naGeo = await env.fetchWorldwideAvalancheBulletins({ north: 52, south: 42, east: -108, west: -120 });
     expect(naGeo.features.some(f => f.properties.region_name === 'Teton' && f.properties.danger_level === 2)).toBe(true);
     expect(naGeo.features.some(f => f.properties.region_name === 'Banff' && f.properties.danger_level === 3)).toBe(true);
+    expect(typeof euGeo._sportdexSig).toBe('string');
+    expect(euGeo._sportdexSig.length).toBeGreaterThan(0);
+
+    // Zweiter Abruf derselben Region liefert stabile _sportdexSig für Layer-Deduplizierung
+    const euGeo2 = await env.fetchWorldwideAvalancheBulletins({ north: 47.6, south: 46.2, east: 12.0, west: 7.2 });
+    expect(euGeo2._sportdexSig).toBe(euGeo._sportdexSig);
+  });
+
+  it('applies snow/overlay CPU, cache, zoom-range, and 3D optimizations cleanly', async () => {
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const vmMod = await import('node:vm');
+    const src = fsMod.readFileSync(pathMod.join(process.cwd(), 'app.js'), 'utf8');
+
+    const extract = (name) => {
+      const m = new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`).exec(src);
+      if (!m) throw new Error(`Missing function ${name}`);
+      let depth = 0;
+      let started = false;
+      for (let i = m.index; i < src.length; i++) {
+        if (src[i] === '{') { depth++; started = true; }
+        else if (src[i] === '}' && started) {
+          depth--;
+          if (depth === 0) return src.slice(m.index, i + 1);
+        }
+      }
+      throw new Error(`Unclosed function ${name}`);
+    };
+
+    // 1. decodeStaticSnowPixel nutzt _powLut & liefert korrekte Schnee-/Temp-Werte
+    const ctx1 = { Float32Array, Uint8Array, Math, Number };
+    vmMod.runInNewContext(extract('decodeStaticSnowPixel'), ctx1);
+    const decoded = ctx1.decodeStaticSnowPixel(128, 130, 128);
+    expect(decoded.cm).toBeGreaterThan(0);
+    expect(ctx1.decodeStaticSnowPixel._powLut).toBeInstanceOf(Float32Array);
+    expect(ctx1.decodeStaticSnowPixel._powLut.length).toBe(256);
+
+    // 2. fillImageDataFromVertexGrid vStep === 1 Fast-Path + Puffer-Wiederverwendung
+    let drawnImg = null;
+    let createCalls = 0;
+    const ctx2 = { Uint8Array, Math, Number };
+    vmMod.runInNewContext(extract('fillImageDataFromVertexGrid'), ctx2);
+    const mockCanvas = {
+      width: 4,
+      height: 4,
+      getContext: () => ({
+        clearRect: () => {},
+        createImageData: (w, h) => { createCalls++; return { width: w, height: h, data: new Uint8Array(w * h * 4) }; },
+        putImageData: (img) => { drawnImg = img; }
+      })
+    };
+    const rV = new Uint8Array(16).fill(200);
+    const gV = new Uint8Array(16).fill(220);
+    const bV = new Uint8Array(16).fill(255);
+    const aV = new Uint8Array(16).fill(180);
+    ctx2.fillImageDataFromVertexGrid(mockCanvas, 4, 4, 1, 4, 4, rV, gV, bV, aV);
+    ctx2.fillImageDataFromVertexGrid(mockCanvas, 4, 4, 1, 4, 4, rV, gV, bV, aV);
+    expect(drawnImg).toBeTruthy();
+    expect(createCalls).toBe(1);
+    expect(mockCanvas._sportdexImgData).toBe(drawnImg);
+    expect(drawnImg.data[0]).toBe(200);
+    expect(drawnImg.data[3]).toBe(180);
+
+    // 3. Strukturelle Verifikation der 2D/3D-Overlay-Optimierungen (3D 64px Snow, minzoom, updateWhenIdle, Sig-Dedup)
+    expect(src).toContain("registerCanvasProtocol('sportdex-snow', renderSportdexSnowTile, 64)");
+    expect(src).toContain('updateWhenIdle: false');
+    expect(src).toMatch(/id:\s*'3d-slope-layer'[\s\S]*?minzoom:\s*10/);
+    expect(src).toMatch(/3d-slope-source[\s\S]*?minzoom:\s*11/);
+    expect(src).toMatch(/3d-winter-source[\s\S]*?minzoom:\s*7/);
+    expect(src).toContain('src._sportdexLastSig === nextSig');
+    expect(src).toContain('bulletinLayer._lastSportdexSig === nextSig');
+    expect(src).toContain('for (let i = 0; i < uncachedCoords.length; i += 2)');
   });
 });

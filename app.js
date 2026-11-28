@@ -10365,10 +10365,25 @@ async function fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) {
   coordsList.sort((a, b) => a.dist - b.dist);
   // Max. 12 Blöcke in Zweierschritten laden, um den Viewport in Österreich lückenlos ohne GeoSphere-429 abzudecken
   const selected = coordsList.slice(0, 12);
-  const blocks = [];
-  for (let i = 0; i < selected.length; i += 2) {
+  // Cache-Fastpath: bereits im RAM vorhandene Blöcke sofort übernehmen, nur fehlende gedrosselt abrufen
+  const cachedBlocks = [];
+  const uncachedCoords = [];
+  for (let i = 0; i < selected.length; i++) {
+    const { bi, bj } = selected[i];
+    const hit = SPORTDEX_GEOSPHERE_CACHE.get(`0.5:${bi}:${bj}`);
+    if (hit && hit.spatial !== undefined && (Date.now() - hit.ts) < 60 * 60 * 1000) {
+      if (hit.spatial) cachedBlocks.push(hit.spatial);
+    } else if (hit && hit.promise) {
+      uncachedCoords.push({ bi, bj });
+    } else {
+      uncachedCoords.push({ bi, bj });
+    }
+  }
+
+  const blocks = [...cachedBlocks];
+  for (let i = 0; i < uncachedCoords.length; i += 2) {
     if (i > 0) await new Promise(r => setTimeout(r, 75));
-    const pair = await Promise.all(selected.slice(i, i + 2).map(({ bi, bj }) => fetchGeoSphereSnowBlock(bi, bj)));
+    const pair = await Promise.all(uncachedCoords.slice(i, i + 2).map(({ bi, bj }) => fetchGeoSphereSnowBlock(bi, bj)));
     for (const blk of pair) {
       if (blk) blocks.push(blk);
     }
@@ -10406,38 +10421,62 @@ function sampleGeoSphereSpatial(spatialOrGroup, lat, lon) {
 function snowCmToRgba(cm) {
   if (!Number.isFinite(cm) || cm <= 0.4) return [0, 0, 0, 0];
   // Farbskala synchron zur Kartenlegende: 2cm (#bae6fd) -> 25cm (#38bdf8) -> 1m (#2563eb) -> 2m+ (#9333ea)
-  const stops = [
-    { v: 0.4, r: 186, g: 230, b: 253, a: 0 },
-    { v: 2.0, r: 186, g: 230, b: 253, a: 142 },
-    { v: 25, r: 56, g: 189, b: 248, a: 176 },
-    { v: 100, r: 37, g: 99, b: 235, a: 204 },
-    { v: 200, r: 147, g: 51, b: 234, a: 224 }
+  if (cm >= 200) return [147, 51, 234, 224];
+  let v0, r0, g0, b0, a0, v1, r1, g1, b1, a1;
+  if (cm <= 2.0) {
+    v0 = 0.4; r0 = 186; g0 = 230; b0 = 253; a0 = 0;
+    v1 = 2.0; r1 = 186; g1 = 230; b1 = 253; a1 = 142;
+  } else if (cm <= 25) {
+    v0 = 2.0; r0 = 186; g0 = 230; b0 = 253; a0 = 142;
+    v1 = 25; r1 = 56; g1 = 189; b1 = 248; a1 = 176;
+  } else if (cm <= 100) {
+    v0 = 25; r0 = 56; g0 = 189; b0 = 248; a0 = 176;
+    v1 = 100; r1 = 37; g1 = 99; b1 = 235; a1 = 204;
+  } else {
+    v0 = 100; r0 = 37; g0 = 99; b0 = 235; a0 = 204;
+    v1 = 200; r1 = 147; g1 = 51; b1 = 234; a1 = 224;
+  }
+  const t = (cm - v0) / (v1 - v0);
+  return [
+    Math.round(r0 + (r1 - r0) * t),
+    Math.round(g0 + (g1 - g0) * t),
+    Math.round(b0 + (b1 - b0) * t),
+    Math.round(a0 + (a1 - a0) * t)
   ];
-  if (cm >= stops[stops.length - 1].v) {
-    const s = stops[stops.length - 1];
-    return [s.r, s.g, s.b, s.a];
-  }
-  for (let i = 0; i < stops.length - 1; i++) {
-    const a = stops[i], b = stops[i + 1];
-    if (cm >= a.v && cm <= b.v) {
-      const t = (cm - a.v) / Math.max(1e-6, b.v - a.v);
-      return [
-        Math.round(a.r + (b.r - a.r) * t),
-        Math.round(a.g + (b.g - a.g) * t),
-        Math.round(a.b + (b.b - a.b) * t),
-        Math.round(a.a + (b.a - a.a) * t)
-      ];
-    }
-  }
-  return [0, 0, 0, 0];
 }
 
 function fillImageDataFromVertexGrid(canvas, width, height, vStep, vCols, vRows, rV, gV, bV, aV) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const imgData = ctx.createImageData(width, height);
+  let imgData = canvas._sportdexImgData;
+  if (!imgData || imgData.width !== width || imgData.height !== height) {
+    imgData = ctx.createImageData(width, height);
+    canvas._sportdexImgData = imgData;
+  }
   const buf = imgData.data;
 
+  // Fastpath für direkte 1:1 Gitter-Ausgabe (GPU übernimmt bilineares Upscaling ohne JS-Pixel-Schleife)
+  if (vStep === 1 && vCols >= width && vRows >= height) {
+    for (let y = 0; y < height; y++) {
+      const srcRow = y * vCols;
+      const dstRow = y * width * 4;
+      for (let x = 0; x < width; x++) {
+        const si = srcRow + x;
+        const di = dstRow + x * 4;
+        const a = aV[si];
+        if (a <= 0) {
+          buf[di] = 0; buf[di + 1] = 0; buf[di + 2] = 0; buf[di + 3] = 0;
+        } else {
+          buf[di] = rV[si]; buf[di + 1] = gV[si]; buf[di + 2] = bV[si]; buf[di + 3] = a;
+        }
+      }
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.putImageData(imgData, 0, 0);
+    return;
+  }
+
+  buf.fill(0);
   for (let vy = 0; vy < vRows - 1; vy++) {
     const rowBase = vy * vCols;
     const pyStart = Math.min(height, vy * vStep);
@@ -10547,7 +10586,15 @@ function getCachedStaticSnowGrids() {
 }
 
 function decodeStaticSnowPixel(r, g, b) {
-  const cm = r > 0 ? Math.pow(r / 255, 2.2) * 500 : 0;
+  let lut = decodeStaticSnowPixel._powLut;
+  if (!lut) {
+    lut = new Float32Array(256);
+    for (let i = 1; i < 256; i++) {
+      lut[i] = Math.pow(i / 255, 2.2) * 500;
+    }
+    decodeStaticSnowPixel._powLut = lut;
+  }
+  const cm = lut[r & 255] || 0;
   const tempC = (g / 255) * 85 - 45;
   const refElev = b * 25;
   return { cm, tempC, refElev };
@@ -10558,6 +10605,12 @@ function sampleStaticSnowLayer(grid, lat, lon, wrapLon = false) {
   const nLon = ((((lon + 180) % 360) + 360) % 360) - 180;
   if (lat < grid.latSouth || lat > grid.latNorth) return null;
   if (!wrapLon && (nLon < grid.lonWest || nLon > grid.lonEast)) return null;
+
+  let powLut = decodeStaticSnowPixel._powLut;
+  if (!powLut) {
+    decodeStaticSnowPixel(0, 0, 0);
+    powLut = decodeStaticSnowPixel._powLut;
+  }
 
   const fxRaw = wrapLon
     ? ((nLon - grid.lonWest) / (grid.lonEast - grid.lonWest)) * grid.width
@@ -10578,16 +10631,14 @@ function sampleStaticSnowLayer(grid, lat, lon, wrapLon = false) {
   const idx01 = (y1 * grid.width + x0) * 4;
   const idx11 = (y1 * grid.width + x1) * 4;
 
-  const p00 = decodeStaticSnowPixel(d[idx00], d[idx00 + 1], d[idx00 + 2]);
-  const p10 = decodeStaticSnowPixel(d[idx10], d[idx10 + 1], d[idx10 + 2]);
-  const p01 = decodeStaticSnowPixel(d[idx01], d[idx01 + 1], d[idx01 + 2]);
-  const p11 = decodeStaticSnowPixel(d[idx11], d[idx11 + 1], d[idx11 + 2]);
-
+  const cm00 = powLut[d[idx00]], cm10 = powLut[d[idx10]], cm01 = powLut[d[idx01]], cm11 = powLut[d[idx11]];
   const w00 = (1 - wx) * (1 - wy), w10 = wx * (1 - wy), w01 = (1 - wx) * wy, w11 = wx * wy;
-  const cm = p00.cm * w00 + p10.cm * w10 + p01.cm * w01 + p11.cm * w11;
-  const tempC = p00.tempC * w00 + p10.tempC * w10 + p01.tempC * w01 + p11.tempC * w11;
-  const refElev = p00.refElev * w00 + p10.refElev * w10 + p01.refElev * w01 + p11.refElev * w11;
-  const maxStationCm = Math.max(p00.cm, p10.cm, p01.cm, p11.cm);
+  const cm = cm00 * w00 + cm10 * w10 + cm01 * w01 + cm11 * w11;
+  const tempC = (
+    d[idx00 + 1] * w00 + d[idx10 + 1] * w10 + d[idx01 + 1] * w01 + d[idx11 + 1] * w11
+  ) * (85 / 255) - 45;
+  const refElev = (d[idx00 + 2] * w00 + d[idx10 + 2] * w10 + d[idx01 + 2] * w01 + d[idx11 + 2] * w11) * 25;
+  const maxStationCm = Math.max(cm00, cm10, cm01, cm11);
   return { cm, tempC, refElev, maxStationCm, coverage: 1 };
 }
 
@@ -10720,11 +10771,15 @@ async function renderSportdexSnowTile(canvas, coords) {
   if (dem && Number.isFinite(dem.maxElev) && dem.maxElev <= 0.5) return false;
 
   const rV = new Uint8Array(1089), gV = new Uint8Array(1089), bV = new Uint8Array(1089), aV = new Uint8Array(1089);
+  const lonByVx = new Array(33);
+  for (let vx = 0; vx <= 32; vx++) {
+    lonByVx[vx] = sportdexTileToLon(x + vx / 32, z);
+  }
   let hasSnowPixels = false;
   for (let vy = 0; vy <= 32; vy++) {
     const lat = sportdexTileToLat(y + vy / 32, z);
     for (let vx = 0; vx <= 32; vx++) {
-      const lon = sportdexTileToLon(x + vx / 32, z);
+      const lon = lonByVx[vx];
       let pxElev = NaN;
       if (dem && dem.elevs) {
         const fx = ((dem.subX + vx / 32) / dem.scale) * dem.size - 0.5;
@@ -10743,7 +10798,13 @@ async function renderSportdexSnowTile(canvas, coords) {
   }
 
   if (!hasSnowPixels) return false;
-  fillCanvas256FromVertex33(canvas, rV, gV, bV, aV);
+  const cw = (canvas && canvas.width) || 256;
+  const ch = (canvas && canvas.height) || 256;
+  if (cw >= 256 && ch >= 256) {
+    fillCanvas256FromVertex33(canvas, rV, gV, bV, aV);
+  } else {
+    fillImageDataFromVertexGrid(canvas, cw, ch, Math.max(1, Math.round(cw / 32)), 33, 33, rV, gV, bV, aV);
+  }
   return true;
 }
 
@@ -11208,10 +11269,11 @@ async function fetchWorldwideAvalancheBulletins(boundsObj) {
 
   const results = await Promise.all(tasks);
   const features = results.flat();
+  const sig = `${features.length}|${features.slice(0, 6).map(f => (f?.properties?.region_code || f?.properties?.region_name || '') + ':' + (f?.properties?.danger_level ?? '')).join(',')}`;
   if (features.length > 0) {
-    sportdexMergedAvalancheGeoJson = { type: 'FeatureCollection', features };
+    sportdexMergedAvalancheGeoJson = { type: 'FeatureCollection', features, _sportdexSig: sig };
   }
-  return { type: 'FeatureCollection', features };
+  return { type: 'FeatureCollection', features, _sportdexSig: sig };
 }
 
 function createSportdexCanvasGridLayer(renderFn, opts = {}) {
@@ -11391,10 +11453,11 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       if (immediate) {
         this._renderViewport(token);
       } else {
-        this._debounceTimer = setTimeout(() => {
+        const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+        this._debounceTimer = raf(() => {
           this._debounceTimer = null;
           this._renderViewport(token);
-        }, 30);
+        });
       }
     },
     _renderViewport: async function(token) {
@@ -11416,12 +11479,13 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       const padY = Math.round(sz.y * padFrac);
       const cssW = sz.x + 2 * padX;
       const cssH = sz.y + 2 * padY;
-      const bmpScale = 2;
+      // 1:1 Gitter-Auflösung (entspricht vStep=2 bei bmpScale=2) -> GPU übernimmt bilineares Upscaling ohne JS-Pixel-Schleife
+      const bmpScale = 4;
       const bmpW = Math.max(16, Math.ceil(cssW / bmpScale));
       const bmpH = Math.max(16, Math.ceil(cssH / bmpScale));
-      const vStep = 2;
-      const vCols = Math.ceil(bmpW / vStep) + 1;
-      const vRows = Math.ceil(bmpH / vStep) + 1;
+      const vStep = 1;
+      const vCols = bmpW;
+      const vRows = bmpH;
 
       const topLeftPt = L.point(-padX, -padY);
       const layerTopLeft = map.containerPointToLayerPoint(topLeftPt);
@@ -11517,29 +11581,39 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         ) : null);
         const hasActiveWms = Array.isArray(this._wmsLayers) && this._wmsLayers.length > 0 && z >= 4;
 
-        // Grobes Modell-Raster (alle 8 px) vorab berechnen, danach Gelände & GeoSphere 1km fein auswerten
-        const metStep = 8;
+        // Grobes Modell-Raster (alle 4 Gitterzellen) vorab berechnen, danach Gelände & GeoSphere 1km fein auswerten
+        const metStep = 4;
         const metCols = Math.ceil(bmpW / metStep) + 1;
         const metRows = Math.ceil(bmpH / metStep) + 1;
         const bgSamples = new Array(metCols * metRows);
         if (hasBgData) {
+          const metLon = new Array(metCols);
+          for (let mx = 0; mx < metCols; mx++) {
+            const bx = Math.min(bmpW - 1, mx * metStep);
+            metLon[mx] = sportdexTileToLon((worldTopLeft.x + bx * bmpScale) / 256, z);
+          }
           for (let my = 0; my < metRows; my++) {
-            const by = Math.min(bmpH, my * metStep);
+            const by = Math.min(bmpH - 1, my * metStep);
             const ty = (worldTopLeft.y + by * bmpScale) / 256;
             if (ty < 0 || ty > worldScale) continue;
             const lat = sportdexTileToLat(ty, z);
             for (let mx = 0; mx < metCols; mx++) {
-              const bx = Math.min(bmpW, mx * metStep);
-              const tx = (worldTopLeft.x + bx * bmpScale) / 256;
-              const lon = sportdexTileToLon(tx, z);
-              bgSamples[my * metCols + mx] = sampleCombinedStaticSnowField(activeStatic, lat, lon);
+              bgSamples[my * metCols + mx] = sampleCombinedStaticSnowField(activeStatic, lat, metLon[mx]);
             }
           }
         }
 
         const nVerts = vCols * vRows;
         const rV = new Uint8Array(nVerts), gV = new Uint8Array(nVerts), bV = new Uint8Array(nVerts), aV = new Uint8Array(nVerts);
-        const ratio = metStep / vStep; // 4
+        const ratio = metStep; // 4
+        const txByVx = new Float64Array(vCols);
+        const lonByVx = (activeGeo || hasActiveWms) ? new Float64Array(vCols) : null;
+        for (let vx = 0; vx < vCols; vx++) {
+          const bx = Math.min(bmpW - 1, vx * vStep);
+          const tx = (worldTopLeft.x + bx * bmpScale) / 256;
+          txByVx[vx] = tx;
+          if (lonByVx) lonByVx[vx] = sportdexTileToLon(tx, z);
+        }
         const interpMetaGrid = (gridArr, mx0, mx1, my0, my1, mwx, mwy) => {
           const s00 = gridArr[my0 * metCols + mx0];
           const s10 = gridArr[my0 * metCols + mx1];
@@ -11571,7 +11645,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
 
         if (hasBgData || activeGeo) {
           for (let vy = 0; vy < vRows; vy++) {
-            const by = Math.min(bmpH, vy * vStep);
+            const by = Math.min(bmpH - 1, vy * vStep);
             const ty = (worldTopLeft.y + by * bmpScale) / 256;
             if (ty < 0 || ty > worldScale) continue;
             const lat = (activeGeo || hasActiveWms) ? sportdexTileToLat(ty, z) : 0;
@@ -11587,12 +11661,9 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
               const bgSample = hasBgData ? interpMetaGrid(bgSamples, mx0, mx1, my0, my1, mwx, mwy) : null;
               if (!bgSample && !activeGeo) continue;
 
-              const bx = Math.min(bmpW, vx * vStep);
-              const tx = (worldTopLeft.x + bx * bmpScale) / 256;
-              const pxElev = sampleDemAtWorldTile(tx, ty);
-              const lon = (activeGeo || hasActiveWms) ? sportdexTileToLon(tx, z) : 0;
-              const geoSample = activeGeo ? sampleGeoSphereSpatial(activeGeo, lat, lon) : null;
-              const wmsSuppress = hasActiveWms ? computeWmsSuppressionMask(lat, lon) : 0;
+              const pxElev = sampleDemAtWorldTile(txByVx[vx], ty);
+              const geoSample = activeGeo ? sampleGeoSphereSpatial(activeGeo, lat, lonByVx[vx]) : null;
+              const wmsSuppress = hasActiveWms ? computeWmsSuppressionMask(lat, lonByVx[vx]) : 0;
               const rgba = computeSnowFromNationalField(null, pxElev, geoSample, bgSample, wmsSuppress);
               if (rgba) {
                 const idx = vy * vCols + vx;
@@ -11619,14 +11690,23 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       const lonW = sportdexTileToLon(txMin, z);
       const lonE = sportdexTileToLon(txMax, z);
 
-      paintCurrentState();
+      const hadStaticBefore = Boolean(getCachedStaticSnowGrids()?.global) && (
+        !sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, EUROPE_ICON_EU_BBOX, 1.0) || Boolean(getCachedStaticSnowGrids()?.europe)
+      );
+      const cachedGeoBefore = z >= 8 ? getCachedGeoSphereSnowForBbox(latS, latN, lonW, lonE) : null;
+      paintCurrentState(cachedGeoBefore);
+
       const [geoGroup, staticGrids] = await Promise.all([
         z >= 8 ? fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) : Promise.resolve(null),
         ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE),
         demTasks.length > 0 ? Promise.all(demTasks) : Promise.resolve()
       ]);
       if (token !== this._renderToken || !this._map) return;
-      paintCurrentState(geoGroup, staticGrids);
+      const geoCountBefore = cachedGeoBefore?.blocks?.length || 0;
+      const geoCountAfter = geoGroup?.blocks?.length || 0;
+      if (demTasks.length > 0 || !hadStaticBefore || geoCountAfter !== geoCountBefore) {
+        paintCurrentState(geoGroup, staticGrids);
+      }
     }
   });
   return new SnowSeamlessLayer({ ...baseOpts });
@@ -11654,6 +11734,9 @@ function createSportdexAvalancheLayer() {
     const boundsObj = b ? { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } : null;
     fetchWorldwideAvalancheBulletins(boundsObj).then(geo => {
       if (!map.hasLayer(bulletinLayer)) return;
+      const nextSig = geo && typeof geo._sportdexSig === 'string' ? geo._sportdexSig : null;
+      if (nextSig && bulletinLayer._lastSportdexSig === nextSig) return;
+      bulletinLayer._lastSportdexSig = nextSig;
       bulletinLayer.clearLayers();
       if (geo && Array.isArray(geo.features) && geo.features.length > 0) {
         bulletinLayer.addData(geo);
@@ -11675,6 +11758,7 @@ function createSportdexAvalancheLayer() {
   });
   bulletinLayer.on('remove', () => {
     if (syncTimer) clearTimeout(syncTimer);
+    bulletinLayer._lastSportdexSig = null;
     if (bulletinLayer._map) bulletinLayer._map.off('moveend', onMapMove);
   });
 
@@ -11696,14 +11780,14 @@ function ensureSportdexMapLibreOverlayProtocols() {
   if (sportdexMaplibreProtocolsRegistered || typeof maplibregl === 'undefined' || typeof maplibregl.addProtocol !== 'function') return;
   sportdexMaplibreProtocolsRegistered = true;
 
-  const registerCanvasProtocol = (protoName, renderFn) => {
+  const registerCanvasProtocol = (protoName, renderFn, tilePx = 256) => {
     try {
       maplibregl.addProtocol(protoName, async (params) => {
         const m = String(params?.url || '').match(/(\d+)\/(\d+)\/(\d+)/);
         if (!m || typeof document === 'undefined') return { data: new ArrayBuffer(0) };
         const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 256;
+        canvas.width = tilePx;
+        canvas.height = tilePx;
         const drawn = await renderFn(canvas, { z: Number(m[1]), x: Number(m[2]), y: Number(m[3]) });
         if (drawn === false) return { data: new ArrayBuffer(0) };
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
@@ -11713,7 +11797,8 @@ function ensureSportdexMapLibreOverlayProtocols() {
     } catch (e) {}
   };
 
-  registerCanvasProtocol('sportdex-snow', renderSportdexSnowTile);
+  // 64x64 statt 256x256 reduziert PNG-Encode-Aufwand ~10x; WebGL-LINEAR filtert nahtlos auf Terrain.
+  registerCanvasProtocol('sportdex-snow', renderSportdexSnowTile, 64);
 
   // Geteiltes DEM-Protokoll: nutzt SPORTDEX_RAW_DEM_BYTES_CACHE (Zero-Duplicate-Fetch zwischen 2D-DEM & 3D-Terrain)
   try {
@@ -11871,7 +11956,7 @@ function createSportdexTileLayers(overrides = {}) {
       maxZoom: 22,
       minZoom: 0,
       zIndex: 400,
-      updateWhenIdle: true,
+      updateWhenIdle: false,
       keepBuffer: 2,
       attribution: 'Radrouten &copy; Bergfex'
     }
@@ -11890,7 +11975,7 @@ function createSportdexTileLayers(overrides = {}) {
       maxNativeZoom: 15,
       opacity: 0.68,
       zIndex: 410,
-      updateWhenIdle: true,
+      updateWhenIdle: false,
       keepBuffer: 2,
       attribution: 'Hangneigung &copy; Bergfex'
     }
@@ -11904,7 +11989,7 @@ function createSportdexTileLayers(overrides = {}) {
     maxZoom: 22,
     maxNativeZoom: 18,
     zIndex: 420, // Über Hangneigung (410), damit Pisten & Lifte NIEMALS überdeckt werden!
-    updateWhenIdle: true,
+    updateWhenIdle: false,
     keepBuffer: 2,
     attribution: 'Pisten &copy; <a href="https://slopes.waymarkedtrails.org" target="_blank">Waymarked Trails</a> / OpenStreetMap'
   });
@@ -12187,6 +12272,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
             rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/europe-slope-11-15/{z}/{x}/{y}.png')
           ],
           tileSize: 256,
+          minzoom: 11,
           maxzoom: 15
         });
         const beforeLayer = getOverlayBeforeLayer();
@@ -12194,6 +12280,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-slope-layer',
           type: 'raster',
           source: '3d-slope-source',
+          minzoom: 10,
           paint: { 'raster-opacity': 0.68, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
@@ -12233,12 +12320,17 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
 
   // 3. Lawinen Overlay (Offizielle Lawinenberichte: EAWS / SLF / Avalanche Canada / Avalanche.org)
   if (avalancheActive) {
-    if (!map3d.getSource('3d-avalanche-bulletin-source')) {
+    const isNewAvalancheSrc = !map3d.getSource('3d-avalanche-bulletin-source');
+    if (isNewAvalancheSrc) {
       try {
         map3d.addSource('3d-avalanche-bulletin-source', {
           type: 'geojson',
           data: sportdexMergedAvalancheGeoJson
         });
+        const src = map3d.getSource('3d-avalanche-bulletin-source');
+        if (src && sportdexMergedAvalancheGeoJson && sportdexMergedAvalancheGeoJson._sportdexSig) {
+          src._sportdexLastSig = sportdexMergedAvalancheGeoJson._sportdexSig;
+        }
         const beforeLayer = getOverlayBeforeLayer();
         map3d.addLayer({
           id: '3d-avalanche-bulletin-fill',
@@ -12261,29 +12353,37 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
         }, beforeLayer);
       } catch(e){}
     }
+    const syncAvalancheBulletins3D = () => {
+      try {
+        if (!map3d || !map3d.getSource || !map3d.getSource('3d-avalanche-bulletin-source')) return;
+        const b = map3d.getBounds();
+        const boundsObj = b ? { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } : null;
+        fetchWorldwideAvalancheBulletins(boundsObj).then(geo => {
+          const src = map3d && map3d.getSource && map3d.getSource('3d-avalanche-bulletin-source');
+          if (!src || !geo) return;
+          const nextSig = typeof geo._sportdexSig === 'string' ? geo._sportdexSig : null;
+          if (nextSig && src._sportdexLastSig === nextSig) return;
+          src._sportdexLastSig = nextSig;
+          src.setData(geo);
+        }).catch(() => {});
+      } catch(e){}
+    };
     if (!map3d._avalancheBulletinBound && typeof map3d.on === 'function') {
       map3d._avalancheBulletinBound = true;
       map3d.on('moveend', () => {
         if (!map3d.getSource('3d-avalanche-bulletin-source')) return;
-        try {
-          const b = map3d.getBounds();
-          const boundsObj = b ? { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } : null;
-          fetchWorldwideAvalancheBulletins(boundsObj).then(geo => {
-            const src = map3d && map3d.getSource && map3d.getSource('3d-avalanche-bulletin-source');
-            if (src && geo) src.setData(geo);
-          }).catch(() => {});
-        } catch(e){}
+        if (map3d._avalancheMoveTimer) clearTimeout(map3d._avalancheMoveTimer);
+        map3d._avalancheMoveTimer = setTimeout(syncAvalancheBulletins3D, 220);
       });
     }
-    try {
-      const b = map3d.getBounds();
-      const boundsObj = b ? { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } : null;
-      fetchWorldwideAvalancheBulletins(boundsObj).then(geo => {
-        const src = map3d && map3d.getSource && map3d.getSource('3d-avalanche-bulletin-source');
-        if (src && geo) src.setData(geo);
-      }).catch(() => {});
-    } catch(e){}
+    if (isNewAvalancheSrc) {
+      syncAvalancheBulletins3D();
+    }
   } else {
+    if (map3d._avalancheMoveTimer) {
+      clearTimeout(map3d._avalancheMoveTimer);
+      map3d._avalancheMoveTimer = null;
+    }
     try {
       if (map3d.getLayer('3d-avalanche-bulletin-line')) map3d.removeLayer('3d-avalanche-bulletin-line');
       if (map3d.getLayer('3d-avalanche-bulletin-fill')) map3d.removeLayer('3d-avalanche-bulletin-fill');
@@ -12328,6 +12428,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           type: 'raster',
           tiles: [rewriteTileUrlForEdgeProxy('https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png')],
           tileSize: 256,
+          minzoom: 7,
           maxzoom: 18
         });
         const beforeLayer = getOverlayBeforeLayer();
@@ -12335,6 +12436,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-winter-layer',
           type: 'raster',
           source: '3d-winter-source',
+          minzoom: 6,
           paint: { 'raster-opacity': 0.95, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
