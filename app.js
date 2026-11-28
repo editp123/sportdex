@@ -9351,15 +9351,18 @@ function rewriteTileUrlForEdgeProxy(url) {
   return url;
 }
 
+let sportdexEdgeProxyProbePromise = null;
+
 function probeSportdexEdgeTileProxy() {
-  if (sportdexEdgeProxyProbeDone) return;
+  if (sportdexEdgeProxyProbePromise) return sportdexEdgeProxyProbePromise;
+  if (sportdexEdgeProxyProbeDone) return Promise.resolve(Boolean(sportdexEdgeProxyOrigin));
   sportdexEdgeProxyProbeDone = true;
-  if (typeof fetch !== 'function' || typeof location === 'undefined') return;
+  if (typeof fetch !== 'function' || typeof location === 'undefined') return Promise.resolve(false);
   const host = String(location.hostname || '');
   if (!/^https?:$/.test(location.protocol) || host === 'localhost' || host === '127.0.0.1' || host.endsWith('github.io')) {
-    return;
+    return Promise.resolve(false);
   }
-  sportdexFetchWithTimeout(`${location.origin}/tiles/_health`, 1800)
+  sportdexEdgeProxyProbePromise = sportdexFetchWithTimeout(`${location.origin}/tiles/_health`, 900)
     .then((res) => {
       if (res && res.ok && res.headers && res.headers.get('X-Sportdex-Tile-Proxy') === '1') {
         sportdexEdgeProxyOrigin = `${location.origin}/tiles`;
@@ -9367,9 +9370,12 @@ function probeSportdexEdgeTileProxy() {
         if (cachedBergfexVectorStyle) {
           applyEdgeProxyToBergfexStyle(cachedBergfexVectorStyle);
         }
+        return true;
       }
+      return false;
     })
-    .catch(() => {});
+    .catch(() => false);
+  return sportdexEdgeProxyProbePromise;
 }
 
 function applyEdgeProxyToBergfexStyle(style) {
@@ -9468,6 +9474,7 @@ function initBergfexVectorStyle() {
         }
       }
       pruneUnusedBergfexStyleEntries(style);
+      applyBergfexMinZoomPruning(style);
       applyEdgeProxyToBergfexStyle(style);
       cachedBergfexVectorStyle = style;
       cachedBergfex3DVectorStyle = null;
@@ -9498,6 +9505,27 @@ function inferMinZoomFromOpacityExpr(expr) {
     return zeroUntil;
   }
   return 0;
+}
+
+function applyBergfexMinZoomPruning(style) {
+  if (!style || !Array.isArray(style.layers)) return style;
+  for (let i = 0; i < style.layers.length; i++) {
+    const l = style.layers[i];
+    if (!l || !l.paint) continue;
+    if (l.type === 'fill' || l.type === 'line' || l.type === 'circle') {
+      const zVis = inferMinZoomFromOpacityExpr(l.paint[`${l.type}-opacity`]);
+      if (zVis > 0) l.minzoom = Math.max(l.minzoom || 0, zVis);
+    } else if (l.type === 'symbol') {
+      const layout = l.layout || {};
+      const zText = layout['text-field'] ? inferMinZoomFromOpacityExpr(l.paint['text-opacity']) : Infinity;
+      const zIcon = layout['icon-image'] ? inferMinZoomFromOpacityExpr(l.paint['icon-opacity']) : Infinity;
+      const zSym = Math.min(zText, zIcon);
+      if (zSym > 0 && isFinite(zSym)) {
+        l.minzoom = Math.max(l.minzoom || 0, zSym);
+      }
+    }
+  }
+  return style;
 }
 
 function getBergfex3DVectorStyle(overrideStyle = null) {
@@ -9579,12 +9607,13 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   const microFillIds = new Set([
     'landuse-base', 'landuse-patterns', 'wetland-overlay', 'parking', 'sport', 'sport-running',
     'sport-pitch', 'sport-tennis', 'sport-soccer', 'sport-golf', 'sport-volleyball',
-    'sport-horses', 'pier-poly', 'bridge-manmade', 'buildings-construction'
+    'sport-horses', 'pier-poly', 'bridge-manmade', 'buildings-construction', 'aeroway-buildings'
   ]);
   const microLineIds = new Set([
     'landuse-border', 'military-outline', 'dam', 'pier-case', 'pier', 'steps',
     'track-grid', 'rail-grid', 'summer toboggan', 'barriers', 'tree_row',
-    'tree_row_case', 'power-line', 'roads-private', 'sport-track'
+    'tree_row_case', 'power-line', 'roads-private', 'sport-track',
+    'roads-small-case', 'pedestrian-case', 'track-case'
   ]);
   const microSymbolIds = new Set([
     'road-oneway-arrow', 'roads-private icon', 'bench', 'toilet', 'playground',
@@ -9678,13 +9707,6 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         l.paint['text-halo-width'] = 1.0;
       }
 
-      // Unsichtbare Zoom-Bereiche automatisch per minzoom abschneiden (spart CPU/GPU pro Frame)
-      if ((l.type === 'fill' || l.type === 'line' || l.type === 'circle') && l.paint) {
-        const opKey = `${l.type}-opacity`;
-        const zVis = inferMinZoomFromOpacityExpr(l.paint[opKey]);
-        if (zVis > 0) l.minzoom = Math.max(l.minzoom || 0, zVis);
-      }
-
       // 2. Berggipfel, Bergnamen, Höhenangaben, Sättel, Hütten schweben rein als Vektor im 3D-Gelände;
       //    Mikro-POIs erst im Detailzoom (14+) laden, um die Terrain-Symbolkollision drastisch zu entlasten
       if (l.type === 'symbol') {
@@ -9710,19 +9732,11 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         if (microSymbolIds.has(id)) {
           l.minzoom = Math.max(l.minzoom || 0, 14);
         }
-        if (l.paint) {
-          const layout = l.layout || {};
-          const hasText = Boolean(layout['text-field']);
-          const hasIcon = Boolean(layout['icon-image']);
-          const zText = hasText ? inferMinZoomFromOpacityExpr(l.paint['text-opacity']) : Infinity;
-          const zIcon = hasIcon ? inferMinZoomFromOpacityExpr(l.paint['icon-opacity']) : Infinity;
-          const zSym = Math.min(zText, zIcon);
-          if (zSym > 0 && isFinite(zSym)) {
-            l.minzoom = Math.max(l.minzoom || 0, zSym);
-          }
-        }
       }
     });
+
+    // Unsichtbare Zoom-Bereiche automatisch per minzoom abschneiden (spart CPU/GPU pro Frame)
+    applyBergfexMinZoomPruning(style3d);
 
     // KRITISCHE PERFORMANCE- & ANTI-FLACKER-OPTIMIERUNG FÜR MAPLIBRE TERRAIN:
     // Alle auf Terrain drapierten Boden-Layer (background, raster, fill, line, hillshade)
@@ -9755,9 +9769,14 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   return style3d;
 }
 
-// Sofort beim Start von Sportdex Edge-Proxy prüfen & Bergfex-Vektorstil vorwärmen
-try { probeSportdexEdgeTileProxy(); } catch(e){}
-try { initBergfexVectorStyle(); } catch(e){}
+// Sofort beim Start von Sportdex Edge-Proxy prüfen & Bergfex-Vektorstil bevorzugt darüber vorwärmen
+try {
+  probeSportdexEdgeTileProxy().finally(() => {
+    try { initBergfexVectorStyle(); } catch(e){}
+  });
+} catch(e){
+  try { initBergfexVectorStyle(); } catch(_){}
+}
 
 // --------------------------------------------------------------------------
 // Patch für L.MaplibreGL: Verhindert Einfrieren und Desynchronisation beim
@@ -10697,10 +10716,11 @@ async function renderSportdexSnowTile(canvas, coords) {
   const geoPromise = z >= 8 ? fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) : Promise.resolve(null);
   const bgPromise = ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE);
   const [dem, geoGroup, staticGrids] = await Promise.all([demPromise, geoPromise, bgPromise]);
-  if (canvas._detached) return;
-  if (dem && Number.isFinite(dem.maxElev) && dem.maxElev <= 0.5) return;
+  if (canvas._detached) return false;
+  if (dem && Number.isFinite(dem.maxElev) && dem.maxElev <= 0.5) return false;
 
   const rV = new Uint8Array(1089), gV = new Uint8Array(1089), bV = new Uint8Array(1089), aV = new Uint8Array(1089);
+  let hasSnowPixels = false;
   for (let vy = 0; vy <= 32; vy++) {
     const lat = sportdexTileToLat(y + vy / 32, z);
     for (let vx = 0; vx <= 32; vx++) {
@@ -10715,13 +10735,16 @@ async function renderSportdexSnowTile(canvas, coords) {
       const bgSample = sampleCombinedStaticSnowField(staticGrids, lat, lon);
       const rgba = computeSnowFromNationalField(null, pxElev, geoSample, bgSample);
       if (rgba) {
+        if (rgba[3] > 0) hasSnowPixels = true;
         const idx = vy * 33 + vx;
         rV[idx] = rgba[0]; gV[idx] = rgba[1]; bV[idx] = rgba[2]; aV[idx] = rgba[3];
       }
     }
   }
 
+  if (!hasSnowPixels) return false;
   fillCanvas256FromVertex33(canvas, rV, gV, bV, aV);
+  return true;
 }
 
 function parseAvalancheDangerLevel(val) {
@@ -11681,7 +11704,8 @@ function ensureSportdexMapLibreOverlayProtocols() {
         const canvas = document.createElement('canvas');
         canvas.width = 256;
         canvas.height = 256;
-        await renderFn(canvas, { z: Number(m[1]), x: Number(m[2]), y: Number(m[3]) });
+        const drawn = await renderFn(canvas, { z: Number(m[1]), x: Number(m[2]), y: Number(m[3]) });
+        if (drawn === false) return { data: new ArrayBuffer(0) };
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
         const buf = blob ? await blob.arrayBuffer() : new ArrayBuffer(0);
         return { data: buf };
@@ -13373,7 +13397,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS = 16;
     }
     if (typeof maplibregl.workerCount !== 'undefined') {
-      maplibregl.workerCount = 2;
+      const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
+      maplibregl.workerCount = Math.max(2, Math.min(4, Math.floor(cores / 2) || 2));
     }
 
     const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
@@ -13435,7 +13460,11 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       collectResourceTiming: false,
       maxParallelImageRequests: 12,
       maxTileCacheSize: 96,
-      pixelRatio: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 1.25),
+      pixelRatio: (() => {
+        const dpr = (typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
+        const isSmallViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+        return Math.min(dpr, isSmallViewport ? 1.0 : 1.15);
+      })(),
       powerPreference: 'high-performance',
       style: map3dStyle,
       center: [centerLng, centerLat],
@@ -22043,8 +22072,14 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
         keyboard: false
       });
 
-      const miniTile = L.tileLayer('https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}', {
-        subdomains: ['server', 'services'],
+      const miniTileUrl = (typeof sportdexEdgeProxyOrigin === 'string' && sportdexEdgeProxyOrigin)
+        ? `${sportdexEdgeProxyOrigin}/esri{s}/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}`
+        : 'https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}';
+      const miniSubdomains = (typeof sportdexEdgeProxyOrigin === 'string' && sportdexEdgeProxyOrigin)
+        ? ['s', 'sv']
+        : ['server', 'services'];
+      const miniTile = L.tileLayer(miniTileUrl, {
+        subdomains: miniSubdomains,
         maxZoom: 18,
         maxNativeZoom: 13,
         keepBuffer: 1
@@ -22052,7 +22087,10 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
       miniTile.on('tileerror', function(error, tile) {
         if (tile && !tile._hasFallback && error && error.coords) {
           tile._hasFallback = true;
-          tile.src = `https://services.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${error.coords.z}/${error.coords.y}/${error.coords.x}`;
+          const fallbackBase = (typeof sportdexEdgeProxyOrigin === 'string' && sportdexEdgeProxyOrigin)
+            ? `${sportdexEdgeProxyOrigin}/esrisv`
+            : 'https://services.arcgisonline.com';
+          tile.src = `${fallbackBase}/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${error.coords.z}/${error.coords.y}/${error.coords.x}`;
         }
       });
       miniTile.addTo(miniMap);
@@ -22087,22 +22125,41 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
     }
   };
 
-  if (el.clientWidth > 0 && el.clientHeight > 0) {
-    setupMap();
-  } else if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver((entries) => {
+  const scheduleVisibleSetup = () => {
+    const curEl = document.getElementById(mapElId);
+    if (!curEl) return;
+    if (curEl.clientWidth > 0 && curEl.clientHeight > 0) {
+      setupMap();
+    } else if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const cr = entry.contentRect;
+          if (cr && cr.width > 0 && cr.height > 0) {
+            ro.disconnect();
+            setupMap();
+            break;
+          }
+        }
+      });
+      ro.observe(curEl);
+    } else {
+      setTimeout(setupMap, 60);
+    }
+  };
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        const cr = entry.contentRect;
-        if (cr && cr.width > 0 && cr.height > 0) {
-          ro.disconnect();
-          setupMap();
+        if (entry.isIntersecting) {
+          io.disconnect();
+          scheduleVisibleSetup();
           break;
         }
       }
-    });
-    ro.observe(el);
+    }, { rootMargin: '250px' });
+    io.observe(el);
   } else {
-    setTimeout(setupMap, 60);
+    scheduleVisibleSetup();
   }
 }
 
@@ -23689,6 +23746,7 @@ async function renderPeaksMap(toursToRender = null) {
 
   let geocodedCount = 0;
   const boundsArr = [];
+  const activePeaksMapRef = peaksMapInstance;
 
   let clusterGroup = null;
   if (typeof L.markerClusterGroup === 'function') {
@@ -23715,57 +23773,36 @@ async function renderPeaksMap(toursToRender = null) {
     });
   }
 
-  // Geocode all peaks in parallel for instant display
-  const resolvedPeaks = await Promise.all(allPeaks.map(async (peak) => {
-    let tourLocation = null;
-    if (peak.tours && peak.tours.length > 0) {
-      for (const t of peak.tours) {
-        if (t.tourObj) {
-          const latLngs = getTrackLatLngs(t.tourObj);
-          if (latLngs && latLngs.length > 0) {
-            tourLocation = { lat: latLngs[0][0], lon: latLngs[0][1] };
-            break;
-          }
-        }
-      }
-    }
+  const appendResolvedPeakMarker = (peak, finalCoords) => {
+    if (!finalCoords || !finalCoords.lat || !finalCoords.lon) return;
+    if (peaksMapInstance !== activePeaksMapRef) return;
+    geocodedCount++;
+    const latLng = [finalCoords.lat, finalCoords.lon];
+    boundsArr.push(latLng);
 
-    const finalCoords = await fetchPeakCoordinates(peak.name, peak.gebirgsgruppe, peak.hoehe, tourLocation);
-    return { peak, finalCoords };
-  }));
-
-  resolvedPeaks.forEach(({ peak, finalCoords }) => {
-    if (finalCoords && finalCoords.lat && finalCoords.lon) {
-      geocodedCount++;
-      const latLng = [finalCoords.lat, finalCoords.lon];
-      boundsArr.push(latLng);
-
-      const altDisplay = (peak.hoehe || finalCoords.ele) > 0 ? formatAltitude(peak.hoehe || finalCoords.ele) : '';
-
-      const markerHtml = `
-        <div class="compact-peak-pin">
-          <div class="compact-peak-circle">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m12 3 8 18H4L12 3z"/>
-              <path d="m9 15 3-3 3 3"/>
-            </svg>
-          </div>
+    const altDisplay = (peak.hoehe || finalCoords.ele) > 0 ? formatAltitude(peak.hoehe || finalCoords.ele) : '';
+    const markerHtml = `
+      <div class="compact-peak-pin">
+        <div class="compact-peak-circle">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3 8 18H4L12 3z"/>
+            <path d="m9 15 3-3 3 3"/>
+          </svg>
         </div>
-      `;
+      </div>
+    `;
+    const customIcon = L.divIcon({
+      className: 'peak-marker-custom-icon',
+      html: markerHtml,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14]
+    });
 
-      const customIcon = L.divIcon({
-        className: 'peak-marker-custom-icon',
-        html: markerHtml,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
-      });
-
-      const marker = L.marker(latLng, { icon: customIcon });
-
-      const visitsCount = peak.tours.length;
-      const visitsLabel = visitsCount === 1 ? '1x bestiegen' : `${visitsCount}x bestiegen`;
-
-      let toursHtml = peak.tours.map(t => `
+    const marker = L.marker(latLng, { icon: customIcon });
+    const visitsCount = peak.tours.length;
+    const visitsLabel = visitsCount === 1 ? '1x bestiegen' : `${visitsCount}x bestiegen`;
+    const buildPopupHtml = () => {
+      const toursHtml = peak.tours.map(t => `
         <div class="peak-popup-tour-item" onclick="openTourFromPeakMap(${t.id})">
           <div class="peak-popup-tour-info">
             <span class="peak-popup-tour-name">${escapeHtml(t.name)}</span>
@@ -23776,8 +23813,7 @@ async function renderPeaksMap(toursToRender = null) {
           </svg>
         </div>
       `).join('');
-
-      const popupHtml = `
+      return `
         <div class="peak-popup-container">
           <div class="peak-popup-header">
             <div class="peak-popup-title-area">
@@ -23798,33 +23834,67 @@ async function renderPeaksMap(toursToRender = null) {
           </div>
         </div>
       `;
+    };
 
-      marker.bindPopup(popupHtml, { className: 'peak-map-popup', maxWidth: 320, minWidth: 240, autoPan: true, autoPanPadding: [25, 25] });
+    marker.bindPopup(buildPopupHtml, { className: 'peak-map-popup', maxWidth: 320, minWidth: 240, autoPan: true, autoPanPadding: [25, 25] });
 
-      if (clusterGroup) {
-        clusterGroup.addLayer(marker);
-      } else {
-        marker.addTo(peaksMapInstance);
-      }
+    if (clusterGroup) {
+      clusterGroup.addLayer(marker);
+    } else {
+      marker.addTo(activePeaksMapRef);
+    }
+  };
+
+  const applyPeaksBounds = () => {
+    if (peaksMapInstance !== activePeaksMapRef || boundsArr.length === 0) return;
+    if (boundsArr.length === 1) {
+      activePeaksMapRef.setView(boundsArr[0], 12);
+    } else {
+      activePeaksMapRef.fitBounds(L.latLngBounds(boundsArr).pad(0.2));
+    }
+  };
+
+  // Gecachte Gipfel sofort rendern; noch nicht gecachte Gipfel parallel nachladen
+  const pendingPeaks = [];
+  allPeaks.forEach((peak) => {
+    const cleanName = cleanPeakName(peak.name);
+    const cacheKey = `${cleanName}_${peak.gebirgsgruppe || ''}`.toLowerCase();
+    if (peakCoordsCache && peakCoordsCache[cacheKey]) {
+      appendResolvedPeakMarker(peak, peakCoordsCache[cacheKey]);
+    } else {
+      pendingPeaks.push(peak);
     }
   });
 
   if (clusterGroup) {
-    peaksMapInstance.addLayer(clusterGroup);
+    activePeaksMapRef.addLayer(clusterGroup);
+  }
+  if (badgeEl) badgeEl.textContent = `${geocodedCount} Gipfel`;
+  applyPeaksBounds();
+
+  if (pendingPeaks.length > 0) {
+    Promise.all(pendingPeaks.map(async (peak) => {
+      let tourLocation = null;
+      if (peak.tours && peak.tours.length > 0) {
+        for (const t of peak.tours) {
+          if (t.tourObj) {
+            const latLngs = getTrackLatLngs(t.tourObj);
+            if (latLngs && latLngs.length > 0) {
+              tourLocation = { lat: latLngs[0][0], lon: latLngs[0][1] };
+              break;
+            }
+          }
+        }
+      }
+      const finalCoords = await fetchPeakCoordinates(peak.name, peak.gebirgsgruppe, peak.hoehe, tourLocation);
+      appendResolvedPeakMarker(peak, finalCoords);
+    })).then(() => {
+      if (peaksMapInstance !== activePeaksMapRef) return;
+      if (badgeEl) badgeEl.textContent = `${geocodedCount} Gipfel`;
+      if (!activePeaksMapRef._popup) applyPeaksBounds();
+    }).catch(() => {});
   }
 
-  if (badgeEl) {
-    badgeEl.textContent = `${geocodedCount} Gipfel`;
-  }
-
-  if (boundsArr.length > 0) {
-    if (boundsArr.length === 1) {
-      peaksMapInstance.setView(boundsArr[0], 12);
-    } else {
-      peaksMapInstance.fitBounds(L.latLngBounds(boundsArr).pad(0.2));
-    }
-  }
-  
   refreshIcons();
 }
 
@@ -24080,8 +24150,8 @@ async function renderHeatmap(toursToRender = null) {
     const simplified = (typeof rdpSimplifyTrack === 'function') ? rdpSimplifyTrack(latLngs, 0.00007) : latLngs;
     const renderPts = (simplified && simplified.length >= 2) ? simplified : latLngs;
 
-    L.polyline(renderPts, { color: '#ffffff', weight: 7, opacity: 0.9, smoothFactor: 0 }).addTo(heatmapMap);
-    const poly = L.polyline(renderPts, { color: color, weight: 4, opacity: 0.85, smoothFactor: 0 }).addTo(heatmapMap);
+    L.polyline(renderPts, { color: '#ffffff', weight: 7, opacity: 0.9, smoothFactor: 1.0 }).addTo(heatmapMap);
+    const poly = L.polyline(renderPts, { color: color, weight: 4, opacity: 0.85, smoothFactor: 1.0 }).addTo(heatmapMap);
     if (typeof L.polylineDecorator === 'function' && heatmapArrowLayerGroup) {
       const dec = L.polylineDecorator(poly, {
         patterns: [{
@@ -24097,7 +24167,7 @@ async function renderHeatmap(toursToRender = null) {
       });
       heatmapArrowLayerGroup.addLayer(dec);
     }
-    poly.bindPopup(`<strong>${escapeHtml(tour.tourName)}</strong><br>${tour.sportart}${tour.distanz ? '<br>' + formatDist(tour.distanz) : ''}`);
+    poly.bindPopup(() => `<strong>${escapeHtml(tour.tourName)}</strong><br>${tour.sportart}${tour.distanz ? '<br>' + formatDist(tour.distanz) : ''}`);
     fits.push(poly.getBounds());
   });
 

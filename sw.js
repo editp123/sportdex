@@ -1,6 +1,6 @@
-const CACHE_NAME = 'sportdex-v82';
+const CACHE_NAME = 'sportdex-v83';
 const TILE_CACHE_NAME = 'sportdex-tiles-v2';
-const MAX_TILE_CACHE_ENTRIES = 600;
+const MAX_TILE_CACHE_ENTRIES = 1200;
 let tileCacheWriteCounter = 0;
 
 const MAP_TILE_HOSTS = [
@@ -19,7 +19,7 @@ function isMapTileHostname(hostname) {
 
 async function trimTileCacheIfNeeded() {
   tileCacheWriteCounter++;
-  if (tileCacheWriteCounter % 40 !== 0) return;
+  if (tileCacheWriteCounter % 100 !== 0) return;
   try {
     const cache = await caches.open(TILE_CACHE_NAME);
     const keys = await cache.keys();

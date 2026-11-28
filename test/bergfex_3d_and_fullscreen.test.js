@@ -336,5 +336,19 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(mockTile.rtt).toEqual([]);
     expect(mockTile.needsTerrainPrepare).toBe(true);
     expect(mockTerrMap.painter.terrainFacilitator.dirty).toBe(true);
+
+    // Performance optimizations: 2D+3D minzoom pruning, SW cache expansion, lazy mini-maps & heatmap smoothFactor
+    expect(swCode).toContain('MAX_TILE_CACHE_ENTRIES = 1200');
+    expect(appCode).toContain('applyBergfexMinZoomPruning');
+    expect(appCode).toContain('IntersectionObserver');
+    expect(appCode).toContain('smoothFactor: 1.0');
+    const pruned2d = ctx.applyBergfexMinZoomPruning({
+      layers: [
+        { id: 'hidden-low', type: 'line', paint: { 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 1] } },
+        { id: 'always-vis', type: 'fill', paint: { 'fill-opacity': 0.5 } }
+      ]
+    });
+    expect(pruned2d.layers[0].minzoom).toBe(12);
+    expect(pruned2d.layers[1].minzoom).toBeUndefined();
   });
 });
