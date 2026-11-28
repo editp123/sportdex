@@ -9638,14 +9638,13 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         l.paint['raster-fade-duration'] = 0;
       }
 
-      // 1. 3D-Gebäude: Authentische Bergfex Extrusion & Farbgebung beibehalten
-      //    Erst ab Zoom 13 laden (dort ohnehin erst sichtbar) + opak (1 GPU-Pass statt Alpha-Overdraw).
-      //    Ab Zoom 15.4..16.1 sanft auf drapiertes 2D-Grundriss-Polygon ('buildings-flat') überblenden,
-      //    um Overzoom-Doppelungen an Zoom-14-Kachelgrenzen & Versinken im DEM-Gelände im Nahzoom zu vermeiden.
+      // 1. 3D-Gebäude: Authentische Bergfex Extrusion & Farbgebung bis in den Nahzoom erhalten
+      //    Erst ab Zoom 13 laden, Baustellen sauber herausfiltern (verhindert Doppel-Layer mit buildings-construction),
+      //    leichte Nahzoom-Höhenzugabe (verhindert Versinken im Hang-DEM) + opaker 1-Pass + Vertical Gradient.
       if (l.id === 'buildings') {
         l.type = 'fill-extrusion';
         l.minzoom = Math.max(l.minzoom || 0, 13);
-        l.maxzoom = Math.min(l.maxzoom || 24, 16.3);
+        delete l.maxzoom;
         const excludeConstruction = ['!=', ['get', 'class'], 'construction'];
         if (!l.filter) {
           l.filter = excludeConstruction;
@@ -9657,8 +9656,8 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         l.paint['fill-extrusion-height'] = [
           'interpolate', ['linear'], ['zoom'],
           13, baseHeight,
-          15.4, baseHeight,
-          16.1, 0
+          15, baseHeight + 1.5,
+          17.5, baseHeight + 3.5
         ];
         if (!l.paint['fill-extrusion-color']) {
           l.paint['fill-extrusion-color'] = [
@@ -9669,6 +9668,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           ];
         }
         l.paint['fill-extrusion-opacity'] = 1;
+        l.paint['fill-extrusion-vertical-gradient'] = true;
       }
       if (l.id === 'landuse-base' || l.id === 'landuse-patterns') {
         l.minzoom = Math.max(l.minzoom || 0, 12);
@@ -9750,24 +9750,6 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
 
     // Unsichtbare Zoom-Bereiche automatisch per minzoom abschneiden (spart CPU/GPU pro Frame)
     applyBergfexMinZoomPruning(style3d);
-
-    // Drapierter Nahzoom-Grundriss für Gebäude (ab Zoom 15.2+ nahtlos unter abtauchender fill-extrusion)
-    const bldLayer = style3d.layers.find(l => l && l.id === 'buildings');
-    if (bldLayer && !style3d.layers.some(l => l && l.id === 'buildings-flat')) {
-      style3d.layers.push({
-        id: 'buildings-flat',
-        type: 'fill',
-        source: bldLayer.source || 'vector_tiles',
-        'source-layer': bldLayer['source-layer'] || 'building',
-        ...(bldLayer.filter ? { filter: JSON.parse(JSON.stringify(bldLayer.filter)) } : {}),
-        minzoom: 15.2,
-        paint: {
-          'fill-color': ['interpolate', ['linear'], ['zoom'], 15, '#737373', 18, '#5a5a5a'],
-          'fill-outline-color': '#404040',
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 15.2, 0, 15.8, 0.92]
-        }
-      });
-    }
 
     // KRITISCHE PERFORMANCE- & ANTI-FLACKER-OPTIMIERUNG FÜR MAPLIBRE TERRAIN:
     // Alle auf Terrain drapierten Boden-Layer (background, raster, fill, line, hillshade)
@@ -19373,8 +19355,8 @@ function switchTab(tabId) {
     updateStatistics();
     setTimeout(() => {
       if (document.getElementById('touren-statistiken')?.classList.contains('active')) {
-        renderHeatmap();
-        renderPeaksMap();
+        if (heatmapMap) { try { heatmapMap.invalidateSize({ animate: false }); } catch(e){} } else { renderHeatmap(); }
+        if (peaksMapInstance) { try { peaksMapInstance.invalidateSize({ animate: false }); } catch(e){} } else { renderPeaksMap(); }
       }
     }, 120);
   }
@@ -22578,10 +22560,8 @@ function showStatisticsTab(tab) {
       }
     }
     setTimeout(() => {
-      renderHeatmap();
-      renderPeaksMap();
-      if (heatmapMap) heatmapMap.invalidateSize();
-      if (peaksMapInstance) peaksMapInstance.invalidateSize();
+      if (heatmapMap) { try { heatmapMap.invalidateSize({ animate: false }); } catch(e){} } else { renderHeatmap(); }
+      if (peaksMapInstance) { try { peaksMapInstance.invalidateSize({ animate: false }); } catch(e){} } else { renderPeaksMap(); }
     }, 120);
   }
   updateStatistics();
@@ -23778,6 +23758,52 @@ window.openTourFromPeakMap = async function(tourId) {
   }
 };
 
+function isContainerIn3DMode(containerId) {
+  return Boolean(
+    typeof active3DMapLibreInstance !== 'undefined' &&
+    active3DMapLibreInstance &&
+    active3DMapLibreInstance._sportdexMeta &&
+    active3DMapLibreInstance._sportdexMeta.containerId === containerId
+  );
+}
+
+function tryReuseStatsMapInstance(mapInst, container, containerId, emptyState, toolsOverlay, dataSig) {
+  if (!mapInst || mapInst._container !== container || mapInst._sportdexDataSig !== dataSig) return false;
+  if (emptyState) emptyState.style.display = 'none';
+  container.style.display = 'block';
+  if (toolsOverlay) toolsOverlay.style.display = 'flex';
+  if (isContainerIn3DMode(containerId)) {
+    try { active3DMapLibreInstance.resize(); } catch (_) {}
+  } else if (typeof mapInst.invalidateSize === 'function') {
+    try { mapInst.invalidateSize({ animate: false }); } catch (_) {}
+  }
+  return true;
+}
+
+function captureStatsMapSavedView(mapInst, timeframe) {
+  if (!mapInst || mapInst._sportdexTimeframe !== timeframe || !mapInst._sportdexUserInteracted) return null;
+  try {
+    return { center: mapInst.getCenter(), zoom: mapInst.getZoom() };
+  } catch (_) {
+    return null;
+  }
+}
+
+function bindStatsMapUserInteraction(mapInst, dataSig, timeframe) {
+  if (!mapInst) return;
+  mapInst._sportdexDataSig = dataSig;
+  mapInst._sportdexTimeframe = timeframe;
+  mapInst._sportdexUserInteracted = false;
+  mapInst._sportdexApplyingBounds = false;
+  if (typeof mapInst.on === 'function') {
+    mapInst.on('dragstart zoomstart', () => {
+      if (!mapInst._sportdexApplyingBounds) {
+        mapInst._sportdexUserInteracted = true;
+      }
+    });
+  }
+}
+
 async function renderPeaksMap(toursToRender = null) {
   const container = document.getElementById('peaks-map');
   const emptyState = document.getElementById('peaks-map-empty-state');
@@ -23834,8 +23860,8 @@ async function renderPeaksMap(toursToRender = null) {
   });
 
   const allPeaks = Array.from(peaksMap.values());
-
   const toolsOverlay = document.getElementById('peaks-map-tools');
+  const peaksDataSig = tourTimeframe + '|' + allPeaks.map(p => `${p.name}:${p.hoehe}:${p.gebirgsgruppe}:${p.tours.length}`).sort().join(';');
 
   if (allPeaks.length === 0) {
     if (emptyState) {
@@ -23852,6 +23878,20 @@ async function renderPeaksMap(toursToRender = null) {
     }
     return;
   }
+
+  // Karte & aktuellen Ausschnitt/3D-Ansicht unverändert lassen, wenn sich die Gipfeldaten nicht geändert haben
+  if (tryReuseStatsMapInstance(peaksMapInstance, container, 'peaks-map', emptyState, toolsOverlay, peaksDataSig)) {
+    if (badgeEl && peaksMapInstance._sportdexGeocodedCount !== undefined) {
+      badgeEl.textContent = `${peaksMapInstance._sportdexGeocodedCount} Gipfel`;
+    }
+    return;
+  }
+  // Läuft die Karte bereits im 3D-Modus mit demselben Zeitraum, Nutzer nicht mitten in der Bedienung herauswerfen
+  if (isContainerIn3DMode('peaks-map') && peaksMapInstance && peaksMapInstance._sportdexTimeframe === tourTimeframe) {
+    return;
+  }
+
+  const savedView = captureStatsMapSavedView(peaksMapInstance, tourTimeframe);
 
   if (emptyState) emptyState.style.display = 'none';
   container.style.display = 'block';
@@ -23872,7 +23912,10 @@ async function renderPeaksMap(toursToRender = null) {
     preferCanvas: true,
     scrollWheelZoom: true,
     zoomControl: true
-  }).setView([47.6, 14.5], 8);
+  }).setView(savedView ? savedView.center : [47.6, 14.5], savedView ? savedView.zoom : 8);
+
+  bindStatsMapUserInteraction(peaksMapInstance, peaksDataSig, tourTimeframe);
+  if (savedView) peaksMapInstance._sportdexUserInteracted = true;
 
   addSportdexLayerControl(peaksMapInstance, { supports3D: true, mapContainerId: 'peaks-map', defaultLayer: 'bergfex' });
   L.control.scale({ metric: currentUnitSystem === 'metric', imperial: currentUnitSystem === 'imperial' }).addTo(peaksMapInstance);
@@ -23980,10 +24023,16 @@ async function renderPeaksMap(toursToRender = null) {
 
   const applyPeaksBounds = () => {
     if (peaksMapInstance !== activePeaksMapRef || boundsArr.length === 0) return;
-    if (boundsArr.length === 1) {
-      activePeaksMapRef.setView(boundsArr[0], 12);
-    } else {
-      activePeaksMapRef.fitBounds(L.latLngBounds(boundsArr).pad(0.2));
+    if (activePeaksMapRef._sportdexUserInteracted || activePeaksMapRef._popup || isContainerIn3DMode('peaks-map')) return;
+    activePeaksMapRef._sportdexApplyingBounds = true;
+    try {
+      if (boundsArr.length === 1) {
+        activePeaksMapRef.setView(boundsArr[0], 12);
+      } else {
+        activePeaksMapRef.fitBounds(L.latLngBounds(boundsArr).pad(0.2));
+      }
+    } finally {
+      activePeaksMapRef._sportdexApplyingBounds = false;
     }
   };
 
@@ -24002,6 +24051,7 @@ async function renderPeaksMap(toursToRender = null) {
   if (clusterGroup) {
     activePeaksMapRef.addLayer(clusterGroup);
   }
+  activePeaksMapRef._sportdexGeocodedCount = geocodedCount;
   if (badgeEl) badgeEl.textContent = `${geocodedCount} Gipfel`;
   applyPeaksBounds();
 
@@ -24023,8 +24073,9 @@ async function renderPeaksMap(toursToRender = null) {
       appendResolvedPeakMarker(peak, finalCoords);
     })).then(() => {
       if (peaksMapInstance !== activePeaksMapRef) return;
+      activePeaksMapRef._sportdexGeocodedCount = geocodedCount;
       if (badgeEl) badgeEl.textContent = `${geocodedCount} Gipfel`;
-      if (!activePeaksMapRef._popup) applyPeaksBounds();
+      applyPeaksBounds();
     }).catch(() => {});
   }
 
@@ -24221,6 +24272,7 @@ async function renderHeatmap(toursToRender = null) {
   }
 
   const toolsOverlay = document.getElementById('heatmap-map-tools');
+  const heatmapDataSig = tourTimeframe + '|' + activeTours.map(({ tour, latLngs }) => `${tour.id}:${tour.updatedAt || ''}:${tour.sportart || ''}:${latLngs.length}`).sort().join(';');
 
   if (activeTours.length === 0) {
     if (emptyState) {
@@ -24229,12 +24281,23 @@ async function renderHeatmap(toursToRender = null) {
     }
     container.style.display = 'none';
     if (toolsOverlay) toolsOverlay.style.display = 'none';
+    exitSportdex3D('heatmap-map');
     if (heatmapMap) {
       heatmapMap.remove();
       heatmapMap = null;
     }
     return;
   }
+
+  // Karte & aktuellen Ausschnitt/3D-Ansicht unverändert lassen, wenn sich die Tracks nicht geändert haben
+  if (tryReuseStatsMapInstance(heatmapMap, container, 'heatmap-map', emptyState, toolsOverlay, heatmapDataSig)) {
+    return;
+  }
+  if (isContainerIn3DMode('heatmap-map') && heatmapMap && heatmapMap._sportdexTimeframe === tourTimeframe) {
+    return;
+  }
+
+  const savedView = captureStatsMapSavedView(heatmapMap, tourTimeframe);
 
   if (emptyState) emptyState.style.display = 'none';
   container.style.display = 'block';
@@ -24255,7 +24318,11 @@ async function renderHeatmap(toursToRender = null) {
     preferCanvas: true,
     zoomControl: true,
     scrollWheelZoom: true
-  }).setView([47.65, 15.8], 9);
+  }).setView(savedView ? savedView.center : [47.65, 15.8], savedView ? savedView.zoom : 9);
+
+  const activeHeatmapRef = heatmapMap;
+  bindStatsMapUserInteraction(activeHeatmapRef, heatmapDataSig, tourTimeframe);
+  if (savedView) activeHeatmapRef._sportdexUserInteracted = true;
   
   addSportdexLayerControl(heatmapMap, { 
     supports3D: true, 
@@ -24317,16 +24384,26 @@ async function renderHeatmap(toursToRender = null) {
     syncHeatmapArrows();
   }
   
-  if (hasTracks && fits.length > 0) {
+  if (hasTracks && fits.length > 0 && !activeHeatmapRef._sportdexUserInteracted) {
     let combined = fits[0];
     for (let i = 1; i < fits.length; i++) {
       combined.extend(fits[i]);
     }
-    heatmapMap.fitBounds(combined, { padding: [25, 25] });
+    activeHeatmapRef._sportdexApplyingBounds = true;
+    try {
+      activeHeatmapRef.fitBounds(combined, { padding: [25, 25] });
+    } finally {
+      activeHeatmapRef._sportdexApplyingBounds = false;
+    }
     setTimeout(() => {
-      if (heatmapMap) {
-        heatmapMap.invalidateSize();
-        heatmapMap.fitBounds(combined, { padding: [25, 25], animate: false });
+      if (heatmapMap === activeHeatmapRef && !activeHeatmapRef._sportdexUserInteracted && !activeHeatmapRef._popup && !isContainerIn3DMode('heatmap-map')) {
+        activeHeatmapRef._sportdexApplyingBounds = true;
+        try {
+          activeHeatmapRef.invalidateSize({ animate: false });
+          activeHeatmapRef.fitBounds(combined, { padding: [25, 25], animate: false });
+        } finally {
+          activeHeatmapRef._sportdexApplyingBounds = false;
+        }
       }
     }, 120);
   }

@@ -91,21 +91,16 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(bldNameLayer.layout['text-pitch-alignment']).toBe('viewport');
     expect(bldNameLayer.layout['icon-pitch-alignment']).toBe('viewport');
 
-    // Check 3D building extrusion & close-zoom draped transition + contour/POI minzoom optimizations
+    // Check 3D building extrusion & contour/POI minzoom optimizations (buildings stay 3D at close zoom)
     const bldLayer = style3d.layers.find(l => l.id === 'buildings');
     expect(bldLayer.type).toBe('fill-extrusion');
     expect(bldLayer.paint['fill-extrusion-height']).toBeDefined();
     expect(bldLayer.paint['fill-extrusion-opacity']).toBe(1);
+    expect(bldLayer.paint['fill-extrusion-vertical-gradient']).toBe(true);
     expect(bldLayer.minzoom).toBe(13);
-    expect(bldLayer.maxzoom).toBeLessThanOrEqual(16.5);
+    expect(bldLayer.maxzoom).toBeUndefined();
     expect(JSON.stringify(bldLayer.filter)).toContain('construction');
-
-    const bldFlat = style3d.layers.find(l => l.id === 'buildings-flat');
-    expect(bldFlat).toBeDefined();
-    expect(bldFlat.type).toBe('fill');
-    expect(bldFlat.minzoom).toBeCloseTo(15.2, 1);
-    // Draped floor layer must appear before fill-extrusion in style3d.layers
-    expect(style3d.layers.indexOf(bldFlat)).toBeLessThan(style3d.layers.indexOf(bldLayer));
+    expect(style3d.layers.find(l => l.id === 'buildings-flat')).toBeUndefined();
 
     // Check overseas and unneeded layers pruned
     expect(style3d.layers.find(l => l.id === 'slope-north_america')).toBeUndefined();
@@ -118,6 +113,42 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(contourLayer.source).toBe('contours');
     expect(contourLayer.minzoom).toBe(12.5);
     expect(contourLayer.paint['line-color']).toBe('hsl(30, 35%, 19%)');
+  });
+
+  it('stats map reuse helpers preserve active user viewport & skip teardown on identical data', () => {
+    const handlers = {};
+    let invalidateCount = 0;
+    const container = { id: 'peaks-map', style: {} };
+    const mapInst = {
+      _container: container,
+      getCenter: () => ({ lat: 47.2, lng: 11.4 }),
+      getZoom: () => 15,
+      invalidateSize: () => { invalidateCount++; },
+      on: (evts, fn) => { evts.split(' ').forEach(e => { handlers[e] = fn; }); }
+    };
+
+    ctx.bindStatsMapUserInteraction(mapInst, 'all|Sig1', 'all');
+    expect(mapInst._sportdexUserInteracted).toBe(false);
+
+    // Same data signature reuses existing map without tearing down
+    const reused = ctx.tryReuseStatsMapInstance(mapInst, container, 'peaks-map', null, null, 'all|Sig1');
+    expect(reused).toBe(true);
+    expect(invalidateCount).toBe(1);
+
+    // Changed data signature triggers update
+    expect(ctx.tryReuseStatsMapInstance(mapInst, container, 'peaks-map', null, null, 'all|Sig2')).toBe(false);
+
+    // Programmatic bounds do not mark user interaction; real drag/zoom does
+    mapInst._sportdexApplyingBounds = true;
+    handlers.zoomstart();
+    expect(mapInst._sportdexUserInteracted).toBe(false);
+    mapInst._sportdexApplyingBounds = false;
+    handlers.dragstart();
+    expect(mapInst._sportdexUserInteracted).toBe(true);
+
+    const saved = ctx.captureStatsMapSavedView(mapInst, 'all');
+    expect(saved).toEqual({ center: { lat: 47.2, lng: 11.4 }, zoom: 15 });
+    expect(ctx.captureStatsMapSavedView(mapInst, '365')).toBeNull();
   });
 
   it('calculateKmPointsFromCoords should generate km marker points at 1km intervals', () => {
