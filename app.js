@@ -9639,14 +9639,27 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
       }
 
       // 1. 3D-Gebäude: Authentische Bergfex Extrusion & Farbgebung beibehalten
-      //    Erst ab Zoom 13 laden (dort ohnehin erst sichtbar) + opak (1 GPU-Pass statt Alpha-Overdraw)
+      //    Erst ab Zoom 13 laden (dort ohnehin erst sichtbar) + opak (1 GPU-Pass statt Alpha-Overdraw).
+      //    Ab Zoom 15.4..16.1 sanft auf drapiertes 2D-Grundriss-Polygon ('buildings-flat') überblenden,
+      //    um Overzoom-Doppelungen an Zoom-14-Kachelgrenzen & Versinken im DEM-Gelände im Nahzoom zu vermeiden.
       if (l.id === 'buildings') {
         l.type = 'fill-extrusion';
         l.minzoom = Math.max(l.minzoom || 0, 13);
-        l.paint = l.paint || {};
-        if (l.paint['fill-extrusion-height'] === undefined) {
-          l.paint['fill-extrusion-height'] = 8;
+        l.maxzoom = Math.min(l.maxzoom || 24, 16.3);
+        const excludeConstruction = ['!=', ['get', 'class'], 'construction'];
+        if (!l.filter) {
+          l.filter = excludeConstruction;
+        } else if (Array.isArray(l.filter) && JSON.stringify(l.filter).indexOf('construction') === -1) {
+          l.filter = l.filter[0] === 'all' ? [...l.filter, excludeConstruction] : ['all', l.filter, excludeConstruction];
         }
+        l.paint = l.paint || {};
+        const baseHeight = typeof l.paint['fill-extrusion-height'] === 'number' ? l.paint['fill-extrusion-height'] : 8;
+        l.paint['fill-extrusion-height'] = [
+          'interpolate', ['linear'], ['zoom'],
+          13, baseHeight,
+          15.4, baseHeight,
+          16.1, 0
+        ];
         if (!l.paint['fill-extrusion-color']) {
           l.paint['fill-extrusion-color'] = [
             'interpolate', ['linear'], ['zoom'],
@@ -9737,6 +9750,24 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
 
     // Unsichtbare Zoom-Bereiche automatisch per minzoom abschneiden (spart CPU/GPU pro Frame)
     applyBergfexMinZoomPruning(style3d);
+
+    // Drapierter Nahzoom-Grundriss für Gebäude (ab Zoom 15.2+ nahtlos unter abtauchender fill-extrusion)
+    const bldLayer = style3d.layers.find(l => l && l.id === 'buildings');
+    if (bldLayer && !style3d.layers.some(l => l && l.id === 'buildings-flat')) {
+      style3d.layers.push({
+        id: 'buildings-flat',
+        type: 'fill',
+        source: bldLayer.source || 'vector_tiles',
+        'source-layer': bldLayer['source-layer'] || 'building',
+        ...(bldLayer.filter ? { filter: JSON.parse(JSON.stringify(bldLayer.filter)) } : {}),
+        minzoom: 15.2,
+        paint: {
+          'fill-color': ['interpolate', ['linear'], ['zoom'], 15, '#737373', 18, '#5a5a5a'],
+          'fill-outline-color': '#404040',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 15.2, 0, 15.8, 0.92]
+        }
+      });
+    }
 
     // KRITISCHE PERFORMANCE- & ANTI-FLACKER-OPTIMIERUNG FÜR MAPLIBRE TERRAIN:
     // Alle auf Terrain drapierten Boden-Layer (background, raster, fill, line, hillshade)

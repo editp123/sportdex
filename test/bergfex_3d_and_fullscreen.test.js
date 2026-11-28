@@ -91,12 +91,21 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(bldNameLayer.layout['text-pitch-alignment']).toBe('viewport');
     expect(bldNameLayer.layout['icon-pitch-alignment']).toBe('viewport');
 
-    // Check 3D building extrusion & contour/POI minzoom optimizations
+    // Check 3D building extrusion & close-zoom draped transition + contour/POI minzoom optimizations
     const bldLayer = style3d.layers.find(l => l.id === 'buildings');
     expect(bldLayer.type).toBe('fill-extrusion');
     expect(bldLayer.paint['fill-extrusion-height']).toBeDefined();
     expect(bldLayer.paint['fill-extrusion-opacity']).toBe(1);
     expect(bldLayer.minzoom).toBe(13);
+    expect(bldLayer.maxzoom).toBeLessThanOrEqual(16.5);
+    expect(JSON.stringify(bldLayer.filter)).toContain('construction');
+
+    const bldFlat = style3d.layers.find(l => l.id === 'buildings-flat');
+    expect(bldFlat).toBeDefined();
+    expect(bldFlat.type).toBe('fill');
+    expect(bldFlat.minzoom).toBeCloseTo(15.2, 1);
+    // Draped floor layer must appear before fill-extrusion in style3d.layers
+    expect(style3d.layers.indexOf(bldFlat)).toBeLessThan(style3d.layers.indexOf(bldLayer));
 
     // Check overseas and unneeded layers pruned
     expect(style3d.layers.find(l => l.id === 'slope-north_america')).toBeUndefined();
