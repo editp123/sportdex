@@ -321,5 +321,15 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
       getCenter: () => ({ lng: 13.0, lat: 47.5 }),
       getZoom: () => 12
     })).toBe(false);
+
+    // Tab resume blank-canvas & terrain RTT invalidation helpers
+    expect(appCode).toContain('onTabResume');
+    expect(appCode).toContain('is3DCanvasBlank');
+    const mockTile = { rtt: [1], rttCoords: { a: '1' }, needsTerrainPrepare: false };
+    const mockTerrMap = { terrain: { sourceCache: { _tiles: { t1: mockTile } } }, painter: { terrainFacilitator: { dirty: false } } };
+    ctx.invalidate3DTerrainRttCache(mockTerrMap);
+    expect(mockTile.rtt).toEqual([]);
+    expect(mockTile.needsTerrainPrepare).toBe(true);
+    expect(mockTerrMap.painter.terrainFacilitator.dirty).toBe(true);
   });
 });
