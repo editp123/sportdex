@@ -12647,19 +12647,14 @@ body.light-theme .peak-ranking-height {
     margin-bottom: 10px !important;
   }
 
-  #friend-profile-modal .day-navigation {
-    flex-shrink: 0 !important;
-    margin-bottom: 10px !important;
-    padding: 0 0 8px 0 !important;
-    background: transparent !important;
-  }
+#friend-profile-modal .day-navigation {
+  flex-shrink: 0 !important;
+  margin-bottom: 10px !important;
+  padding: 0 0 8px 0 !important;
+  background: transparent !important;
+}
 
-  #friend-profile-modal .list-header {
-    flex-shrink: 0 !important;
-    margin-bottom: 8px !important;
-  }
-
-  #friend-profile-modal #friend-items-list {
+#friend-profile-modal #friend-items-list {
     flex: 1 1 0 !important;
     min-height: 0 !important;
     max-height: none !important;
@@ -16562,12 +16557,6 @@ body.light-theme .photo-map-marker [data-lucide] {
   border-bottom: 1px solid var(--card-border) !important;
   padding: 6px 0 !important;
   margin-bottom: 10px !important;
-}
-
-#friend-profile-modal .list-header {
-  justify-content: flex-end !important;
-  padding: 0 2px 6px 2px !important;
-  margin-bottom: 6px !important;
 }
 
 #friend-profile-modal .month-header-card,

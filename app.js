@@ -18894,11 +18894,6 @@ function renderFriendProfileContent() {
             </button>
           </div>
 
-          <!-- Header für die Liste -->
-          <div class="list-header">
-            <span class="list-count" id="friend-list-count">${displayedItems.length} ${isTour ? (displayedItems.length === 1 ? 'Tour' : 'Touren') : (displayedItems.length === 1 ? 'Kletterei' : 'Klettereien')}</span>
-          </div>
-
           <!-- Container für Aktivitäten -->
           <div id="friend-items-list" class="entries-container friend-profile-items-list"></div>
         </div>
@@ -18969,25 +18964,7 @@ function renderFriendProfileContent() {
   if (btnNext) btnNext.disabled = nextDisabled;
   if (btnLast) btnLast.disabled = lastDisabled;
 
-  // 4. Header-Zähler aktualisieren
-  const uniqueClimbDays = isTour ? 0 : new Set(displayedItems.map(item => item.date).filter(Boolean)).size;
-  const friendCountLabel = isTour
-    ? `${displayedItems.length} ${displayedItems.length === 1 ? 'Tour' : 'Touren'}`
-    : (dayIndex === 0
-      ? `${uniqueClimbDays} ${uniqueClimbDays === 1 ? 'Einheit' : 'Einheiten'}`
-      : `${displayedItems.length} ${displayedItems.length === 1 ? 'Kletterei' : 'Klettereien'}`);
-
-  const countEl = modal.querySelector("#friend-list-count");
-  if (countEl) {
-    countEl.textContent = friendCountLabel;
-  }
-
-  const iconEl = modal.querySelector("#friend-list-icon");
-  if (iconEl) {
-    iconEl.remove();
-  }
-
-  // 5. Einträge-Liste aktualisieren (mit Einheits- bzw. Monatsübersicht wie im Hauptprotokoll)
+  // 4. Einträge-Liste aktualisieren (mit Einheits- bzw. Monatsübersicht wie im Hauptprotokoll)
   const container = modal.querySelector("#friend-items-list");
   if (container) {
     Object.keys(miniMapInstances).forEach(key => {
