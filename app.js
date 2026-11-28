@@ -18973,12 +18973,19 @@ function renderFriendProfileContent() {
   if (btnLast) btnLast.disabled = lastDisabled;
 
   // 4. Header-Zähler & Titel aktualisieren
+  const uniqueClimbDays = isTour ? 0 : new Set(displayedItems.map(item => item.date).filter(Boolean)).size;
+  const friendCountLabel = isTour
+    ? `${displayedItems.length} ${displayedItems.length === 1 ? 'Tour' : 'Touren'}`
+    : (dayIndex === 0
+      ? `${uniqueClimbDays} ${uniqueClimbDays === 1 ? 'Einheit' : 'Einheiten'}`
+      : `${displayedItems.length} ${displayedItems.length === 1 ? 'Kletterei' : 'Klettereien'}`);
+
   const titleEl = modal.querySelector("#friend-list-title");
   if (titleEl) titleEl.textContent = isTour ? 'Geteilte Touren' : 'Geteilte Klettereien';
 
   const countEl = modal.querySelector("#friend-list-count");
   if (countEl) {
-    countEl.textContent = `${displayedItems.length} ${isTour ? (displayedItems.length === 1 ? 'Tour' : 'Touren') : (displayedItems.length === 1 ? 'Kletterei' : 'Klettereien')}`;
+    countEl.textContent = friendCountLabel;
   }
 
   const iconEl = modal.querySelector("#friend-list-icon");
@@ -18986,7 +18993,7 @@ function renderFriendProfileContent() {
     iconEl.remove();
   }
 
-  // 5. Einträge-Liste aktualisieren
+  // 5. Einträge-Liste aktualisieren (mit Einheits- bzw. Monatsübersicht wie im Hauptprotokoll)
   const container = modal.querySelector("#friend-items-list");
   if (container) {
     Object.keys(miniMapInstances).forEach(key => {
@@ -19004,23 +19011,17 @@ function renderFriendProfileContent() {
         </div>
       `;
     } else {
-      displayedItems.forEach(item => {
-        if (isTour) {
-          const card = createTourCard(item, 'friend-mini-map-', true);
-          card.onclick = (e) => {
-            e.stopPropagation();
-            openDetailModal(item, 'tour', true);
-          };
-          container.appendChild(card);
-        } else {
-          const card = createClimbingCard(item, true);
-          card.onclick = (e) => {
-            e.stopPropagation();
-            openDetailModal(item, 'klettern', true);
-          };
-          container.appendChild(card);
-        }
-      });
+      const fragment = document.createDocumentFragment();
+      if (isTour) {
+        appendGroupedTourCards(fragment, displayedItems, dayIndex === 0, 'friend-mini-map-', true);
+      } else {
+        appendGroupedClimbingCards(fragment, displayedItems, dayIndex === 0, true);
+      }
+      container.appendChild(fragment);
+      if (typeof initStickyHeaderObservers === 'function') {
+        initStickyHeaderObservers();
+        updateStickyHeaders(container);
+      }
     }
   }
 
@@ -21688,6 +21689,110 @@ function createClimbingCard(entry, isReadOnly = false) {
   return card;
 }
 
+function appendGroupedClimbingCards(fragment, entries, groupByDay, isReadOnly = false) {
+  const buildCard = (entry) => {
+    const card = createClimbingCard(entry, isReadOnly);
+    if (isReadOnly) {
+      card.onclick = (e) => {
+        e.stopPropagation();
+        openDetailModal(entry, 'klettern', true);
+      };
+    }
+    return card;
+  };
+
+  if (!groupByDay) {
+    entries.forEach(entry => fragment.appendChild(buildCard(entry)));
+    return;
+  }
+
+  const dayGroups = {};
+  entries.forEach(entry => {
+    if (!dayGroups[entry.date]) dayGroups[entry.date] = { date: entry.date, displayDate: formatSmartDate(entry.date), entries: [] };
+    dayGroups[entry.date].entries.push(entry);
+  });
+
+  Object.keys(dayGroups).sort().reverse().forEach(dKey => {
+    const group = dayGroups[dKey];
+    const groupContainer = document.createElement("div");
+    groupContainer.className = "day-group-container";
+    groupContainer.innerHTML = `
+      <div class="day-header-card">
+        <div class="day-header-title"><span>${group.displayDate}</span></div>
+        <div class="day-header-stats"><div class="day-stat-pill"><i data-lucide="mountain-snow" style="width: 14px; height: 14px; color: var(--text-muted);"></i><span>${group.entries.length} ${group.entries.length === 1 ? 'Route' : 'Routen'}</span></div></div>
+      </div>
+    `;
+    group.entries.sort((a, b) => (b.id || 0) - (a.id || 0)).forEach(entry => groupContainer.appendChild(buildCard(entry)));
+    fragment.appendChild(groupContainer);
+  });
+}
+
+function appendGroupedTourCards(fragment, tours, groupByMonth, miniMapPrefix = 'card-mini-map-', isReadOnly = false) {
+  const buildCard = (tour) => {
+    const card = isReadOnly ? createTourCard(tour, miniMapPrefix, true) : createTourCard(tour);
+    if (isReadOnly) {
+      card.onclick = (e) => {
+        e.stopPropagation();
+        openDetailModal(tour, 'tour', true);
+      };
+    }
+    return card;
+  };
+
+  if (!groupByMonth) {
+    tours.forEach(tour => fragment.appendChild(buildCard(tour)));
+    return;
+  }
+
+  const monthGroups = {};
+  tours.forEach(tour => {
+    const dateObj = new Date(tour.date + 'T00:00:00');
+    const monthKey = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
+    if (!monthGroups[monthKey]) {
+      monthGroups[monthKey] = {
+        title: dateObj.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
+        totalDist: 0, totalAscent: 0, totalSeconds: 0, tours: []
+      };
+    }
+    monthGroups[monthKey].tours.push(tour);
+    monthGroups[monthKey].totalDist += (tour.distanz || 0);
+    monthGroups[monthKey].totalAscent += (tour.aufstieg || 0);
+    const dSec = (tour.dauerH || 0) * 3600 + (tour.dauerM || 0) * 60 + (tour.dauerS || 0);
+    monthGroups[monthKey].totalSeconds += (dSec > 0 ? dSec : (tour.movingDurationSec || 0));
+  });
+
+  Object.keys(monthGroups).sort().reverse().forEach(mKey => {
+    const group = monthGroups[mKey];
+    const groupContainer = document.createElement("div");
+    groupContainer.className = "month-group-container";
+    const h = Math.floor(group.totalSeconds / 3600), m = Math.floor((group.totalSeconds % 3600) / 60), s = group.totalSeconds % 60;
+    const monthDurationDisplay = h >= 1 ? `${h}h\u00A0${m}m` : (m > 0 ? `${m}m\u00A0${s}s` : `${s}s`);
+
+    let monthDistDisplay = '';
+    if (currentUnitSystem === 'imperial') {
+      const miles = (group.totalDist || 0) * 0.621371;
+      monthDistDisplay = miles < 0.1 ? `${Math.round(miles * 5280)}\u00A0ft` : `${miles.toFixed(2).replace('.', ',')}\u00A0mi`;
+    } else {
+      monthDistDisplay = (group.totalDist || 0) < 1 ? `${Math.round((group.totalDist || 0) * 1000)}\u00A0m` : formatDist(group.totalDist).replace(' ', '\u00A0');
+    }
+
+    const ascentDisplay = formatAscent(group.totalAscent).replace(' ', '\u00A0');
+
+    groupContainer.innerHTML = `
+      <div class="month-header-card">
+        <div class="month-header-title"><span>${group.title}</span></div>
+        <div class="month-header-stats">
+          <div class="month-stat-pill"><i data-lucide="clock" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${monthDurationDisplay}</span></div>
+          <div class="month-stat-pill"><i data-lucide="ruler" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${monthDistDisplay}</span></div>
+          <div class="month-stat-pill"><i data-lucide="arrow-up-right" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${ascentDisplay}</span></div>
+        </div>
+      </div>
+    `;
+    group.tours.sort((a, b) => new Date(b.date) - new Date(a.date) || (b.id || 0) - (a.id || 0)).forEach(tour => groupContainer.appendChild(buildCard(tour)));
+    fragment.appendChild(groupContainer);
+  });
+}
+
 async function renderEntries() {
   const container = document.getElementById("entries-list");
   if (!container) return;
@@ -21744,30 +21849,7 @@ async function renderEntries() {
   }
 
   const fragment = document.createDocumentFragment();
-
-  if (!isAllDays) {
-    entries.forEach(entry => fragment.appendChild(createClimbingCard(entry)));
-  } else {
-    const dayGroups = {};
-    entries.forEach(entry => {
-      if (!dayGroups[entry.date]) dayGroups[entry.date] = { date: entry.date, displayDate: formatSmartDate(entry.date), entries: [] };
-      dayGroups[entry.date].entries.push(entry);
-    });
-
-    Object.keys(dayGroups).sort().reverse().forEach(dKey => {
-      const group = dayGroups[dKey];
-      const groupContainer = document.createElement("div");
-      groupContainer.className = "day-group-container";
-      groupContainer.innerHTML = `
-        <div class="day-header-card">
-          <div class="day-header-title"><span>${group.displayDate}</span></div>
-          <div class="day-header-stats"><div class="day-stat-pill"><i data-lucide="mountain-snow" style="width: 14px; height: 14px; color: var(--text-muted);"></i><span>${group.entries.length} ${group.entries.length === 1 ? 'Route' : 'Routen'}</span></div></div>
-        </div>
-      `;
-      group.entries.sort((a, b) => b.id - a.id).forEach(entry => groupContainer.appendChild(createClimbingCard(entry)));
-      fragment.appendChild(groupContainer);
-    });
-  }
+  appendGroupedClimbingCards(fragment, entries, isAllDays, false);
   container.appendChild(fragment);
 
   const restoreClimbScroll = () => {
@@ -22402,62 +22484,7 @@ async function renderTours() {
     container.innerHTML = "";
 
     const fragment = document.createDocumentFragment();
-
-    if (!isAllDays) {
-      tours.forEach(tour => fragment.appendChild(createTourCard(tour)));
-    } else {
-      const monthGroups = {};
-      tours.forEach(tour => {
-        const dateObj = new Date(tour.date + 'T00:00:00');
-        const monthKey = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
-        if (!monthGroups[monthKey]) {
-          monthGroups[monthKey] = {
-            title: dateObj.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
-            totalDist: 0, totalAscent: 0, totalSeconds: 0, tours: []
-          };
-        }
-        monthGroups[monthKey].tours.push(tour);
-        monthGroups[monthKey].totalDist += (tour.distanz || 0);
-        monthGroups[monthKey].totalAscent += (tour.aufstieg || 0);
-        monthGroups[monthKey].totalSeconds += ((tour.dauerH || 0) * 3600 + (tour.dauerM || 0) * 60 + (tour.dauerS || 0));
-      });
-
-      Object.keys(monthGroups).sort().reverse().forEach(mKey => {
-        const group = monthGroups[mKey];
-        const groupContainer = document.createElement("div");
-        groupContainer.className = "month-group-container";
-        const h = Math.floor(group.totalSeconds / 3600), m = Math.floor((group.totalSeconds % 3600) / 60), s = group.totalSeconds % 60;
-        let monthDurationDisplay = '';
-        if (h >= 1) {
-          monthDurationDisplay = `${h}h\u00A0${m}m`;
-        } else {
-          monthDurationDisplay = m > 0 ? `${m}m\u00A0${s}s` : `${s}s`;
-        }
-
-        let monthDistDisplay = '';
-        if (currentUnitSystem === 'imperial') {
-          const miles = (group.totalDist || 0) * 0.621371;
-          monthDistDisplay = miles < 0.1 ? `${Math.round(miles * 5280)}\u00A0ft` : `${miles.toFixed(2).replace('.', ',')}\u00A0mi`;
-        } else {
-          monthDistDisplay = (group.totalDist || 0) < 1 ? `${Math.round((group.totalDist || 0) * 1000)}\u00A0m` : formatDist(group.totalDist).replace(' ', '\u00A0');
-        }
-
-        const ascentDisplay = formatAscent(group.totalAscent).replace(' ', '\u00A0');
-
-        groupContainer.innerHTML = `
-          <div class="month-header-card">
-            <div class="month-header-title"><span>${group.title}</span></div>
-            <div class="month-header-stats">
-              <div class="month-stat-pill"><i data-lucide="clock" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${monthDurationDisplay}</span></div>
-              <div class="month-stat-pill"><i data-lucide="ruler" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${monthDistDisplay}</span></div>
-              <div class="month-stat-pill"><i data-lucide="arrow-up-right" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${ascentDisplay}</span></div>
-            </div>
-          </div>
-        `;
-        group.tours.sort((a, b) => new Date(b.date) - new Date(a.date) || b.id - a.id).forEach(tour => groupContainer.appendChild(createTourCard(tour)));
-        fragment.appendChild(groupContainer);
-      });
-    }
+    appendGroupedTourCards(fragment, tours, isAllDays, 'card-mini-map-', false);
     container.appendChild(fragment);
 
     const restoreTourScroll = () => {
@@ -25021,7 +25048,7 @@ function updateStickyHeaders(container) {
 }
 
 function initStickyHeaderObservers() {
-  ["tours-list", "entries-list"].forEach(id => {
+  ["tours-list", "entries-list", "friend-items-list"].forEach(id => {
     const container = document.getElementById(id);
     if (!container || container._stickyObserved) return;
     container._stickyObserved = true;

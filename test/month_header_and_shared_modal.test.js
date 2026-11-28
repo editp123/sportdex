@@ -347,4 +347,17 @@ describe('Sticky Month Headers & Mobile Shared Friend Profile Modal', () => {
     expect(appJs).toMatch(/openTourManualModal\(\)[^{]*\{[\s\S]*hideSuggestionsMenu\(\)[\s\S]*setupSuggestionInputs\(\)/);
     expect(appJs).toMatch(/setupEditForm\([^)]*\)[^{]*\{[\s\S]*hideSuggestionsMenu\(\)[\s\S]*setupSuggestionInputs\(\)/);
   });
+
+  it('uses Einheitsübersicht for shared climbs, Monatsübersicht for shared tours, and transparent Alle-Tage bar in friend profile', () => {
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    const cssCode = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf-8');
+
+    expect(appCode).toContain('function appendGroupedClimbingCards(');
+    expect(appCode).toContain('function appendGroupedTourCards(');
+    expect(appCode).toMatch(/renderFriendProfileContent[\s\S]*?Einheit[\s\S]*?appendGroupedTourCards\(fragment,\s*displayedItems,\s*dayIndex === 0,\s*'friend-mini-map-',\s*true\)[\s\S]*?appendGroupedClimbingCards\(fragment,\s*displayedItems,\s*dayIndex === 0,\s*true\)/);
+    expect(appCode).toContain('["tours-list", "entries-list", "friend-items-list"]');
+
+    expect(cssCode).toMatch(/#friend-profile-modal \.day-navigation\s*\{[^}]*background:\s*transparent\s*!important/);
+    expect(cssCode).toMatch(/#friend-profile-modal \.month-header-card,\s*#friend-profile-modal \.day-header-card\s*\{[^}]*background:\s*var\(--modal-bg\)\s*!important/);
+  });
 });
