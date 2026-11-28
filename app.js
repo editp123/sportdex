@@ -11687,7 +11687,7 @@ function createSportdexTileLayers(overrides = {}) {
         crossSourceCollisions: false,
         refreshExpiredTiles: false,
         collectResourceTiming: false,
-        maxTileCacheSize: 80,
+        maxTileCacheSize: 48,
         pixelRatio: Math.min(window.devicePixelRatio || 1, 1.25)
       };
       bergfex = (typeof L.maplibreGL === 'function')
@@ -12874,6 +12874,41 @@ function parseAndSimplify3DTrack(getTrackPoints, config) {
   return { geojsonFeatures, trackBounds, kmPoints, trackSig: sigParts.join('|') };
 }
 
+function is3DMapHealthy(map3d) {
+  if (!map3d || map3d._removed) return false;
+  try {
+    const canvas = typeof map3d.getCanvas === 'function' ? map3d.getCanvas() : null;
+    if (!canvas || !canvas.width || !canvas.height) return false;
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
+    const c = typeof map3d.getCenter === 'function' ? map3d.getCenter() : null;
+    const z = typeof map3d.getZoom === 'function' ? map3d.getZoom() : NaN;
+    if (!c || !Number.isFinite(c.lng) || !Number.isFinite(c.lat) || !Number.isFinite(z)) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function ensure3DDirectionArrowImage(map3d) {
+  if (!map3d || typeof map3d.hasImage !== 'function' || typeof document === 'undefined') return;
+  if (map3d.hasImage('direction-arrow')) return;
+  const arrowCanvas = document.createElement('canvas');
+  arrowCanvas.width = 32;
+  arrowCanvas.height = 32;
+  const actx = arrowCanvas.getContext('2d');
+  actx.lineCap = 'round';
+  actx.lineJoin = 'round';
+  actx.strokeStyle = '#bae6fd';
+  actx.lineWidth = 3.0;
+  actx.beginPath();
+  actx.moveTo(11.5, 12.9);
+  actx.lineTo(20.0, 16.0);
+  actx.lineTo(11.5, 19.1);
+  actx.stroke();
+  map3d.addImage('direction-arrow', actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+}
+
 function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   const { active, mapContainerId, getTrackPoints, baseType = 'bergfex', slopeActive = false, cyclingActive = false, winterActive = false, snowActive = false, avalancheActive = false } = config;
 
@@ -12965,7 +13000,13 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   let initialPitch = 0;
   let initialBearing = 0;
 
-  if (active3DMapLibreInstance) {
+  if (config._restoreCamera && Array.isArray(config._restoreCamera.center)) {
+    centerLng = config._restoreCamera.center[0];
+    centerLat = config._restoreCamera.center[1];
+    zoomLevel = Number.isFinite(config._restoreCamera.zoom) ? config._restoreCamera.zoom : zoomLevel;
+    initialPitch = Number.isFinite(config._restoreCamera.pitch) ? config._restoreCamera.pitch : 0;
+    initialBearing = Number.isFinite(config._restoreCamera.bearing) ? config._restoreCamera.bearing : 0;
+  } else if (active3DMapLibreInstance) {
     try {
       const c = active3DMapLibreInstance.getCenter();
       if (c && !isNaN(c.lat) && !isNaN(c.lng)) {
@@ -13003,8 +13044,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
   const { geojsonFeatures, trackBounds, kmPoints, trackSig } = parseAndSimplify3DTrack(getTrackPoints, config);
 
-  // Instant-Reaktivierung aus dem warmen 3D-WebGL-Cache (0 ms Umschalten 2D <-> 3D ohne Neuparsen!)
-  if (!active3DMapLibreInstance && warm3DCache && warm3DCache.containerId === mapContainerId && warm3DCache.baseType === baseType && warm3DCache.wrapEl && warm3DCache.wrapEl.parentNode === container) {
+  // Instant-Reaktivierung aus dem warmen 3D-WebGL-Cache (nur wenn WebGL-Kontext noch vollständig gesund ist!)
+  if (!active3DMapLibreInstance && warm3DCache && warm3DCache.containerId === mapContainerId && warm3DCache.baseType === baseType && warm3DCache.wrapEl && warm3DCache.wrapEl.parentNode === container && is3DMapHealthy(warm3DCache.map3d)) {
     const warm = warm3DCache;
     warm3DCache = null;
     try {
@@ -13175,6 +13216,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     const map3d = new maplibregl.Map({
       container: view3DWrap,
       antialias: true, // Hardware-MSAA verhindert Kanten- & Linienflimmern an 3D-Gebäuden und Gelände
+      preserveDrawingBuffer: true, // Verhindert leeres/transparentes Canvas beim Compositing im Vollbild- oder Mobilbetrieb
       fadeDuration: 120, // Sanfte Symbol-Überblendung statt hartem Flackern bei Kamerabewegung (Raster-Kacheln bleiben instant per raster-fade-duration: 0)
       attributionControl: false,
       boxZoom: false,
@@ -13186,8 +13228,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       refreshExpiredTiles: false,
       collectResourceTiming: false,
       maxParallelImageRequests: 12,
-      maxTileCacheSize: 160,
-      maxTileCacheZoomLevels: 4,
+      maxTileCacheSize: 100,
+      maxTileCacheZoomLevels: 3,
       pixelRatio: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 1.25),
       powerPreference: 'high-performance',
       style: map3dStyle,
@@ -13299,26 +13341,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
           }, trackBeforeLayer);
 
           // Feine, elegante Richtungspfeile entlang der Strecke(n) - wie vorher, in besser sichtbarem Hellblau (#bae6fd)
-          if (!map3d.hasImage('direction-arrow')) {
-            const arrowCanvas = document.createElement('canvas');
-            arrowCanvas.width = 32;
-            arrowCanvas.height = 32;
-            const actx = arrowCanvas.getContext('2d');
-            actx.lineCap = 'round';
-            actx.lineJoin = 'round';
-
-            // Offener Chevron-Pfeil (pixelSize: 4.5, headAngle: 40°, weight: 1.5)
-            // Tip bei (20.0, 16.0), Flügel bei (11.5, 12.9) und (11.5, 19.1)
-            actx.strokeStyle = '#bae6fd';
-            actx.lineWidth = 3.0; // 1.5 CSS px bei pixelRatio: 2
-            actx.beginPath();
-            actx.moveTo(11.5, 12.9);
-            actx.lineTo(20.0, 16.0);
-            actx.lineTo(11.5, 19.1);
-            actx.stroke();
-
-            map3d.addImage('direction-arrow', actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
-          }
+          ensure3DDirectionArrowImage(map3d);
 
           map3d.addLayer({
             id: 'track-3d-arrows',
@@ -13426,11 +13449,67 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       }
     };
 
+    let contextLostRecoveryTimer = null;
+    let isRecovering3D = false;
+
+    const trigger3DSelfHealing = () => {
+      if (isRecovering3D || active3DMapLibreInstance !== map3d) return;
+      const attempts = Number(config._recoveryAttempt || 0);
+      if (attempts >= 3) return;
+      isRecovering3D = true;
+      let camSnapshot = null;
+      try {
+        const c = map3d.getCenter();
+        const z = map3d.getZoom();
+        if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat) && Number.isFinite(z)) {
+          camSnapshot = {
+            center: [c.lng, c.lat],
+            zoom: z,
+            pitch: Number.isFinite(map3d.getPitch()) ? map3d.getPitch() : 0,
+            bearing: Number.isFinite(map3d.getBearing()) ? map3d.getBearing() : 0
+          };
+        }
+      } catch (_) {}
+      setTimeout(() => {
+        if (active3DMapLibreInstance !== map3d) return;
+        destroyWarm3DCache(mapContainerId);
+        handleSportdex3DMode(leafletMap, {
+          ...config,
+          active: true,
+          _recoveryAttempt: attempts + 1,
+          _restoreCamera: camSnapshot
+        }, onExitCallback);
+      }, 60);
+    };
+
     const onContextLost = (ev) => {
       try { ev.preventDefault(); } catch(e){}
+      if (contextLostRecoveryTimer) clearTimeout(contextLostRecoveryTimer);
+      // Falls der Browser den WebGL-Kontext nicht binnen 950 ms selbst wiederherstellt, 3D-Karte nahtlos neu aufbauen
+      contextLostRecoveryTimer = setTimeout(() => {
+        contextLostRecoveryTimer = null;
+        if (active3DMapLibreInstance === map3d && !is3DMapHealthy(map3d)) {
+          trigger3DSelfHealing();
+        }
+      }, 950);
     };
     const onContextRestored = () => {
-      try { if (map3d) { map3d.resize(); map3d.triggerRepaint(); } } catch(e){}
+      if (contextLostRecoveryTimer) {
+        clearTimeout(contextLostRecoveryTimer);
+        contextLostRecoveryTimer = null;
+      }
+      try {
+        if (map3d) {
+          ensure3DDirectionArrowImage(map3d);
+          if (map3d.getSource('global-terrain') && !map3d.getTerrain()) {
+            map3d.setTerrain({ source: 'global-terrain', exaggeration: 1.15 });
+          }
+          map3d.resize();
+          map3d.triggerRepaint();
+        }
+      } catch(e){
+        trigger3DSelfHealing();
+      }
     };
 
     const canvasEl = map3d.getCanvas();
@@ -13442,12 +13521,23 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
 
+    map3d.on('styleimagemissing', (ev) => {
+      if (!ev || !ev.id || ev.id === 'null') return;
+    });
+
     map3d.on('error', (e) => {
       console.warn('MapLibre internal event:', e);
+      const msg = String(e && (e.error?.message || e.message) || '');
+      if (msg.includes('RenderPool') || msg.includes('WebGL') || !is3DMapHealthy(map3d)) {
+        trigger3DSelfHealing();
+      }
     });
 
     const onWinResize = () => {
-      if (map3d && view3DWrap.style.visibility !== 'hidden') map3d.resize();
+      if (map3d && view3DWrap.style.visibility !== 'hidden') {
+        if (!is3DMapHealthy(map3d)) trigger3DSelfHealing();
+        else map3d.resize();
+      }
     };
     window.addEventListener('resize', onWinResize);
 
@@ -13456,6 +13546,10 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       update3DStartFinishMarkers(null, []);
       current3DKmPoints = [];
 
+      if (contextLostRecoveryTimer) {
+        clearTimeout(contextLostRecoveryTimer);
+        contextLostRecoveryTimer = null;
+      }
       if (dragRaf) {
         cancelAnimationFrame(dragRaf);
         dragRaf = null;

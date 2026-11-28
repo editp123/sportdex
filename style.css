@@ -9710,11 +9710,11 @@ body.light-theme .peak-ranking-height {
   }
 
   body.map-fullscreen-active #detail-modal .modal-header,
-  body.map-fullscreen-active #detail-modal .modal-body,
+  body.map-fullscreen-active #detail-modal .modal-body:not(:has(#map-container-wrapper.fullscreen-mode)),
   body.map-fullscreen-active #detail-modal #mobile-details-sheet,
   body.map-fullscreen-active #detail-modal #elevation-profile-box,
   #detail-modal:has(#map-container-wrapper.fullscreen-mode) .modal-header,
-  #detail-modal:has(#map-container-wrapper.fullscreen-mode) .modal-body,
+  #detail-modal:has(#map-container-wrapper.fullscreen-mode) .modal-body:not(:has(#map-container-wrapper.fullscreen-mode)),
   #detail-modal:has(#map-container-wrapper.fullscreen-mode) #mobile-details-sheet,
   #detail-modal:has(#map-container-wrapper.fullscreen-mode) #elevation-profile-box {
     display: none !important;

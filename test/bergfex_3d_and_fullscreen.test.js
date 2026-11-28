@@ -190,7 +190,9 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 160');
+    expect(appCode).toContain('maxTileCacheSize: 100');
+    expect(appCode).toContain('preserveDrawingBuffer: true');
+    expect(appCode).toContain('is3DMapHealthy');
     expect(appCode).toContain('#bae6fd');
     expect(swCode).toContain('sportdex-tiles-v2');
 
@@ -299,5 +301,25 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(flewTo.zoom).toBe(12);
     expect(flewTo.pitch).toBe(0);
     expect(flewTo.bearing).toBe(0);
+
+    // 6. 3D WebGL context health guard detects lost contexts, zero-sized canvases, and NaN cameras
+    expect(ctx.is3DMapHealthy({
+      _removed: false,
+      getCanvas: () => ({ width: 800, height: 600, getContext: () => ({ isContextLost: () => false }) }),
+      getCenter: () => ({ lng: 13.0, lat: 47.5 }),
+      getZoom: () => 12
+    })).toBe(true);
+    expect(ctx.is3DMapHealthy({
+      _removed: false,
+      getCanvas: () => ({ width: 800, height: 600, getContext: () => ({ isContextLost: () => true }) }),
+      getCenter: () => ({ lng: 13.0, lat: 47.5 }),
+      getZoom: () => 12
+    })).toBe(false);
+    expect(ctx.is3DMapHealthy({
+      _removed: false,
+      getCanvas: () => ({ width: 0, height: 0, getContext: () => ({ isContextLost: () => false }) }),
+      getCenter: () => ({ lng: 13.0, lat: 47.5 }),
+      getZoom: () => 12
+    })).toBe(false);
   });
 });
