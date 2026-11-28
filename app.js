@@ -9502,7 +9502,11 @@ function inferMinZoomFromOpacityExpr(expr) {
 
 function getBergfex3DVectorStyle(overrideStyle = null) {
   if (!overrideStyle && cachedBergfex3DVectorStyle) {
-    return cachedBergfex3DVectorStyle;
+    try {
+      return JSON.parse(JSON.stringify(cachedBergfex3DVectorStyle));
+    } catch (_) {
+      return cachedBergfex3DVectorStyle;
+    }
   }
   const baseStyle = overrideStyle || cachedBergfexVectorStyle;
 
@@ -9740,6 +9744,9 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
 
   if (!overrideStyle && cachedBergfexVectorStyle) {
     cachedBergfex3DVectorStyle = style3d;
+    try {
+      return JSON.parse(JSON.stringify(cachedBergfex3DVectorStyle));
+    } catch (_) {}
   }
   return style3d;
 }
@@ -9890,6 +9897,7 @@ function patchMaplibreGlForLeaflet() {
     if (origOnRemove) {
       origOnRemove.call(this, map);
     }
+    this._container = null;
   };
 }
 
@@ -12594,6 +12602,7 @@ function addSportdexLayerControl(map, options = {}) {
 
           baseCards.forEach(c => c.classList.remove('active'));
           card.classList.add('active');
+          if (map) map._paused2DGlLayers = null;
 
           if (activeBaseLayer && map.hasLayer(activeBaseLayer)) {
             map.removeLayer(activeBaseLayer);
@@ -13027,6 +13036,38 @@ function ensure3DDirectionArrowImage(map3d) {
   map3d.addImage('direction-arrow', actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
 }
 
+function pauseHidden2DVectorLayers(leafletMap) {
+  if (!leafletMap || !leafletMap._layers || typeof leafletMap.removeLayer !== 'function') return;
+  try {
+    const paused = Array.isArray(leafletMap._paused2DGlLayers) ? leafletMap._paused2DGlLayers : [];
+    Object.values(leafletMap._layers).forEach((layer) => {
+      if (layer && layer._glMap) {
+        if (!paused.includes(layer)) paused.push(layer);
+        try { leafletMap.removeLayer(layer); } catch (_) {}
+      }
+    });
+    if (paused.length > 0) {
+      leafletMap._paused2DGlLayers = paused;
+    }
+  } catch (_) {}
+}
+
+function restorePaused2DVectorLayers(leafletMap) {
+  if (!leafletMap || !Array.isArray(leafletMap._paused2DGlLayers) || leafletMap._paused2DGlLayers.length === 0) return;
+  try {
+    const toRestore = leafletMap._paused2DGlLayers;
+    leafletMap._paused2DGlLayers = null;
+    toRestore.forEach((layer) => {
+      try {
+        if (layer && typeof leafletMap.hasLayer === 'function' && !leafletMap.hasLayer(layer)) {
+          layer.addTo(leafletMap);
+          if (typeof layer.bringToBack === 'function') layer.bringToBack();
+        }
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+
 function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   const { active, mapContainerId, getTrackPoints, baseType = 'bergfex', slopeActive = false, cyclingActive = false, winterActive = false, snowActive = false, avalancheActive = false } = config;
 
@@ -13097,6 +13138,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     }
 
     if (leafletMap) {
+      restorePaused2DVectorLayers(leafletMap);
       try {
         leafletMap.scrollWheelZoom?.enable();
         leafletMap.doubleClickZoom?.enable();
@@ -13173,6 +13215,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       warm.wrapEl.style.setProperty('z-index', '2000', 'important');
 
       if (leafletMap) {
+        pauseHidden2DVectorLayers(leafletMap);
         try {
           leafletMap.scrollWheelZoom?.disable();
           leafletMap.doubleClickZoom?.disable();
@@ -13244,6 +13287,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   }
 
   if (leafletMap) {
+    pauseHidden2DVectorLayers(leafletMap);
     try {
       leafletMap.scrollWheelZoom?.disable();
       leafletMap.doubleClickZoom?.disable();
@@ -13300,7 +13344,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS = 16;
     }
     if (typeof maplibregl.workerCount !== 'undefined') {
-      maplibregl.workerCount = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 4));
+      maplibregl.workerCount = 2;
     }
 
     const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
@@ -13349,8 +13393,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       refreshExpiredTiles: false,
       collectResourceTiming: false,
       maxParallelImageRequests: 12,
-      maxTileCacheSize: 100,
-      maxTileCacheZoomLevels: 3,
+      maxTileCacheSize: 56,
+      maxTileCacheZoomLevels: 2,
       pixelRatio: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 1.25),
       powerPreference: 'high-performance',
       style: map3dStyle,
@@ -13361,6 +13405,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       maxPitch: 55,
       maxZoom: 17.5
     });
+    map3d._sportdexCreatedAt = Date.now();
 
     // Native, hardwarebeschleunigte Mausrad- & Trackpad-Zoomsteuerung aktivieren (gedämpft für flüssige Übergänge)
     if (map3d.scrollZoom) {
@@ -13628,6 +13673,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       }, 60);
     };
 
+    const shouldInspectBlankCanvas = () => Boolean(map3d._sportdexLoaded || (Date.now() - (map3d._sportdexCreatedAt || 0) > 1800));
+
     const verifyVisibleHealthOrRecover = () => {
       if (active3DMapLibreInstance !== map3d || map3d._removed || !isTabVisible() || view3DWrap.style.visibility === 'hidden') return;
       if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d)) {
@@ -13635,7 +13682,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         trigger3DSelfHealing(true);
         return;
       }
-      if (map3d._sportdexLoaded && is3DCanvasBlank(map3d)) {
+      if (shouldInspectBlankCanvas() && is3DCanvasBlank(map3d)) {
         if (blankRetriesOnCurrent < 1) {
           blankRetriesOnCurrent++;
           try {
@@ -13711,7 +13758,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
     const onInteractHealthCheck = () => {
       if (active3DMapLibreInstance === map3d && !map3d._removed && isTabVisible() && view3DWrap.style.visibility !== 'hidden') {
-        if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d) || (map3d._sportdexLoaded && is3DCanvasBlank(map3d))) {
+        if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d) || (shouldInspectBlankCanvas() && is3DCanvasBlank(map3d))) {
           verifyVisibleHealthOrRecover();
         }
       }
@@ -13720,7 +13767,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     watchdogInterval = setInterval(() => {
       if (active3DMapLibreInstance !== map3d || map3d._removed) return;
       if (!isTabVisible() || view3DWrap.style.visibility === 'hidden') return;
-      if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d) || (map3d._sportdexLoaded && is3DCanvasBlank(map3d))) {
+      if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d) || (shouldInspectBlankCanvas() && is3DCanvasBlank(map3d))) {
         verifyVisibleHealthOrRecover();
       }
     }, 2500);

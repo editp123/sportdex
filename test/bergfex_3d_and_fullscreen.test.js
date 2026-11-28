@@ -190,7 +190,8 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 100');
+    expect(appCode).toContain('maxTileCacheSize: 56');
+    expect(appCode).toContain('pauseHidden2DVectorLayers');
     expect(appCode).toContain('preserveDrawingBuffer: true');
     expect(appCode).toContain('is3DMapHealthy');
     expect(appCode).toContain('#bae6fd');
