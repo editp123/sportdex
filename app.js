@@ -9841,6 +9841,54 @@ function patchMaplibreGlForLeaflet() {
       });
 
       map.on('moveend dragend', syncGlToLeaflet);
+
+      // 2D-MapLibre-Schutz beim Raustabben / Fokuswechsel / WebGL-Kontextverlust
+      const glMap = this._glMap;
+      if (glMap && typeof document !== 'undefined' && typeof window !== 'undefined') {
+        const resume2DGl = () => {
+          if (!this._glMap || this._glMap._removed || document.visibilityState === 'hidden') return;
+          try {
+            this._glMap.resize();
+            this._glMap.triggerRepaint();
+            syncGlToLeaflet();
+          } catch (_) {}
+        };
+        const canvas2D = typeof glMap.getCanvas === 'function' ? glMap.getCanvas() : null;
+        const on2DContextLost = (ev) => {
+          try { ev.preventDefault(); } catch (_) {}
+        };
+        const on2DContextRestored = () => {
+          resume2DGl();
+        };
+        if (canvas2D) {
+          canvas2D.addEventListener('webglcontextlost', on2DContextLost, false);
+          canvas2D.addEventListener('webglcontextrestored', on2DContextRestored, false);
+        }
+        document.addEventListener('visibilitychange', resume2DGl);
+        window.addEventListener('focus', resume2DGl);
+        window.addEventListener('pageshow', resume2DGl);
+        this._sportdex2DCleanup = () => {
+          if (canvas2D) {
+            canvas2D.removeEventListener('webglcontextlost', on2DContextLost, false);
+            canvas2D.removeEventListener('webglcontextrestored', on2DContextRestored, false);
+          }
+          document.removeEventListener('visibilitychange', resume2DGl);
+          window.removeEventListener('focus', resume2DGl);
+          window.removeEventListener('pageshow', resume2DGl);
+        };
+      }
+    }
+  };
+
+  const origOnRemove = Proto.onRemove;
+  Proto.onRemove = function(map) {
+    if (this._sportdex2DCleanup) {
+      try { this._sportdex2DCleanup(); } catch (_) {}
+      this._sportdex2DCleanup = null;
+    }
+    this._sportdexSyncAttached = false;
+    if (origOnRemove) {
+      origOnRemove.call(this, map);
     }
   };
 }
@@ -11683,6 +11731,7 @@ function createSportdexTileLayers(overrides = {}) {
         updateInterval: 0,
         fadeDuration: 0,
         antialias: false,
+        preserveDrawingBuffer: true,
         renderWorldCopies: true,
         crossSourceCollisions: false,
         refreshExpiredTiles: false,
@@ -11825,13 +11874,31 @@ let active3DCleanup = null;
 let current3DTrackBounds = null;
 let warm3DCache = null;
 
+function release3DInstanceSafely(map3d, wrapEl, cleanup) {
+  if (cleanup) {
+    try { cleanup(); } catch (_) {}
+  }
+  if (map3d) {
+    try {
+      const c = typeof map3d.getCanvas === 'function' ? map3d.getCanvas() : null;
+      const gl = c ? (c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl')) : null;
+      if (gl && typeof gl.isContextLost === 'function' && !gl.isContextLost()) {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    } catch (_) {}
+    try { map3d.remove(); } catch (_) {}
+  }
+  if (wrapEl) {
+    try { wrapEl.remove(); } catch (_) {}
+  }
+}
+
 function destroyWarm3DCache(containerId = null) {
   if (!warm3DCache) return;
   if (containerId && warm3DCache.containerId && warm3DCache.containerId !== containerId) return;
-  try { if (warm3DCache.cleanup) warm3DCache.cleanup(); } catch(e){}
-  try { if (warm3DCache.map3d) warm3DCache.map3d.remove(); } catch(e){}
-  try { if (warm3DCache.wrapEl) warm3DCache.wrapEl.remove(); } catch(e){}
+  const { map3d, wrapEl, cleanup } = warm3DCache;
   warm3DCache = null;
+  release3DInstanceSafely(map3d, wrapEl, cleanup);
 }
 let active3DKmMarkers = [];
 let current3DKmPoints = [];
@@ -12753,14 +12820,11 @@ function exitSportdex3D(containerId = null) {
   update3DStartFinishMarkers(null, []);
   current3DKmPoints = [];
 
-  if (active3DCleanup) {
-    try { active3DCleanup(); } catch(e){}
-    active3DCleanup = null;
-  }
-  if (active3DMapLibreInstance) {
-    try { active3DMapLibreInstance.remove(); } catch(e){}
-    active3DMapLibreInstance = null;
-  }
+  const prevMap = active3DMapLibreInstance;
+  const prevCleanup = active3DCleanup;
+  active3DMapLibreInstance = null;
+  active3DCleanup = null;
+  release3DInstanceSafely(prevMap, null, prevCleanup);
   destroyWarm3DCache(containerId);
   current3DTrackBounds = null;
 
@@ -13168,14 +13232,15 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   current3DKmPoints = kmPoints;
   current3DTrackBounds = trackBounds;
 
-  if (active3DCleanup) {
+  if (active3DMapLibreInstance) {
+    const prevMap = active3DMapLibreInstance;
+    const prevCleanup = active3DCleanup;
+    active3DMapLibreInstance = null;
+    active3DCleanup = null;
+    release3DInstanceSafely(prevMap, existing3D, prevCleanup);
+  } else if (active3DCleanup) {
     try { active3DCleanup(); } catch(e){}
     active3DCleanup = null;
-  }
-
-  if (active3DMapLibreInstance) {
-    try { active3DMapLibreInstance.remove(); } catch(e){}
-    active3DMapLibreInstance = null;
   }
 
   if (leafletMap) {
@@ -13506,10 +13571,18 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     };
 
     let contextLostRecoveryTimer = null;
-    let resumeHealthTimer = null;
+    let resumeHealthTimers = [];
+    let watchdogInterval = null;
     let isRecovering3D = false;
     let pendingRecoveryOnVisible = false;
     let savedCamSnapshot = null;
+    let blankRetriesOnCurrent = 0;
+
+    const clearResumeTimers = () => {
+      while (resumeHealthTimers.length > 0) {
+        clearTimeout(resumeHealthTimers.pop());
+      }
+    };
 
     const isTabVisible = () => (typeof document === 'undefined') || (!document.hidden && document.visibilityState !== 'hidden');
 
@@ -13530,14 +13603,17 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     };
 
     const trigger3DSelfHealing = (resetAttempts = false) => {
-      if (isRecovering3D || active3DMapLibreInstance !== map3d) return;
+      if (isRecovering3D || active3DMapLibreInstance !== map3d || map3d._removed) return;
       if (!isTabVisible()) {
         pendingRecoveryOnVisible = true;
         if (!savedCamSnapshot) savedCamSnapshot = captureCamSnapshot();
         return;
       }
-      const attempts = resetAttempts ? 0 : Number(config._recoveryAttempt || 0);
-      if (attempts >= 3) return;
+      const now = Date.now();
+      const recentWindow = Array.isArray(config._recoveryTimestamps)
+        ? config._recoveryTimestamps.filter(ts => (now - ts) < 12000)
+        : [];
+      if (!resetAttempts && recentWindow.length >= 3) return;
       isRecovering3D = true;
       const camSnapshot = captureCamSnapshot() || savedCamSnapshot;
       setTimeout(() => {
@@ -13546,19 +13622,44 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         handleSportdex3DMode(leafletMap, {
           ...config,
           active: true,
-          _recoveryAttempt: attempts + 1,
+          _recoveryTimestamps: resetAttempts ? [now] : [...recentWindow, now],
           _restoreCamera: camSnapshot
         }, onExitCallback);
       }, 60);
     };
 
+    const verifyVisibleHealthOrRecover = () => {
+      if (active3DMapLibreInstance !== map3d || map3d._removed || !isTabVisible() || view3DWrap.style.visibility === 'hidden') return;
+      if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d)) {
+        pendingRecoveryOnVisible = false;
+        trigger3DSelfHealing(true);
+        return;
+      }
+      if (map3d._sportdexLoaded && is3DCanvasBlank(map3d)) {
+        if (blankRetriesOnCurrent < 1) {
+          blankRetriesOnCurrent++;
+          try {
+            ensure3DDirectionArrowImage(map3d);
+            invalidate3DTerrainRttCache(map3d);
+            map3d.resize();
+            map3d.triggerRepaint();
+          } catch (_) {}
+          resumeHealthTimers.push(setTimeout(() => verifyVisibleHealthOrRecover(), 280));
+        } else {
+          trigger3DSelfHealing(true);
+        }
+      } else if (map3d._sportdexLoaded) {
+        blankRetriesOnCurrent = 0;
+      }
+    };
+
     const onContextLost = (ev) => {
       try { ev.preventDefault(); } catch(e){}
+      if (active3DMapLibreInstance !== map3d || map3d._removed) return;
       savedCamSnapshot = captureCamSnapshot() || savedCamSnapshot;
       pendingRecoveryOnVisible = true;
       if (contextLostRecoveryTimer) clearTimeout(contextLostRecoveryTimer);
       if (!isTabVisible()) return; // Im Hintergrund nichts neu aufbauen, erst beim Zurücktabben!
-      // Falls der Browser den WebGL-Kontext nicht binnen 950 ms selbst wiederherstellt, 3D-Karte nahtlos neu aufbauen
       contextLostRecoveryTimer = setTimeout(() => {
         contextLostRecoveryTimer = null;
         if (active3DMapLibreInstance === map3d && isTabVisible() && !is3DMapHealthy(map3d)) {
@@ -13568,12 +13669,13 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     };
     const onContextRestored = () => {
       pendingRecoveryOnVisible = false;
+      blankRetriesOnCurrent = 0;
       if (contextLostRecoveryTimer) {
         clearTimeout(contextLostRecoveryTimer);
         contextLostRecoveryTimer = null;
       }
       try {
-        if (map3d) {
+        if (map3d && !map3d._removed) {
           ensure3DDirectionArrowImage(map3d);
           if (map3d.getSource('global-terrain') && !map3d.getTerrain()) {
             map3d.setTerrain({ source: 'global-terrain', exaggeration: 1.15 });
@@ -13588,34 +13690,40 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     };
 
     const onTabResume = () => {
-      if (!isTabVisible() || active3DMapLibreInstance !== map3d) return;
+      if (!isTabVisible() || active3DMapLibreInstance !== map3d || map3d._removed) return;
       if (view3DWrap.style.visibility === 'hidden') return;
-      if (resumeHealthTimer) {
-        clearTimeout(resumeHealthTimer);
-        resumeHealthTimer = null;
-      }
+      clearResumeTimers();
+      blankRetriesOnCurrent = 0;
       if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d)) {
         pendingRecoveryOnVisible = false;
         trigger3DSelfHealing(true);
         return;
       }
-      // Browser/OS verwerfen beim Raustabben oft FBO-Inhalte oder WebGL-Backbuffer ohne webglcontextlost
       try {
         ensure3DDirectionArrowImage(map3d);
-        invalidate3DTerrainRttCache(map3d);
-        map3d.resize();
         map3d.triggerRepaint();
       } catch (_) {}
-      resumeHealthTimer = setTimeout(() => {
-        resumeHealthTimer = null;
-        if (active3DMapLibreInstance !== map3d || !isTabVisible() || view3DWrap.style.visibility === 'hidden') return;
-        if (!is3DMapHealthy(map3d) || is3DCanvasBlank(map3d)) {
-          trigger3DSelfHealing(true);
-        } else {
-          config._recoveryAttempt = 0;
-        }
-      }, 380);
+      // Mehrstufig prüfen, falls Chromium/OS den GPU-Swapchain erst kurz nach Rückkehr verwirft
+      resumeHealthTimers.push(setTimeout(() => verifyVisibleHealthOrRecover(), 140));
+      resumeHealthTimers.push(setTimeout(() => verifyVisibleHealthOrRecover(), 520));
+      resumeHealthTimers.push(setTimeout(() => verifyVisibleHealthOrRecover(), 1300));
     };
+
+    const onInteractHealthCheck = () => {
+      if (active3DMapLibreInstance === map3d && !map3d._removed && isTabVisible() && view3DWrap.style.visibility !== 'hidden') {
+        if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d) || (map3d._sportdexLoaded && is3DCanvasBlank(map3d))) {
+          verifyVisibleHealthOrRecover();
+        }
+      }
+    };
+
+    watchdogInterval = setInterval(() => {
+      if (active3DMapLibreInstance !== map3d || map3d._removed) return;
+      if (!isTabVisible() || view3DWrap.style.visibility === 'hidden') return;
+      if (pendingRecoveryOnVisible || !is3DMapHealthy(map3d) || (map3d._sportdexLoaded && is3DCanvasBlank(map3d))) {
+        verifyVisibleHealthOrRecover();
+      }
+    }, 2500);
 
     const canvasEl = map3d.getCanvas();
     if (canvasEl) {
@@ -13623,6 +13731,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       canvasEl.addEventListener('webglcontextlost', onContextLost, false);
       canvasEl.addEventListener('webglcontextrestored', onContextRestored, false);
     }
+    view3DWrap.addEventListener('pointerdown', onInteractHealthCheck, true);
+    view3DWrap.addEventListener('wheel', onInteractHealthCheck, { passive: true });
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
     document.addEventListener('visibilitychange', onTabResume);
@@ -13631,7 +13741,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
     map3d.on('idle', () => {
       if (is3DMapHealthy(map3d) && !is3DCanvasBlank(map3d)) {
-        config._recoveryAttempt = 0;
+        blankRetriesOnCurrent = 0;
+        pendingRecoveryOnVisible = false;
       }
     });
 
@@ -13664,9 +13775,10 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         clearTimeout(contextLostRecoveryTimer);
         contextLostRecoveryTimer = null;
       }
-      if (resumeHealthTimer) {
-        clearTimeout(resumeHealthTimer);
-        resumeHealthTimer = null;
+      clearResumeTimers();
+      if (watchdogInterval) {
+        clearInterval(watchdogInterval);
+        watchdogInterval = null;
       }
       if (dragRaf) {
         cancelAnimationFrame(dragRaf);
@@ -13680,6 +13792,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         canvasEl.removeEventListener('webglcontextlost', onContextLost, false);
         canvasEl.removeEventListener('webglcontextrestored', onContextRestored, false);
       }
+      view3DWrap.removeEventListener('pointerdown', onInteractHealthCheck, true);
+      view3DWrap.removeEventListener('wheel', onInteractHealthCheck);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('resize', onWinResize);

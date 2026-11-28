@@ -322,8 +322,10 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
       getZoom: () => 12
     })).toBe(false);
 
-    // Tab resume blank-canvas & terrain RTT invalidation helpers
+    // Tab resume blank-canvas, 2D L.MaplibreGL resume protection & terrain RTT invalidation helpers
     expect(appCode).toContain('onTabResume');
+    expect(appCode).toContain('resume2DGl');
+    expect(appCode).toContain('release3DInstanceSafely');
     expect(appCode).toContain('is3DCanvasBlank');
     const mockTile = { rtt: [1], rttCoords: { a: '1' }, needsTerrainPrepare: false };
     const mockTerrMap = { terrain: { sourceCache: { _tiles: { t1: mockTile } } }, painter: { terrainFacilitator: { dirty: false } } };
