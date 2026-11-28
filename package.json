@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "app.js",
   "scripts": {
+    "build": "node scripts/build.mjs",
     "test": "vitest run"
   },
   "keywords": [],
