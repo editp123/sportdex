@@ -9479,6 +9479,27 @@ function initBergfexVectorStyle() {
     });
 }
 
+function inferMinZoomFromOpacityExpr(expr) {
+  if (!Array.isArray(expr) || expr.length < 4) return 0;
+  if (expr[0] === 'step' && Array.isArray(expr[1]) && expr[1][0] === 'zoom' && expr[2] === 0 && typeof expr[3] === 'number') {
+    return expr[3];
+  }
+  if (expr[0] === 'interpolate' && Array.isArray(expr[2]) && expr[2][0] === 'zoom') {
+    let zeroUntil = 0;
+    for (let i = 3; i + 1 < expr.length; i += 2) {
+      const z = expr[i];
+      const v = expr[i + 1];
+      if (typeof z === 'number' && v === 0) {
+        zeroUntil = z;
+      } else {
+        break;
+      }
+    }
+    return zeroUntil;
+  }
+  return 0;
+}
+
 function getBergfex3DVectorStyle(overrideStyle = null) {
   if (!overrideStyle && cachedBergfex3DVectorStyle) {
     return cachedBergfex3DVectorStyle;
@@ -9548,19 +9569,37 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   };
 
   const microFillIds = new Set([
-    'landuse-patterns', 'wetland-overlay', 'parking', 'sport', 'sport-running',
+    'landuse-base', 'landuse-patterns', 'wetland-overlay', 'parking', 'sport', 'sport-running',
     'sport-pitch', 'sport-tennis', 'sport-soccer', 'sport-golf', 'sport-volleyball',
     'sport-horses', 'pier-poly', 'bridge-manmade', 'buildings-construction'
   ]);
   const microLineIds = new Set([
     'landuse-border', 'military-outline', 'dam', 'pier-case', 'pier', 'steps',
     'track-grid', 'rail-grid', 'summer toboggan', 'barriers', 'tree_row',
-    'tree_row_case', 'power-line', 'roads-private'
+    'tree_row_case', 'power-line', 'roads-private', 'sport-track'
+  ]);
+  const microSymbolIds = new Set([
+    'road-oneway-arrow', 'roads-private icon', 'bench', 'toilet', 'playground',
+    'gate_stile', 'hunting_stand', 'drinking_water', 'spring', 'bus_stop',
+    'pharmacy', 'fuel_charging', 'communication', 'ford', 'icon-atm',
+    'icon-parking', 'icon-camp_site', 'icon-restaurant', 'icon-wayside_shrine',
+    'icon-wind-turbine', 'icon-chapel', 'icon-church', 'buildings name',
+    'poi', 'icons-sports', 'attraction', 'sport labels', 'label_aeroway',
+    'railway_station', 'icon-castle', 'icon-tower'
   ]);
 
   if (Array.isArray(style3d.layers)) {
     style3d.layers.forEach(l => {
       if (!l) return;
+
+      // Overview-Raster exakt bei Zoom 12 stoppen, wo europe-hillshading übernimmt (verhindert doppeltes Raster-Drape & Flimmern)
+      if (l.id === 'landuse-and-hillshade-overview') {
+        l.maxzoom = Math.min(l.maxzoom || 24, 12);
+      }
+      if (l.type === 'raster') {
+        l.paint = l.paint || {};
+        l.paint['raster-fade-duration'] = 0;
+      }
 
       // 1. 3D-Gebäude: Authentische Bergfex Extrusion & Farbgebung beibehalten
       //    Erst ab Zoom 13 laden (dort ohnehin erst sichtbar) + opak (1 GPU-Pass statt Alpha-Overdraw)
@@ -9581,7 +9620,9 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         }
         l.paint['fill-extrusion-opacity'] = 1;
       }
-      if (microFillIds.has(l.id) || microLineIds.has(l.id)) {
+      if (l.id === 'landuse-base' || l.id === 'landuse-patterns') {
+        l.minzoom = Math.max(l.minzoom || 0, 12);
+      } else if (microFillIds.has(l.id) || microLineIds.has(l.id)) {
         l.minzoom = Math.max(l.minzoom || 0, 13);
       }
 
@@ -9592,13 +9633,13 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         delete l.paint['fill-opacity'];
       }
 
-      // Höhenlinien: Originalgetreue Bergfex-Farbe (hsl(30, 35%, 19%)) ohne unsichtbares Parsing unter Zoom 12.5
+      // Höhenlinien: Originalgetreue Bergfex-Farbe (hsl(30, 35%, 19%)), 0.72px verhindert Subpixel-Flimmern auf 3D-Gelände
       if (l.id === 'contour') {
         delete l.maxzoom;
         l.minzoom = Math.max(l.minzoom || 0, 12.5);
         l.paint = l.paint || {};
         l.paint['line-color'] = 'hsl(30, 35%, 19%)';
-        l.paint['line-width'] = 0.55;
+        l.paint['line-width'] = 0.72;
         l.paint['line-opacity'] = [
           'interpolate', ['linear'], ['zoom'],
           12.5, 0,
@@ -9629,6 +9670,13 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         l.paint['text-halo-width'] = 1.0;
       }
 
+      // Unsichtbare Zoom-Bereiche automatisch per minzoom abschneiden (spart CPU/GPU pro Frame)
+      if ((l.type === 'fill' || l.type === 'line' || l.type === 'circle') && l.paint) {
+        const opKey = `${l.type}-opacity`;
+        const zVis = inferMinZoomFromOpacityExpr(l.paint[opKey]);
+        if (zVis > 0) l.minzoom = Math.max(l.minzoom || 0, zVis);
+      }
+
       // 2. Berggipfel, Bergnamen, Höhenangaben, Sättel, Hütten schweben rein als Vektor im 3D-Gelände;
       //    Mikro-POIs erst im Detailzoom (14+) laden, um die Terrain-Symbolkollision drastisch zu entlasten
       if (l.type === 'symbol') {
@@ -9651,38 +9699,43 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           l.paint['text-halo-width'] = 2.0;
           l.paint['text-halo-blur'] = 0.5;
         }
-        const isMicroDetailSymbol = (
-          id === 'road-oneway-arrow' ||
-          id === 'roads-private icon' ||
-          id === 'bench' ||
-          id === 'toilet' ||
-          id === 'playground' ||
-          id === 'gate_stile' ||
-          id === 'hunting_stand' ||
-          id === 'drinking_water' ||
-          id === 'spring' ||
-          id === 'bus_stop' ||
-          id === 'pharmacy' ||
-          id === 'fuel_charging' ||
-          id === 'communication' ||
-          id === 'ford' ||
-          id === 'icon-atm' ||
-          id === 'icon-parking' ||
-          id === 'icon-camp_site' ||
-          id === 'icon-restaurant' ||
-          id === 'icon-wayside_shrine' ||
-          id === 'icon-wind-turbine' ||
-          id === 'icon-chapel' ||
-          id === 'icon-church' ||
-          id === 'buildings name' ||
-          id === 'poi' ||
-          id === 'icons-sports'
-        );
-        if (isMicroDetailSymbol) {
+        if (microSymbolIds.has(id)) {
           l.minzoom = Math.max(l.minzoom || 0, 14);
+        }
+        if (l.paint) {
+          const layout = l.layout || {};
+          const hasText = Boolean(layout['text-field']);
+          const hasIcon = Boolean(layout['icon-image']);
+          const zText = hasText ? inferMinZoomFromOpacityExpr(l.paint['text-opacity']) : Infinity;
+          const zIcon = hasIcon ? inferMinZoomFromOpacityExpr(l.paint['icon-opacity']) : Infinity;
+          const zSym = Math.min(zText, zIcon);
+          if (zSym > 0 && isFinite(zSym)) {
+            l.minzoom = Math.max(l.minzoom || 0, zSym);
+          }
         }
       }
     });
+
+    // KRITISCHE PERFORMANCE- & ANTI-FLACKER-OPTIMIERUNG FÜR MAPLIBRE TERRAIN:
+    // Alle auf Terrain drapierten Boden-Layer (background, raster, fill, line, hillshade)
+    // müssen EINEN einzigen zusammenhängenden Block bilden, bevor 3D-/Symbol-Layer (fill-extrusion, circle, symbol) folgen!
+    // Sonst zerbricht MapLibre RenderToTexture in ~7 Stacks (>30 FBO-Pool), löscht jeden Frame alle FBOs und flackert beim Bewegen.
+    const drapedTypes = new Set(['background', 'raster', 'fill', 'line', 'hillshade']);
+    const drapedLayers = [];
+    const mid3DLayers = [];
+    const symbolLayers = [];
+    for (let i = 0; i < style3d.layers.length; i++) {
+      const layer = style3d.layers[i];
+      if (!layer) continue;
+      if (drapedTypes.has(layer.type)) {
+        drapedLayers.push(layer);
+      } else if (layer.type === 'symbol') {
+        symbolLayers.push(layer);
+      } else {
+        mid3DLayers.push(layer);
+      }
+    }
+    style3d.layers = [...drapedLayers, ...mid3DLayers, ...symbolLayers];
   }
 
   if (!overrideStyle && cachedBergfexVectorStyle) {
@@ -11996,15 +12049,25 @@ function recenterActive3DMap(map3d, bounds, opts = {}) {
   return false;
 }
 
+function get3DNonDrapedAnchorLayerId(map3d) {
+  if (!map3d || typeof map3d.getStyle !== 'function') return undefined;
+  try {
+    const layers = map3d.getStyle()?.layers;
+    if (!Array.isArray(layers)) return undefined;
+    const anchor = layers.find((l) => l && (l.type === 'circle' || l.type === 'fill-extrusion' || l.type === 'symbol'));
+    return anchor ? anchor.id : undefined;
+  } catch (_) {
+    return undefined;
+  }
+}
+
 function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive = false, snowActive = false, avalancheActive = false) {
   if (!map3d) return;
   ensureSportdexMapLibreOverlayProtocols();
 
   const getOverlayBeforeLayer = () => {
-    if (map3d.getLayer('label-waterway-language')) return 'label-waterway-language';
-    if (map3d.getLayer('peaks-icon-high')) return 'peaks-icon-high';
     if (map3d.getLayer('track-3d-glow')) return 'track-3d-glow';
-    return undefined;
+    return get3DNonDrapedAnchorLayerId(map3d);
   };
 
   // 1. Slope Overlay (Hangneigung)
@@ -12025,7 +12088,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-slope-layer',
           type: 'raster',
           source: '3d-slope-source',
-          paint: { 'raster-opacity': 0.68 }
+          paint: { 'raster-opacity': 0.68, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
     }
@@ -12051,7 +12114,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-snow-layer',
           type: 'raster',
           source: '3d-snow-source',
-          paint: { 'raster-opacity': 0.78 }
+          paint: { 'raster-opacity': 0.78, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
     }
@@ -12140,7 +12203,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-cycling-layer',
           type: 'raster',
           source: '3d-cycling-source',
-          paint: { 'raster-opacity': 0.85 }
+          paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
     }
@@ -12166,7 +12229,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-winter-layer',
           type: 'raster',
           source: '3d-winter-source',
-          paint: { 'raster-opacity': 0.95 }
+          paint: { 'raster-opacity': 0.95, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
     }
@@ -13111,8 +13174,8 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
     const map3d = new maplibregl.Map({
       container: view3DWrap,
-      antialias: false, // Minimale GPU-Last auf Laptops
-      fadeDuration: 0,
+      antialias: true, // Hardware-MSAA verhindert Kanten- & Linienflimmern an 3D-Gebäuden und Gelände
+      fadeDuration: 120, // Sanfte Symbol-Überblendung statt hartem Flackern bei Kamerabewegung (Raster-Kacheln bleiben instant per raster-fade-duration: 0)
       attributionControl: false,
       boxZoom: false,
       touchPitch: true,
@@ -13123,8 +13186,9 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       refreshExpiredTiles: false,
       collectResourceTiming: false,
       maxParallelImageRequests: 12,
-      maxTileCacheSize: 96,
-      pixelRatio: 1.0,
+      maxTileCacheSize: 160,
+      maxTileCacheZoomLevels: 4,
+      pixelRatio: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 1.25),
       powerPreference: 'high-performance',
       style: map3dStyle,
       center: [centerLng, centerLat],
@@ -13211,6 +13275,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             tolerance: 0.375
           });
 
+          const trackBeforeLayer = get3DNonDrapedAnchorLayerId(map3d);
           map3d.addLayer({
             id: 'track-3d-glow',
             type: 'line',
@@ -13220,7 +13285,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
               'line-width': 7,
               'line-opacity': 0.85
             }
-          });
+          }, trackBeforeLayer);
 
           map3d.addLayer({
             id: 'track-3d-line',
@@ -13231,7 +13296,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
               'line-width': 4.5,
               'line-opacity': 1.0
             }
-          });
+          }, trackBeforeLayer);
 
           // Feine, elegante Richtungspfeile entlang der Strecke(n) - wie vorher, in besser sichtbarem Hellblau (#bae6fd)
           if (!map3d.hasImage('direction-arrow')) {
@@ -13323,6 +13388,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       const isCtrlLeft = e.ctrlKey && e.button === 0;
       if (isRightDrag || isShiftLeft || isCtrlLeft) {
         isOrbitDragging = true;
+        if (typeof map3d.stop === 'function') map3d.stop();
         startX = e.clientX;
         startY = e.clientY;
         startPitch = map3d.getPitch();

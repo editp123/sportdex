@@ -190,7 +190,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 96');
+    expect(appCode).toContain('maxTileCacheSize: 160');
     expect(appCode).toContain('#bae6fd');
     expect(swCode).toContain('sportdex-tiles-v2');
 
@@ -230,6 +230,9 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
         contours: { type: 'vector', tiles: ['https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf'] }
       },
       layers: [
+        { id: 'landuse-and-hillshade-overview', type: 'raster', source: 'hillshading-and-landuse-overview' },
+        { id: 'landuse-base', type: 'fill', source: 'vector_tiles', paint: { 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0, 12, 0, 14, 0.2] } },
+        { id: 'label-waterway-language', type: 'symbol', source: 'vector_tiles' },
         { id: 'contour', type: 'line', source: 'contours' },
         { id: 'sport-tennis', type: 'fill', source: 'vector_tiles' },
         { id: 'steps', type: 'line', source: 'vector_tiles' },
@@ -242,11 +245,26 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(vec3d.sources['base-raster']).toBeUndefined();
     expect(vec3d.sources['global-terrain'].tiles[0]).toContain('tiles.mapterhorn.com');
     expect(vec3d.sources['global-terrain'].maxzoom).toBe(14);
+    expect(vec3d.layers.find((l) => l.id === 'landuse-and-hillshade-overview')?.maxzoom).toBe(12);
+    expect(vec3d.layers.find((l) => l.id === 'landuse-base')?.minzoom).toBe(12);
     expect(vec3d.layers.find((l) => l.id === 'buildings')?.minzoom).toBe(13);
     expect(vec3d.layers.find((l) => l.id === 'sport-tennis')?.minzoom).toBe(13);
     expect(vec3d.layers.find((l) => l.id === 'steps')?.minzoom).toBe(13);
     expect(vec3d.layers.find((l) => l.id === 'road-oneway-arrow')?.minzoom).toBe(14);
     expect(vec3d.layers.find((l) => l.id === 'peaks-icon-high')?.layout['text-pitch-alignment']).toBe('viewport');
+
+    // All ground draped layers MUST form a single contiguous block before buildings/circles/symbols (1 RenderToTexture stack)
+    const drapedSet = new Set(['background', 'raster', 'fill', 'line', 'hillshade']);
+    let seenNonDraped = false;
+    let stackTransitions = 0;
+    for (const l of vec3d.layers) {
+      if (drapedSet.has(l.type)) {
+        if (seenNonDraped) stackTransitions++;
+      } else {
+        seenNonDraped = true;
+      }
+    }
+    expect(stackTransitions).toBe(0);
 
     // 4. Stable MapLibre 4.7.1 + WebGL context loss guard + unified non-inverted rotation + keep in-flight tiles
     expect(htmlCode).toContain('maplibre-gl@4.7.1');
