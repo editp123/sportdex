@@ -63,8 +63,8 @@ export default {
         const headers = new Headers();
         const ct = upstreamRes.headers.get('Content-Type');
         if (ct) headers.set('Content-Type', ct);
-        const ce = upstreamRes.headers.get('Content-Encoding');
-        if (ce) headers.set('Content-Encoding', ce);
+        // Content-Encoding absichtlich nicht manuell kopieren: Cloudflare Workers fetch() dekomprimiert
+        // Upstream-Gzip transparent; ein verbliebenes Content-Encoding-Header führt zu ERR_CONTENT_DECODING_FAILED.
         headers.set('Access-Control-Allow-Origin', '*');
         headers.set(
           'Cache-Control',

@@ -248,6 +248,8 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(vec3d.sources['base-raster']).toBeUndefined();
     expect(vec3d.sources['global-terrain'].tiles[0]).toContain('tiles.mapterhorn.com');
     expect(vec3d.sources['global-terrain'].maxzoom).toBe(14);
+    expect(vec3d.terrain).toEqual({ source: 'global-terrain', exaggeration: 1.15 });
+    expect(proxyCode).not.toContain("headers.set('Content-Encoding'");
     expect(vec3d.layers.find((l) => l.id === 'landuse-and-hillshade-overview')?.maxzoom).toBe(12);
     expect(vec3d.layers.find((l) => l.id === 'landuse-base')?.minzoom).toBe(12);
     expect(vec3d.layers.find((l) => l.id === 'buildings')?.minzoom).toBe(13);
