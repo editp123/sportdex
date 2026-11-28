@@ -18895,10 +18895,7 @@ function renderFriendProfileContent() {
           </div>
 
           <!-- Header für die Liste -->
-          <div class="list-header" style="margin-bottom: 12px;">
-            <div class="list-header-left">
-              <span id="friend-list-title">${isTour ? 'Geteilte Touren' : 'Geteilte Klettereien'}</span>
-            </div>
+          <div class="list-header">
             <span class="list-count" id="friend-list-count">${displayedItems.length} ${isTour ? (displayedItems.length === 1 ? 'Tour' : 'Touren') : (displayedItems.length === 1 ? 'Kletterei' : 'Klettereien')}</span>
           </div>
 
@@ -18972,16 +18969,13 @@ function renderFriendProfileContent() {
   if (btnNext) btnNext.disabled = nextDisabled;
   if (btnLast) btnLast.disabled = lastDisabled;
 
-  // 4. Header-Zähler & Titel aktualisieren
+  // 4. Header-Zähler aktualisieren
   const uniqueClimbDays = isTour ? 0 : new Set(displayedItems.map(item => item.date).filter(Boolean)).size;
   const friendCountLabel = isTour
     ? `${displayedItems.length} ${displayedItems.length === 1 ? 'Tour' : 'Touren'}`
     : (dayIndex === 0
       ? `${uniqueClimbDays} ${uniqueClimbDays === 1 ? 'Einheit' : 'Einheiten'}`
       : `${displayedItems.length} ${displayedItems.length === 1 ? 'Kletterei' : 'Klettereien'}`);
-
-  const titleEl = modal.querySelector("#friend-list-title");
-  if (titleEl) titleEl.textContent = isTour ? 'Geteilte Touren' : 'Geteilte Klettereien';
 
   const countEl = modal.querySelector("#friend-list-count");
   if (countEl) {

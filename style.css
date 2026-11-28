@@ -16561,7 +16561,13 @@ body.light-theme .photo-map-marker [data-lucide] {
   border-top: 1px solid var(--card-border) !important;
   border-bottom: 1px solid var(--card-border) !important;
   padding: 6px 0 !important;
-  margin-bottom: 12px !important;
+  margin-bottom: 10px !important;
+}
+
+#friend-profile-modal .list-header {
+  justify-content: flex-end !important;
+  padding: 0 2px 6px 2px !important;
+  margin-bottom: 6px !important;
 }
 
 #friend-profile-modal .month-header-card,
