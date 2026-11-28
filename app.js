@@ -22668,7 +22668,7 @@ function getCprStyleAdjust(entry) {
   const isBoulder = isClimbSubtypeBoulder(getClimbDisplaySubtype(entry)) || isClimbSubtypeBoulder(entry.kletterart) || isClimbSubtypeBoulder(entry.subType);
   const attempts = Math.max(1, parseInt(entry.attempts) || 1);
   const hangs = Math.max(0, parseInt(entry.hangCount) || 0);
-  const attemptPenalty = Math.min(1.0, (attempts - 1) * 0.25);
+  const attemptPenalty = Math.min(0.75, (attempts - 1) * 0.2);
 
   let sub = entry.subBegehung;
   if (!sub && ['Onsight', 'Flash', 'Redpoint', 'Rotpunkt', 'Go', 'Projektiert'].includes(entry.begehung)) sub = entry.begehung;
@@ -22680,12 +22680,12 @@ function getCprStyleAdjust(entry) {
     if (b === 'Onsight') return 1.0;
     if (b === 'Flash') return 0.5;
     if (b === 'Redpoint') return -attemptPenalty;
-    if (b === 'Go') return -1.0;
+    if (b === 'Go') return -(1.0 + Math.min(0.5, hangs * 0.25));
     return 0;
   }
 
   if (entry.begehung === 'Toppas') {
-    let adj = -2.5;
+    let adj = -2.0;
     if (sub === 'Onsight') adj += 1.0;
     else if (sub === 'Flash') adj += 0.5;
     else if (sub === 'Redpoint') adj -= attemptPenalty;
@@ -22693,7 +22693,7 @@ function getCprStyleAdjust(entry) {
     return adj;
   }
   const isTopRope = (entry.begehung === 'Nachstieg' || entry.begehung === 'Toprope');
-  let adj = isTopRope ? -2.0 : 0;
+  let adj = isTopRope ? -1.5 : 0;
   if (sub === 'Onsight') adj += 1.0;
   else if (sub === 'Flash') adj += 0.5;
   else if (sub === 'Redpoint') adj -= attemptPenalty;
@@ -22704,7 +22704,8 @@ function getCprStyleAdjust(entry) {
 // Berechnet die CPR für eine Kletterart, optional "wie sie am Stichtag war"
 function calculateCPR(entries, kletterart, asOfDate = new Date(), subFilter = 'all') {
   const asOfDay = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), asOfDate.getDate()).getTime();
-  const scored = [];
+  const byRoute = new Map();
+  let unnamedSeq = 0;
   const isBoulder = (kletterart === 'Bouldern');
   const prefSys = isBoulder
     ? (typeof currentBoulderGradeSystem !== 'undefined' ? currentBoulderGradeSystem : 'FB')
@@ -22720,19 +22721,46 @@ function calculateCPR(entries, kletterart, asOfDate = new Date(), subFilter = 'a
     const ageDays = (asOfDay - tDay) / 86400000;
     if (isNaN(ageDays) || ageDays < 0 || ageDays > CPR_WINDOW_DAYS) return;
 
-    scored.push({
+    const halfLifeWeight = Math.pow(0.5, ageDays / CPR_HALF_LIFE_DAYS);
+    // Sanfter Auslauf in den letzten 90 Tagen vor dem 2-Jahres-Limit statt abruptem Absturz an Tag 730
+    const windowFade = ageDays > (CPR_WINDOW_DAYS - 90)
+      ? Math.max(0.1, (CPR_WINDOW_DAYS - ageDays) / 90)
+      : 1.0;
+    const weight = halfLifeWeight * windowFade;
+    const score = canonicalScore + (getCprStyleAdjust(norm) * 0.8);
+    const subLower = String(norm.subBegehung || norm.begehung || '').toLowerCase();
+    const isGo = subLower === 'go' || subLower === 'projektiert';
+
+    const candidate = {
       entry: norm,
-      canonicalScore: canonicalScore,
-      score: canonicalScore + (getCprStyleAdjust(norm) * 0.8),
-      weight: Math.pow(0.5, ageDays / CPR_HALF_LIFE_DAYS)
-    });
+      canonicalScore,
+      score,
+      weight,
+      isGo
+    };
+
+    // Wiederholungen derselben Route im Bewertungsfenster deduplizieren (kein "Farming")
+    const rawRoute = String(norm.routeName || '').trim().toLowerCase();
+    const routeKey = (rawRoute && rawRoute !== 'unbenannt')
+      ? `r:${rawRoute}`
+      : `u:${norm.id !== undefined ? norm.id : (++unnamedSeq)}`;
+    const prev = byRoute.get(routeKey);
+    if (!prev || candidate.score > prev.score || (Math.abs(candidate.score - prev.score) < 1e-6 && candidate.weight > prev.weight)) {
+      byRoute.set(routeKey, candidate);
+    }
   });
 
+  const scored = Array.from(byRoute.values());
   if (scored.length === 0) return null;
 
-  // Beste Begehungen nach Gewicht × Leistung auswählen
-  const top = [...scored]
-    .sort((a, b) => (b.score + b.weight * 2) - (a.score + a.weight * 2))
+  // Abgeschlossene Sends vor unabgeschlossenen "Go"-Versuchen priorisieren, dann rein nach Leistungsniveau sortieren
+  // (verhindert "Trash-Entry-Penalty": eine neue leichte Route verdrängt keine schwere alte Top-Route mehr)
+  const completed = scored.filter(x => !x.isGo);
+  const pool = (completed.length >= Math.min(CPR_TOP_N, scored.length) || completed.length > 0 && scored.filter(x => !x.isGo).length >= CPR_TOP_N)
+    ? completed
+    : scored;
+  const top = [...pool]
+    .sort((a, b) => (b.score - a.score) || (b.weight - a.weight))
     .slice(0, CPR_TOP_N);
 
   const wSum = top.reduce((s, x) => s + x.weight, 0);
@@ -22853,7 +22881,7 @@ function renderCPRSection(entries) {
         <div class="cpr-main">
           <div class="cpr-grade">${escapeHtml(gradeLabel || '-')}</div>
           <div class="cpr-main-side">
-            <div class="cpr-points">${cpr.points} <span>CPR</span></div>
+            <div class="cpr-points" title="CPR = gewichteter IRCRA-Durchschnitt (× 25) deiner Top-5 verschiedenen Routen der letzten 2 Jahre (Halbwertszeit 180 Tage)">${cpr.points} <span>CPR</span></div>
             ${altLabel ? `<div class="cpr-alt">${escapeHtml(altLabel)}</div>` : ''}
           </div>
         </div>
@@ -31589,6 +31617,7 @@ function initGpxFixToolEvents() {
   if (toolMove) toolMove.addEventListener('click', () => setGpxFixMode('move'));
   if (toolDel) toolDel.addEventListener('click', () => setGpxFixMode('delete'));
   if (toolAdd) toolAdd.addEventListener('click', () => setGpxFixMode('add'));
+  if (toolRange) toolRange.addEventListener('click', () => setGpxFixMode('range'));
 
   window.addEventListener('keydown', (e) => {
     const modal = document.getElementById('gpx-fix-modal');
@@ -31674,9 +31703,28 @@ function saveInspectedPointElevation() {
   if (isNaN(newEle)) return;
 
   pushGpxFixUndo();
-  gpxFixPoints[gpxFixSelectedIdx].ele = newEle;
+  setGpxPtEle(gpxFixPoints[gpxFixSelectedIdx], newEle);
+  markGpxPtEdited(gpxFixPoints[gpxFixSelectedIdx], true);
   recalculateGpxFixStats();
+  updateScrubberText();
   showToast(`Höhe von Punkt #${gpxFixSelectedIdx + 1} auf ${newEle}m aktualisiert`, "success");
+}
+
+function removeGpxFixSpikes() {
+  if (!Array.isArray(gpxFixPoints) || gpxFixPoints.length < 5 || typeof filterMultipathSpikes !== 'function') return 0;
+  const beforeLen = gpxFixPoints.length;
+  const cleaned = filterMultipathSpikes(gpxFixPoints);
+  if (!Array.isArray(cleaned) || cleaned.length >= beforeLen || cleaned.length < 2) return 0;
+  pushGpxFixUndo();
+  gpxFixPoints = cleaned;
+  gpxFixSelectedIdx = -1;
+  recalculateGpxFixStats();
+  renderGpxFixTrack();
+  updateScrubberText();
+  if (gpxFixShowKmMarkers) updateGpxFixKmMarkers();
+  const removed = beforeLen - cleaned.length;
+  showToast(`${removed} GPS-Ausreißer entfernt`, "success");
+  return removed;
 }
 
 function deleteInspectedPoint() {
@@ -32153,15 +32201,20 @@ function findNearestGpxPointIndex(lat, lon) {
 }
 
 function getDistanceToLineSegment(px, py, x1, y1, x2, y2) {
+  // px/x1/x2 = lat, py/y1/y2 = lon -> cos(lat)-Skalierung verhindert 1,46:1 Breiten/Längen-Verzerrung in Mitteleuropa
+  const cosLat = Math.max(0.1, Math.cos(px * Math.PI / 180));
   const dx = x2 - x1;
-  const dy = y2 - y1;
-  if (dx === 0 && dy === 0) {
-    return Math.hypot(px - x1, py - y1);
+  const dy = (y2 - y1) * cosLat;
+  const dpx = px - x1;
+  const dpy = (py - y1) * cosLat;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) {
+    return Math.hypot(dpx, dpy);
   }
-  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
+  const t = Math.max(0, Math.min(1, (dpx * dx + dpy * dy) / lenSq));
   const projX = x1 + t * dx;
-  const projY = y1 + t * dy;
-  return Math.hypot(px - projX, py - projY);
+  const projY = (y1 * cosLat) + t * dy;
+  return Math.hypot(px - projX, py * cosLat - projY);
 }
 
 // --------------------------------------------------------------------------
@@ -32526,17 +32579,6 @@ async function saveGpxFixToTour() {
 
     delete updatedTour.rawGpx;
 
-    const prevSavedTour = await dbGet("touren", updatedTour.id);
-    if (prevSavedTour && Array.isArray(prevSavedTour.images) && typeof transferSharedPhotoOwnership === 'function') {
-      const keptIds = new Set(editImages.map(img => getImgPhotoId(img)).filter(Boolean));
-      const removedOwned = prevSavedTour.images.filter(img =>
-        typeof img === 'object' && img !== null && img.id && !keptIds.has(String(img.id))
-      );
-      if (removedOwned.length > 0) {
-        await transferSharedPhotoOwnership(removedOwned, new Set([String(updatedTour.id)]));
-      }
-    }
-
     await dbPut("touren", compactTourData(updatedTour));
 
     await syncMyToursToFriendBus();
@@ -32563,13 +32605,16 @@ function exportGpxFixFile() {
   const tourName = gpxFixActiveTour ? (gpxFixActiveTour.tourName || 'Tour') : 'Tour';
   const cleanName = tourName.replace(/[^a-zA-Z0-9_\u00C0-\u017F-]/g, '_');
 
-  const ptsXml = gpxFixPoints.map(p => {
-    const lat = parseFloat(Number(p.lat).toFixed(6));
-    const lon = parseFloat(Number(p.lon).toFixed(6));
-    const ele = Math.round(Number(p.ele || 0) * 10) / 10;
-    const timeTag = p.time ? `<time>${new Date(p.time).toISOString().replace(/\.000Z$/, 'Z')}</time>` : '';
-    return `<trkpt lat="${lat}" lon="${lon}"><ele>${ele}</ele>${timeTag}</trkpt>`;
-  }).join('\n');
+  const ptsXml = gpxFixPoints
+    .filter(p => p && Number.isFinite(getGpxPtLat(p)) && Number.isFinite(getGpxPtLon(p)))
+    .map(p => {
+      const lat = parseFloat(getGpxPtLat(p).toFixed(6));
+      const lon = parseFloat(getGpxPtLon(p).toFixed(6));
+      const rawEle = getGpxPtEle(p);
+      const eleTag = Number.isFinite(rawEle) ? `<ele>${Math.round(rawEle * 10) / 10}</ele>` : '';
+      const timeTag = p.time && !isNaN(Date.parse(p.time)) ? `<time>${new Date(p.time).toISOString().replace(/\.000Z$/, 'Z')}</time>` : '';
+      return `<trkpt lat="${lat}" lon="${lon}">${eleTag}${timeTag}</trkpt>`;
+    }).join('\n');
 
   const gpxContent = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Sportdex GPX-Editor" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">

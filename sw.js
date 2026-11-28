@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sportdex-v87';
+const CACHE_NAME = 'sportdex-v88';
 const TILE_CACHE_NAME = 'sportdex-tiles-v2';
 const TILE_META_CACHE = 'sportdex-tile-meta-v1';
 const TILE_META_KEY = '/__sportdex_tile_lru_v1.json';
@@ -115,14 +115,8 @@ const APP_SHELL = [
   './',
   'index.html',
   'style.css',
+  'app.js',
   'grades.js',
-  'dist/style.core.min.css',
-  'dist/style.deferred.min.css',
-  'dist/grades.min.js',
-  'dist/app.core.min.js',
-  'dist/chunks/year-review.min.js',
-  'dist/chunks/track-trimmer.min.js',
-  'dist/chunks/gpx-editor.min.js',
   'manifest.json',
   'sportdex-logo.png',
   'carabiner-icon.png',

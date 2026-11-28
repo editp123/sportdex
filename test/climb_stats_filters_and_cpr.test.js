@@ -283,4 +283,28 @@ describe('Climb statistics chart filters & CPR per subtype', () => {
     expect(selectEl.dispatched).toEqual(['change']);
     expect(fakeMenu.classList.contains('active')).toBe(false);
   });
+
+  it('prevents Trash-Entry-Penalty and duplicate route farming in CPR scoring', () => {
+    const env = buildCprTestEnv();
+    const todayMs = Date.now();
+    const fmt = (daysAgo) => new Date(todayMs - daysAgo * 86400000).toISOString().split('T')[0];
+
+    const baseEntries = [
+      { id: 1, date: fmt(120), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Route A', original_system: 'UIAA', original_grade: '8-', begehung: 'Vorstieg', subBegehung: 'Redpoint' },
+      { id: 2, date: fmt(100), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Route B', original_system: 'UIAA', original_grade: '8-', begehung: 'Vorstieg', subBegehung: 'Redpoint' },
+      { id: 3, date: fmt(90), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Route C', original_system: 'UIAA', original_grade: '8-', begehung: 'Vorstieg', subBegehung: 'Redpoint' },
+      { id: 4, date: fmt(60), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Route D', original_system: 'UIAA', original_grade: '8-', begehung: 'Vorstieg', subBegehung: 'Redpoint' },
+      { id: 5, date: fmt(30), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Route E', original_system: 'UIAA', original_grade: '8-', begehung: 'Vorstieg', subBegehung: 'Redpoint' }
+    ];
+    const before = env.calculateCPR(baseEntries, 'Felsklettern', new Date());
+
+    const withEasyAndDupes = [
+      ...baseEntries,
+      { id: 6, date: fmt(1), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Aufwärmer', original_system: 'UIAA', original_grade: '6-', begehung: 'Vorstieg', subBegehung: 'Onsight' },
+      { id: 7, date: fmt(2), kletterart: 'Felsklettern', subType: 'Felsklettern', routeName: 'Route A', original_system: 'UIAA', original_grade: '7+', begehung: 'Vorstieg', subBegehung: 'Redpoint' }
+    ];
+    const after = env.calculateCPR(withEasyAndDupes, 'Felsklettern', new Date());
+    expect(after.index).toBeCloseTo(before.index, 4);
+    expect(after.count).toBe(6);
+  });
 });

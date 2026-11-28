@@ -9,9 +9,9 @@ describe('Grades Overhaul Architecture & Integration', () => {
   const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
 
   it('index.html contains grades.js script tag before app.js', () => {
-    expect(indexHtml).toMatch(/<script src="(?:dist\/)?grades(?:\.min)?\.js(\?v=[^"]+)?"/);
-    const gradesPos = indexHtml.search(/(?:dist\/)?grades(?:\.min)?\.js/);
-    const appPos = indexHtml.search(/(?:dist\/)?app(?:\.core)?(?:\.min)?\.js/);
+    expect(indexHtml).toMatch(/<script src="grades\.js(\?v=[^"]+)?"/);
+    const gradesPos = indexHtml.indexOf('grades.js');
+    const appPos = indexHtml.indexOf('app.js');
     expect(gradesPos).toBeGreaterThan(0);
     expect(appPos).toBeGreaterThan(gradesPos);
   });
@@ -188,8 +188,8 @@ describe('Grades Overhaul Architecture & Integration', () => {
     expect(indexHtml).not.toContain('bike_tour_data.js');
 
     // 3. index.html cache busting query is v=13.x
-    expect(indexHtml).toMatch(/(?:dist\/)?grades(?:\.min)?\.js\?v=13\.\d+/);
-    expect(indexHtml).toMatch(/(?:dist\/)?app(?:\.core)?(?:\.min)?\.js\?v=13\.\d+/);
+    expect(indexHtml).toMatch(/grades\.js\?v=13\.\d+/);
+    expect(indexHtml).toMatch(/app\.js\?v=13\.\d+/);
 
     // 4. Step 2 does not auto-focus route-name on mobile screens (avoiding keyboard takeover and dropped touches)
     expect(appJs).toMatch(/rInput && !rInput\.value && window\.innerWidth > 768/);

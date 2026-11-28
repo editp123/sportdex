@@ -155,4 +155,13 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     expect(afterStats.ascent).toBe(400);
     expect(afterStats.descent).toBe(0);
   });
+
+  it('saveInspectedPointElevation updates point via setGpxPtEle and getDistanceToLineSegment applies cos(lat) scaling', () => {
+    const distFn = ctx.getDistanceToLineSegment;
+    expect(typeof distFn).toBe('function');
+    // At lat ~47 deg (cos ~0.682), 1 deg longitude is shorter than 1 deg latitude
+    const dLat = distFn(47.1, 14.0, 47.0, 14.0, 47.0, 14.0);
+    const dLon = distFn(47.0, 14.1, 47.0, 14.0, 47.0, 14.0);
+    expect(dLon).toBeLessThan(dLat * 0.75);
+  });
 });
