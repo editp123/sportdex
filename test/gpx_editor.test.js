@@ -163,5 +163,8 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     const dLat = distFn(47.1, 14.0, 47.0, 14.0, 47.0, 14.0);
     const dLon = distFn(47.0, 14.1, 47.0, 14.0, 47.0, 14.0);
     expect(dLon).toBeLessThan(dLat * 0.75);
+
+    const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf-8');
+    expect(css).toContain('body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar');
   });
 });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sportdex-v88';
+const CACHE_NAME = 'sportdex-v89';
 const TILE_CACHE_NAME = 'sportdex-tiles-v2';
 const TILE_META_CACHE = 'sportdex-tile-meta-v1';
 const TILE_META_KEY = '/__sportdex_tile_lru_v1.json';

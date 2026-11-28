@@ -14490,6 +14490,30 @@ body.light-theme .settings-clean-tour-select option {
   text-transform: uppercase;
 }
 
+body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+}
+
+body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-stat {
+  color: #0f172a;
+}
+
+body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-stat .label {
+  color: #64748b;
+}
+
+body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar .filter-btn-apply {
+  color: #0f172a !important;
+}
+
+body.light-theme #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar .filter-btn-apply:hover {
+  background: rgba(15, 23, 42, 0.06) !important;
+  color: var(--accent-blue-dark, #0284c7) !important;
+}
+
 /* Interactive Map Markers for GPX Fix */
 .gpx-fix-pin-wrap {
   background: transparent !important;
