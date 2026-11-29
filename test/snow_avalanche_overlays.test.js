@@ -665,4 +665,13 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(src).toContain('bulletinLayer._lastSportdexSig === nextSig');
     expect(src).toContain('for (let i = 0; i < uncachedCoords.length; i += 2)');
   });
+
+  it('keeps snow grid build scripts present and GitHub Actions workflow on Node 24 actions', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../scripts/build-snow-grid.mjs'))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, '../scripts/build_snow_europe.py'))).toBe(true);
+    const wf = fs.readFileSync(path.resolve(__dirname, '../.github/workflows/update-snow-grid.yml'), 'utf-8');
+    expect(wf).toContain('actions/checkout@v7');
+    expect(wf).toContain('actions/setup-node@v7');
+    expect(wf).toContain('actions/setup-python@v7');
+  });
 });
