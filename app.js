@@ -12086,6 +12086,186 @@ function destroyWarm3DCache(containerId = null) {
 let active3DKmMarkers = [];
 let current3DKmPoints = [];
 let active3DStartFinishMarkers = [];
+let active3DPeakMarkers = [];
+let active3DPeakPopup = null;
+
+function createCompactPeakPinHtml() {
+  return `
+    <div class="compact-peak-pin">
+      <div class="compact-peak-circle">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m12 3 8 18H4L12 3z"/>
+          <path d="m9 15 3-3 3 3"/>
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+function buildPeakPopupHtml(peak, altDisplay) {
+  const visitsCount = peak.tours.length;
+  const visitsLabel = visitsCount === 1 ? '1x bestiegen' : `${visitsCount}x bestiegen`;
+  const toursHtml = peak.tours.map(t => `
+    <div class="peak-popup-tour-item" onclick="openTourFromPeakMap(${t.id})">
+      <div class="peak-popup-tour-info">
+        <span class="peak-popup-tour-name">${escapeHtml(t.name)}</span>
+        <span class="peak-popup-tour-meta">${formatSmartDate(t.date)}${t.sportart ? ' · ' + escapeHtml(t.sportart) : ''}</span>
+      </div>
+      <svg class="peak-popup-tour-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6"></polyline>
+      </svg>
+    </div>
+  `).join('');
+  return `
+    <div class="peak-popup-container">
+      <div class="peak-popup-header">
+        <div class="peak-popup-title-area">
+          <h4 class="peak-popup-title">${escapeHtml(peak.name)}</h4>
+          <div class="peak-popup-meta-row">
+            ${altDisplay ? `<span class="peak-popup-meta-item">${altDisplay}</span>` : ''}
+            ${altDisplay ? `<span class="peak-popup-meta-sep">·</span>` : ''}
+            <span class="peak-popup-meta-item">${visitsLabel}</span>
+            ${peak.gebirgsgruppe ? `<span class="peak-popup-meta-sep">·</span><span class="peak-popup-meta-item">${escapeHtml(peak.gebirgsgruppe)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="peak-popup-tours-section">
+        <div class="peak-popup-tours-title">Touren mit diesem Gipfel</div>
+        <div class="peak-popup-tours-list">
+          ${toursHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function compute3DPeakPerspectiveState(pitchDeg = 0, bearingDeg = 0, zoomLevel = 10) {
+  const safePitch = Math.max(0, Math.min(65, Number(pitchDeg) || 0));
+  const safeBearing = Number(bearingDeg) || 0;
+  const safeZoom = Number.isFinite(zoomLevel) ? zoomLevel : 10;
+  const pitchRad = (safePitch * Math.PI) / 180;
+  const bearingRad = (safeBearing * Math.PI) / 180;
+  const sinPitch = Math.sin(pitchRad);
+  const zoomScale = Math.max(0.84, Math.min(1.16, 0.84 + Math.max(0, safeZoom - 8) * 0.045));
+  const hoverPx = Math.round((8 + sinPitch * 32) * zoomScale);
+  const tiltX = Number((safePitch * 0.36).toFixed(1));
+  const shadowX = Number((-Math.sin(bearingRad) * (1 + sinPitch * 3)).toFixed(1));
+  const shadowY = Number((2 + Math.cos(bearingRad) * sinPitch * 2.5 + sinPitch * 4).toFixed(1));
+  return { hoverPx, tiltX, zoomScale: Number(zoomScale.toFixed(3)), shadowX, shadowY };
+}
+
+function update3DPeakMarkers(map3d, peaksData) {
+  if (active3DPeakPopup) {
+    try { active3DPeakPopup.remove(); } catch (_) {}
+    active3DPeakPopup = null;
+  }
+  if (Array.isArray(active3DPeakMarkers) && active3DPeakMarkers.length > 0) {
+    active3DPeakMarkers.forEach(entry => {
+      try { if (entry && entry.marker) entry.marker.remove(); } catch (_) {}
+    });
+  }
+  active3DPeakMarkers = [];
+
+  if (map3d && map3d._sportdexPeakMoveHandler && typeof map3d.off === 'function') {
+    try { map3d.off('move', map3d._sportdexPeakMoveHandler); } catch (_) {}
+    map3d._sportdexPeakMoveHandler = null;
+  }
+
+  if (!map3d || !Array.isArray(peaksData) || peaksData.length === 0) return;
+  if (typeof maplibregl === 'undefined' || !maplibregl.Marker || typeof document === 'undefined') return;
+
+  const states = [];
+  peaksData.forEach(item => {
+    if (!item || !Number.isFinite(item.lat) || !Number.isFinite(item.lon)) return;
+    try {
+      const rootEl = document.createElement('div');
+      rootEl.className = 'peak-3d-marker-root';
+      rootEl.innerHTML = `
+        <div class="peak-3d-anchor-dot"></div>
+        <div class="peak-3d-stem"></div>
+        <div class="peak-3d-float-stage">
+          <div class="peak-3d-interactive-pin" title="${escapeHtml(item.peak?.name || 'Gipfel')}">${createCompactPeakPinHtml()}</div>
+        </div>
+      `;
+
+      const stemEl = rootEl.querySelector('.peak-3d-stem');
+      const stageEl = rootEl.querySelector('.peak-3d-float-stage');
+      const interactivePinEl = rootEl.querySelector('.peak-3d-interactive-pin');
+
+      const marker = new maplibregl.Marker({
+        element: rootEl,
+        anchor: 'center',
+        opacity: '1',
+        opacityWhenCovered: '0.55'
+      })
+        .setLngLat([item.lon, item.lat])
+        .addTo(map3d);
+
+      attach3DMarkerEdgeFix(marker, true);
+
+      const entryState = { marker, rootEl, stemEl, stageEl, interactivePinEl, item, hoverPx: 14 };
+      interactivePinEl?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (active3DPeakPopup) {
+          try { active3DPeakPopup.remove(); } catch (_) {}
+          active3DPeakPopup = null;
+        }
+        if (typeof maplibregl.Popup === 'function') {
+          const hp = entryState.hoverPx || 14;
+          active3DPeakPopup = new maplibregl.Popup({
+            className: 'peak-map-popup peak-3d-popup',
+            maxWidth: '320px',
+            closeButton: true,
+            offset: {
+              'bottom': [0, -(hp + 20)],
+              'bottom-left': [0, -(hp + 20)],
+              'bottom-right': [0, -(hp + 20)],
+              'top': [0, 10],
+              'top-left': [0, 10],
+              'top-right': [0, 10],
+              'left': [18, -(hp + 6)],
+              'right': [-18, -(hp + 6)]
+            }
+          })
+            .setLngLat([item.lon, item.lat])
+            .setHTML(item.popupHtml)
+            .addTo(map3d);
+        }
+      });
+
+      states.push(entryState);
+      active3DPeakMarkers.push(entryState);
+    } catch (err) {
+      console.warn('3D Gipfel-Marker Fehler:', err);
+    }
+  });
+
+  const syncPeakMarkersPerspective = () => {
+    if (!map3d || map3d._removed) return;
+    const p = typeof map3d.getPitch === 'function' ? map3d.getPitch() : 0;
+    const b = typeof map3d.getBearing === 'function' ? map3d.getBearing() : 0;
+    const z = typeof map3d.getZoom === 'function' ? map3d.getZoom() : 10;
+    const { hoverPx, tiltX, zoomScale, shadowX, shadowY } = compute3DPeakPerspectiveState(p, b, z);
+    for (let i = 0; i < states.length; i++) {
+      const st = states[i];
+      st.hoverPx = hoverPx;
+      if (st.stemEl) st.stemEl.style.height = `${hoverPx}px`;
+      if (st.stageEl) {
+        st.stageEl.style.transform = `translate3d(0, ${-hoverPx}px, 0) perspective(280px) rotateX(${tiltX}deg) scale(${zoomScale})`;
+      }
+      if (st.interactivePinEl) {
+        st.interactivePinEl.style.filter = `drop-shadow(${shadowX}px ${shadowY}px 6px rgba(0, 0, 0, 0.45))`;
+      }
+      try { if (st.marker && typeof st.marker._updateOpacity === 'function') st.marker._updateOpacity(); } catch (_) {}
+    }
+  };
+
+  map3d._sportdexPeakMoveHandler = syncPeakMarkersPerspective;
+  if (typeof map3d.on === 'function') {
+    map3d.on('move', syncPeakMarkersPerspective);
+  }
+  syncPeakMarkersPerspective();
+}
 
 function calculateKmPointsFromCoords(coords, unitSystem = 'metric') {
   if (!Array.isArray(coords) || coords.length < 2) return [];
@@ -12112,7 +12292,7 @@ function calculateKmPointsFromCoords(coords, unitSystem = 'metric') {
   return kmPoints;
 }
 
-function attach3DMarkerEdgeFix(marker) {
+function attach3DMarkerEdgeFix(marker, isInteractive = false) {
   if (!marker) return;
   marker._updateOpacity = function() {
     if (!this._element || !this._map) return;
@@ -12130,6 +12310,7 @@ function attach3DMarkerEdgeFix(marker) {
           if (w <= 0.0001) {
             this._element.style.opacity = '0';
             this._element.style.pointerEvents = 'none';
+            if (isInteractive) this._element.classList.add('peak-3d-culled');
             return;
           }
         }
@@ -12137,6 +12318,7 @@ function attach3DMarkerEdgeFix(marker) {
     } catch(e){}
     this._element.style.opacity = '1';
     this._element.style.pointerEvents = 'none';
+    if (isInteractive) this._element.classList.remove('peak-3d-culled');
   };
   try { marker._updateOpacity(); } catch(e){}
 }
@@ -13019,6 +13201,7 @@ function exitSportdex3D(containerId = null) {
   if (b3d) b3d.classList.remove('active');
   update3DKmMarkers(null, false, []);
   update3DStartFinishMarkers(null, []);
+  update3DPeakMarkers(null, []);
   current3DKmPoints = [];
 
   const prevMap = active3DMapLibreInstance;
@@ -13339,6 +13522,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   if (!active) {
     update3DKmMarkers(null, false, []);
     update3DStartFinishMarkers(null, []);
+    update3DPeakMarkers(null, []);
 
     if (active3DMapLibreInstance && leafletMap) {
       try {
@@ -13518,6 +13702,11 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       if (typeof showKmMarkers !== 'undefined' && showKmMarkers && current3DKmPoints.length > 0) {
         update3DKmMarkers(warm.map3d, true, current3DKmPoints);
       }
+      if (mapContainerId === 'peaks-map') {
+        const peaksList = (typeof config.getPeaksData === 'function' ? config.getPeaksData() : null)
+          || (typeof peaksMapInstance !== 'undefined' && peaksMapInstance ? peaksMapInstance._sportdexPeaksData : null);
+        update3DPeakMarkers(warm.map3d, peaksList || []);
+      }
       return;
     } catch(warmErr) {
       console.warn('Warm 3D Cache Reaktivierung fehlgeschlagen, erstelle neu:', warmErr);
@@ -13532,6 +13721,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
   destroyWarm3DCache();
   update3DKmMarkers(null, false, []);
   update3DStartFinishMarkers(null, []);
+  update3DPeakMarkers(null, []);
   current3DKmPoints = kmPoints;
   current3DTrackBounds = trackBounds;
 
@@ -13819,12 +14009,17 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         }
       }
 
-      // 7. Kilometer-Marker und Start/Ziel-Punkte in 3D anzeigen
+      // 7. Kilometer-Marker, Start/Ziel-Punkte und 3D-Gipfel-Icons anzeigen
       if (geojsonFeatures.length > 0 && Array.isArray(geojsonFeatures[0].geometry?.coordinates)) {
         update3DStartFinishMarkers(map3d, geojsonFeatures[0].geometry.coordinates);
       }
       if (typeof showKmMarkers !== 'undefined' && showKmMarkers && current3DKmPoints.length > 0) {
         update3DKmMarkers(map3d, true, current3DKmPoints);
+      }
+      if (mapContainerId === 'peaks-map') {
+        const peaksList = (typeof config.getPeaksData === 'function' ? config.getPeaksData() : null)
+          || (typeof peaksMapInstance !== 'undefined' && peaksMapInstance ? peaksMapInstance._sportdexPeaksData : null);
+        update3DPeakMarkers(map3d, peaksList || []);
       }
 
       map3d.resize();
@@ -14128,6 +14323,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     active3DCleanup = () => {
       update3DKmMarkers(null, false, []);
       update3DStartFinishMarkers(null, []);
+      update3DPeakMarkers(null, []);
       current3DKmPoints = [];
 
       if (contextLostRecoveryTimer) {
@@ -24299,12 +24495,13 @@ async function renderPeaksMap(toursToRender = null) {
   bindStatsMapUserInteraction(peaksMapInstance, peaksDataSig, tourTimeframe);
   if (savedView) peaksMapInstance._sportdexUserInteracted = true;
 
-  addSportdexLayerControl(peaksMapInstance, { supports3D: true, mapContainerId: 'peaks-map', defaultLayer: 'bergfex' });
+  addSportdexLayerControl(peaksMapInstance, { supports3D: true, mapContainerId: 'peaks-map', defaultLayer: 'bergfex', getPeaksData: () => activePeaksMapRef._sportdexPeaksData || [] });
   L.control.scale({ metric: currentUnitSystem === 'metric', imperial: currentUnitSystem === 'imperial' }).addTo(peaksMapInstance);
 
   let geocodedCount = 0;
   const boundsArr = [];
   const activePeaksMapRef = peaksMapInstance;
+  activePeaksMapRef._sportdexPeaksData = [];
 
   let clusterGroup = null;
   if (typeof L.markerClusterGroup === 'function') {
@@ -24339,16 +24536,7 @@ async function renderPeaksMap(toursToRender = null) {
     boundsArr.push(latLng);
 
     const altDisplay = (peak.hoehe || finalCoords.ele) > 0 ? formatAltitude(peak.hoehe || finalCoords.ele) : '';
-    const markerHtml = `
-      <div class="compact-peak-pin">
-        <div class="compact-peak-circle">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3 8 18H4L12 3z"/>
-            <path d="m9 15 3-3 3 3"/>
-          </svg>
-        </div>
-      </div>
-    `;
+    const markerHtml = createCompactPeakPinHtml();
     const customIcon = L.divIcon({
       className: 'peak-marker-custom-icon',
       html: markerHtml,
@@ -24357,42 +24545,14 @@ async function renderPeaksMap(toursToRender = null) {
     });
 
     const marker = L.marker(latLng, { icon: customIcon });
-    const visitsCount = peak.tours.length;
-    const visitsLabel = visitsCount === 1 ? '1x bestiegen' : `${visitsCount}x bestiegen`;
-    const buildPopupHtml = () => {
-      const toursHtml = peak.tours.map(t => `
-        <div class="peak-popup-tour-item" onclick="openTourFromPeakMap(${t.id})">
-          <div class="peak-popup-tour-info">
-            <span class="peak-popup-tour-name">${escapeHtml(t.name)}</span>
-            <span class="peak-popup-tour-meta">${formatSmartDate(t.date)}${t.sportart ? ' · ' + escapeHtml(t.sportart) : ''}</span>
-          </div>
-          <svg class="peak-popup-tour-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-        </div>
-      `).join('');
-      return `
-        <div class="peak-popup-container">
-          <div class="peak-popup-header">
-            <div class="peak-popup-title-area">
-              <h4 class="peak-popup-title">${escapeHtml(peak.name)}</h4>
-              <div class="peak-popup-meta-row">
-                ${altDisplay ? `<span class="peak-popup-meta-item">${altDisplay}</span>` : ''}
-                ${altDisplay ? `<span class="peak-popup-meta-sep">·</span>` : ''}
-                <span class="peak-popup-meta-item">${visitsLabel}</span>
-                ${peak.gebirgsgruppe ? `<span class="peak-popup-meta-sep">·</span><span class="peak-popup-meta-item">${escapeHtml(peak.gebirgsgruppe)}</span>` : ''}
-              </div>
-            </div>
-          </div>
-          <div class="peak-popup-tours-section">
-            <div class="peak-popup-tours-title">Touren mit diesem Gipfel</div>
-            <div class="peak-popup-tours-list">
-              ${toursHtml}
-            </div>
-          </div>
-        </div>
-      `;
-    };
+    const buildPopupHtml = () => buildPeakPopupHtml(peak, altDisplay);
+    activePeaksMapRef._sportdexPeaksData.push({
+      lat: finalCoords.lat,
+      lon: finalCoords.lon,
+      peak,
+      altDisplay,
+      popupHtml: buildPopupHtml()
+    });
 
     marker.bindPopup(buildPopupHtml, { className: 'peak-map-popup', maxWidth: 320, minWidth: 240, autoPan: true, autoPanPadding: [25, 25] });
 
@@ -24457,6 +24617,9 @@ async function renderPeaksMap(toursToRender = null) {
       if (peaksMapInstance !== activePeaksMapRef) return;
       activePeaksMapRef._sportdexGeocodedCount = geocodedCount;
       if (badgeEl) badgeEl.textContent = `${geocodedCount} Gipfel`;
+      if (isContainerIn3DMode('peaks-map') && active3DMapLibreInstance) {
+        update3DPeakMarkers(active3DMapLibreInstance, activePeaksMapRef._sportdexPeaksData);
+      }
       applyPeaksBounds();
     }).catch(() => {});
   }

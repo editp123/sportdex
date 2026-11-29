@@ -65,4 +65,26 @@ describe('Map and Color Slider Mobile Improvements', () => {
     expect(appJs).toContain('color: arrowColor');
     expect(appJs).toContain("['coalesce', ['get', 'arrowIcon'], 'direction-arrow']");
   });
+
+  it('renders interactive floating 3D peak markers that adapt height, tilt, and shadow to viewing angle', async () => {
+    expect(appJs).toContain('function createCompactPeakPinHtml()');
+    expect(appJs).toContain('function buildPeakPopupHtml(peak, altDisplay)');
+    expect(appJs).toContain('function compute3DPeakPerspectiveState(');
+    expect(appJs).toContain('function update3DPeakMarkers(map3d, peaksData)');
+    expect(css).toContain('.peak-3d-marker-root');
+    expect(css).toContain('.peak-3d-float-stage');
+    expect(css).toContain('.peak-map-popup.peak-3d-popup .maplibregl-popup-content');
+
+    // Verify viewing-angle calculation mathematically (higher pitch -> higher hoverPx & stronger tiltX)
+    const vm = await import('vm');
+    const fnMatch = appJs.match(/function compute3DPeakPerspectiveState[\s\S]*?\n\}/);
+    expect(fnMatch).toBeTruthy();
+    const ctx = { Math, Number };
+    vm.runInNewContext(`${fnMatch[0]}; this.fn = compute3DPeakPerspectiveState;`, ctx);
+    const topDown = ctx.fn(0, 0, 11);
+    const tilted = ctx.fn(50, 90, 12);
+    expect(tilted.hoverPx).toBeGreaterThan(topDown.hoverPx);
+    expect(tilted.tiltX).toBeGreaterThan(topDown.tiltX);
+    expect(tilted.shadowX).not.toBe(topDown.shadowX);
+  });
 });

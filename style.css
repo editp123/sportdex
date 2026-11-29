@@ -18576,6 +18576,112 @@ body.light-theme .mini-map-svg-preview {
   }
 }
 
+/* 3D Gipfelbuch: Schwebende interaktive Gipfel-Icons mit Blickwinkel-Anpassung */
+.peak-3d-marker-root {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.peak-3d-anchor-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid var(--hover-baby-blue, #0ea5e9);
+  box-shadow: 0 0 8px rgba(14, 165, 233, 0.75);
+  pointer-events: none;
+}
+
+.peak-3d-stem {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 12px;
+  transform: translateX(-50%);
+  background: linear-gradient(to top, rgba(14, 165, 233, 0.92), rgba(255, 255, 255, 0.72));
+  border-radius: 2px;
+  pointer-events: none;
+  box-shadow: 0 0 6px rgba(14, 165, 233, 0.35);
+}
+
+.peak-3d-float-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-left: -14px;
+  margin-top: -28px;
+  transform-origin: center bottom;
+  transform-style: preserve-3d;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.peak-3d-interactive-pin {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.peak-3d-marker-root.peak-3d-culled .peak-3d-interactive-pin {
+  pointer-events: none !important;
+}
+
+.peak-map-popup.peak-3d-popup {
+  z-index: 2500 !important;
+}
+
+.peak-map-popup.peak-3d-popup .maplibregl-popup-content {
+  background: var(--card-bg, #0b0f19) !important;
+  color: var(--text-main, #ffffff) !important;
+  border-radius: var(--radius-md, 14px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.55) !important;
+  padding: 14px 16px !important;
+  min-width: 240px !important;
+  max-width: 320px !important;
+}
+
+body.light-theme .peak-map-popup.peak-3d-popup .maplibregl-popup-content {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15) !important;
+}
+
+.peak-map-popup.peak-3d-popup .maplibregl-popup-tip {
+  border-top-color: var(--card-bg, #0b0f19) !important;
+  border-bottom-color: var(--card-bg, #0b0f19) !important;
+}
+
+body.light-theme .peak-map-popup.peak-3d-popup .maplibregl-popup-tip {
+  border-top-color: #ffffff !important;
+  border-bottom-color: #ffffff !important;
+}
+
+.peak-map-popup.peak-3d-popup .maplibregl-popup-close-button {
+  color: var(--text-muted, #94a3b8) !important;
+  top: 8px !important;
+  right: 10px !important;
+  font-size: 18px !important;
+  padding: 2px 6px !important;
+  background: transparent !important;
+}
+
+.peak-map-popup.peak-3d-popup .maplibregl-popup-close-button:hover {
+  color: var(--text-heading, #ffffff) !important;
+}
+
+body.light-theme .peak-map-popup.peak-3d-popup .maplibregl-popup-close-button:hover {
+  color: #0f172a !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .entry-card {
     animation: none !important;
