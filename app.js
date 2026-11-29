@@ -13041,6 +13041,49 @@ function exitSportdex3D(containerId = null) {
   }
 }
 
+const HEATMAP_SPORTART_COLORS = {
+  hochtour: '#f472b6',
+  laufen: '#38bdf8',
+  trailrunning: '#c084fc',
+  wandern: '#84cc16',
+  radfahren: '#fb923c',
+  bergsteigen: '#eab308',
+  bergtour: '#eab308',
+  klettersteig: '#06b6d4',
+  skitour: '#14b8a6',
+  skitouren: '#14b8a6'
+};
+
+const HEATMAP_LIGHT_ARROW_COLORS = {
+  '#f472b6': '#fbcfe8', // Hochtour -> sehr helles Rosa
+  '#38bdf8': '#bae6fd', // Laufen / Standard -> sehr helles Blau
+  '#c084fc': '#e9d5ff', // Trailrunning -> sehr helles Lila
+  '#84cc16': '#d9f99d', // Wandern -> sehr helles Grün
+  '#fb923c': '#fed7aa', // Radfahren -> sehr helles Orange
+  '#eab308': '#fef08a', // Bergsteigen / Bergtour -> sehr helles Gelb
+  '#06b6d4': '#a5f3fc', // Klettersteig -> sehr helles Cyan
+  '#14b8a6': '#99f6e4'  // Skitour -> sehr helles Türkis
+};
+
+function getHeatmapSportColor(sportart) {
+  const key = String(sportart || '').trim().toLowerCase();
+  return HEATMAP_SPORTART_COLORS[key] || '#38bdf8';
+}
+
+function getLightTrackArrowColor(trackColor) {
+  const normalized = String(trackColor || '#38bdf8').trim().toLowerCase();
+  if (HEATMAP_LIGHT_ARROW_COLORS[normalized]) {
+    return HEATMAP_LIGHT_ARROW_COLORS[normalized];
+  }
+  const hex = normalized.replace('#', '');
+  if (!/^[0-9a-f]{6}$/.test(hex)) return '#bae6fd';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const mix = (c) => Math.round(c + (255 - c) * 0.72);
+  return `#${[mix(r), mix(g), mix(b)].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
 function parseAndSimplify3DTrack(getTrackPoints, config) {
   const geojsonFeatures = [];
   if (typeof getTrackPoints === 'function') {
@@ -13069,39 +13112,38 @@ function parseAndSimplify3DTrack(getTrackPoints, config) {
       }
       if (!fallbackTourColor) fallbackTourColor = '#38bdf8';
 
+      const pushFeature = (coords, colorVal) => {
+        if (!coords || coords.length <= 1) return;
+        const col = colorVal || fallbackTourColor;
+        const arrowColor = getLightTrackArrowColor(col);
+        const arrowIcon = arrowColor.toLowerCase() === '#bae6fd'
+          ? 'direction-arrow'
+          : `direction-arrow-${arrowColor.replace('#', '').toLowerCase()}`;
+        geojsonFeatures.push({
+          type: 'Feature',
+          properties: { color: col, arrowColor, arrowIcon },
+          geometry: { type: 'LineString', coordinates: coords }
+        });
+      };
+
       if (raw) {
         if (raw.multi && Array.isArray(raw.features)) {
           raw.features.forEach(f => {
-            const coords = parsePoints(f.latLngs || f.coords || f.coordinates);
-            if (coords.length > 1) {
-              geojsonFeatures.push({ type: 'Feature', properties: { color: f.color || fallbackTourColor }, geometry: { type: 'LineString', coordinates: coords } });
-            }
+            pushFeature(parsePoints(f.latLngs || f.coords || f.coordinates), f.color);
           });
         } else if (raw.multi && Array.isArray(raw.tracks)) {
           raw.tracks.forEach(t => {
-            const coords = parsePoints(t.latLngs || t.coords || t);
-            if (coords.length > 1) {
-              geojsonFeatures.push({ type: 'Feature', properties: { color: t.color || fallbackTourColor }, geometry: { type: 'LineString', coordinates: coords } });
-            }
+            pushFeature(parsePoints(t.latLngs || t.coords || t), t.color);
           });
         } else if (raw && (raw.latLngs || raw.points || raw.coords || raw.coordinates)) {
-          const coords = parsePoints(raw.latLngs || raw.points || raw.coords || raw.coordinates);
-          if (coords.length > 1) {
-            geojsonFeatures.push({ type: 'Feature', properties: { color: raw.color || fallbackTourColor }, geometry: { type: 'LineString', coordinates: coords } });
-          }
+          pushFeature(parsePoints(raw.latLngs || raw.points || raw.coords || raw.coordinates), raw.color);
         } else if (Array.isArray(raw) && raw.length > 0) {
           if (Array.isArray(raw[0]) && raw[0].length > 0 && (Array.isArray(raw[0][0]) || (raw[0][0] && typeof raw[0][0] === 'object' && ('lat' in raw[0][0] || 'lng' in raw[0][0])))) {
             raw.forEach(t => {
-              const coords = parsePoints(t.latLngs || t.coords || t);
-              if (coords.length > 1) {
-                geojsonFeatures.push({ type: 'Feature', properties: { color: t.color || raw.color || fallbackTourColor }, geometry: { type: 'LineString', coordinates: coords } });
-              }
+              pushFeature(parsePoints(t.latLngs || t.coords || t), t.color || raw.color);
             });
           } else {
-            const coords = parsePoints(raw);
-            if (coords.length > 1) {
-              geojsonFeatures.push({ type: 'Feature', properties: { color: raw.color || fallbackTourColor }, geometry: { type: 'LineString', coordinates: coords } });
-            }
+            pushFeature(parsePoints(raw), raw.color);
           }
         }
       }
@@ -13209,23 +13251,27 @@ function invalidate3DTerrainRttCache(map3d) {
   } catch (_) {}
 }
 
-function ensure3DDirectionArrowImage(map3d) {
-  if (!map3d || typeof map3d.hasImage !== 'function' || typeof document === 'undefined') return;
-  if (map3d.hasImage('direction-arrow')) return;
+function ensure3DDirectionArrowImage(map3d, strokeColor = '#bae6fd', imageId = null) {
+  if (!map3d || typeof map3d.hasImage !== 'function' || typeof document === 'undefined') return 'direction-arrow';
+  const id = imageId || (String(strokeColor).toLowerCase() === '#bae6fd'
+    ? 'direction-arrow'
+    : `direction-arrow-${String(strokeColor).replace('#', '').toLowerCase()}`);
+  if (map3d.hasImage(id)) return id;
   const arrowCanvas = document.createElement('canvas');
   arrowCanvas.width = 32;
   arrowCanvas.height = 32;
   const actx = arrowCanvas.getContext('2d');
   actx.lineCap = 'round';
   actx.lineJoin = 'round';
-  actx.strokeStyle = '#bae6fd';
+  actx.strokeStyle = strokeColor || '#bae6fd';
   actx.lineWidth = 3.0;
   actx.beginPath();
   actx.moveTo(11.5, 12.9);
   actx.lineTo(20.0, 16.0);
   actx.lineTo(11.5, 19.1);
   actx.stroke();
-  map3d.addImage('direction-arrow', actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+  map3d.addImage(id, actx.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+  return id;
 }
 
 function pauseHidden2DVectorLayers(leafletMap) {
@@ -13741,8 +13787,14 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             }
           }, trackBeforeLayer);
 
-          // Feine, elegante Richtungspfeile entlang der Strecke(n) - wie vorher, in besser sichtbarem Hellblau (#bae6fd)
-          ensure3DDirectionArrowImage(map3d);
+          // Feine, elegante Richtungspfeile entlang der Strecke(n) - jeweils passend aufgehellt zur Sportart-Farbe
+          ensure3DDirectionArrowImage(map3d, '#bae6fd', 'direction-arrow');
+          geojsonFeatures.forEach((feat) => {
+            const props = feat && feat.properties;
+            if (props && props.arrowColor && props.arrowIcon) {
+              ensure3DDirectionArrowImage(map3d, props.arrowColor, props.arrowIcon);
+            }
+          });
 
           map3d.addLayer({
             id: 'track-3d-arrows',
@@ -13753,7 +13805,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             layout: {
               'symbol-placement': 'line',
               'symbol-spacing': 110, // Exakt identisch zum 2D-Leaflet repeat: 110
-              'icon-image': 'direction-arrow',
+              'icon-image': ['coalesce', ['get', 'arrowIcon'], 'direction-arrow'],
               'icon-size': 1.0,
               'icon-rotation-alignment': 'map',
               'icon-pitch-alignment': 'map',
@@ -24575,18 +24627,6 @@ async function renderHeatmap(toursToRender = null) {
   let fits = [];
   let hasTracks = false;
 
-  const sportartColors = {
-    'hochtour': '#f472b6',
-    'laufen': '#38bdf8',
-    'trailrunning': '#c084fc',
-    'wandern': '#84cc16',
-    'radfahren': '#fb923c',
-    'bergsteigen': '#eab308',
-    'klettersteig': '#06b6d4',
-    'skitour': '#14b8a6',
-    'skitouren': '#14b8a6'
-  };
-
   const activeTours = [];
   tours.forEach(t => {
     const latLngs = getTrackLatLngs(t);
@@ -24662,7 +24702,7 @@ async function renderHeatmap(toursToRender = null) {
       return {
         multi: true,
         features: activeTours.map(({ tour, latLngs }) => ({
-          color: sportartColors[tour.sportart] || '#38bdf8',
+          color: getHeatmapSportColor(tour.sportart),
           latLngs
         }))
       };
@@ -24674,7 +24714,8 @@ async function renderHeatmap(toursToRender = null) {
 
   activeTours.forEach(({ tour, latLngs }) => {
     hasTracks = true;
-    const color = sportartColors[tour.sportart] || '#38bdf8';
+    const color = getHeatmapSportColor(tour.sportart);
+    const arrowColor = getLightTrackArrowColor(color);
     
     // Ramer-Douglas-Peucker (RDP) Filterung zur Reduktion von Mikrojitter und Maximierung der Render-Performance
     const simplified = (typeof rdpSimplifyTrack === 'function') ? rdpSimplifyTrack(latLngs, 0.00007) : latLngs;
@@ -24691,7 +24732,7 @@ async function renderHeatmap(toursToRender = null) {
             pixelSize: 4.5,
             headAngle: 40,
             polygon: false,
-            pathOptions: { stroke: true, color: '#bae6fd', weight: 1.5, opacity: 0.95 }
+            pathOptions: { stroke: true, color: arrowColor, weight: 1.5, opacity: 0.95 }
           })
         }]
       });

@@ -56,4 +56,13 @@ describe('Map and Color Slider Mobile Improvements', () => {
     expect(appJs).toContain('activeHeatmapRef._sportdexCombinedBounds = combined;');
     expect(appJs).toContain('activeHeatmapRef._sportdexNeedsInitialCenter = true;');
   });
+
+  it('tints heatmap 2D & 3D direction arrows to a light shade matching each sportart track color', () => {
+    expect(appJs).toContain('function getHeatmapSportColor(sportart)');
+    expect(appJs).toContain('function getLightTrackArrowColor(trackColor)');
+    expect(appJs).toContain("radfahren: '#fb923c'");
+    expect(appJs).toContain("'#fb923c': '#fed7aa'");
+    expect(appJs).toContain('color: arrowColor');
+    expect(appJs).toContain("['coalesce', ['get', 'arrowIcon'], 'direction-arrow']");
+  });
 });
