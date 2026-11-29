@@ -81,4 +81,34 @@ describe('SW LRU Tile Cache & Single-Bundle App Shell', () => {
     expect(deleted).not.toContain('https://tiles.bergfex.at/14/8711/5744.pbf');
     expect(deleted).not.toContain('https://tiles.bergfex.at/styles/bergfex-osm/style.json');
   });
+
+  it('defers all external & local scripts, caches DB reads, pools mini-maps (<=10), and eliminates CSS compositor bottlenecks', () => {
+    const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(rootDir, 'style.css'), 'utf8');
+    const appCode = fs.readFileSync(path.join(rootDir, 'app.js'), 'utf8');
+
+    // Every <script src="..."> should use defer so initial render is non-blocking
+    const scriptTags = html.match(/<script\s+[^>]*src="[^"]+"[^>]*>/g) || [];
+    expect(scriptTags.length).toBeGreaterThanOrEqual(10);
+    scriptTags.forEach(tag => expect(tag).toMatch(/\bdefer\b/));
+
+    // CSS compositor & virtualization rules
+    expect(css).not.toMatch(/transition:\s*all\b/);
+    expect(css).toContain('content-visibility: auto;');
+    expect(css).toContain('overflow-clip-margin: 14px;');
+    expect(css).toContain('overscroll-behavior: contain;');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css).toContain('.mini-map-svg-preview');
+
+    // App structure guards
+    expect(appCode).toContain('const _dbStoreCache = new Map();');
+    expect(appCode).toContain('const MAX_MINI_MAP_INSTANCES = 10;');
+    expect(appCode).toContain('preferCanvas: true');
+    expect(appCode).toContain('function buildMiniMapSvgPlaceholder(');
+    expect(appCode).toContain('function evictMiniMap(');
+    expect(appCode).toContain('const CARD_SVG_ICONS = {');
+    expect(appCode).toContain('function isStatisticsViewActive()');
+    expect(appCode).toContain('function scheduleIdleTask(');
+    expect(appCode).toContain('{ passive: true }');
+  });
 });

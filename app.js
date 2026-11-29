@@ -954,8 +954,34 @@ function openDatabase() {
   });
 }
 
+// In-Memory-Cache für IndexedDB-Stores (vermeidet wiederholte DB-Reads bei Render/Filter/Stats)
+const _dbStoreCache = new Map();
+const _dbStoreInflight = new Map();
+const _indexedPhotoStores = new Set();
+
+function invalidateDbStoreCache(storeName) {
+  if (storeName) {
+    _dbStoreCache.delete(storeName);
+    _dbStoreInflight.delete(storeName);
+    if (storeName === 'touren' || storeName === 'klettern' || storeName === 'trash') {
+      _indexedPhotoStores.delete(storeName);
+    }
+  } else {
+    _dbStoreCache.clear();
+    _dbStoreInflight.clear();
+    _indexedPhotoStores.clear();
+  }
+}
+
 async function dbGetAll(storeName) {
-  return new Promise((resolve) => {
+  if (_dbStoreCache.has(storeName)) {
+    return _dbStoreCache.get(storeName).slice();
+  }
+  if (_dbStoreInflight.has(storeName)) {
+    const arr = await _dbStoreInflight.get(storeName);
+    return arr.slice();
+  }
+  const p = new Promise((resolve) => {
     if (!db) {
       if (storeName === "friends") {
         return resolve(JSON.parse(localStorage.getItem("sportdex_friends") || "[]"));
@@ -976,9 +1002,11 @@ async function dbGetAll(storeName) {
         if (storeName === "friends" && res.length === 0) {
           res = JSON.parse(localStorage.getItem("sportdex_friends") || "[]");
         }
-        if ((storeName === "touren" || storeName === "klettern" || storeName === "trash") && typeof indexEntryPhotos === 'function') {
+        if ((storeName === "touren" || storeName === "klettern" || storeName === "trash") && typeof indexEntryPhotos === 'function' && !_indexedPhotoStores.has(storeName)) {
           indexEntryPhotos(res);
+          _indexedPhotoStores.add(storeName);
         }
+        _dbStoreCache.set(storeName, res);
         resolve(res);
       };
       req.onerror = () => {
@@ -989,7 +1017,12 @@ async function dbGetAll(storeName) {
       if (storeName === "friends") return resolve(JSON.parse(localStorage.getItem("sportdex_friends") || "[]"));
       resolve([]);
     }
+  }).finally(() => {
+    _dbStoreInflight.delete(storeName);
   });
+  _dbStoreInflight.set(storeName, p);
+  const out = await p;
+  return out.slice();
 }
 
 async function dbGet(storeName, id) {
@@ -1016,6 +1049,7 @@ function clearDirtyStores() {
 }
 
 async function dbPut(storeName, item) {
+  invalidateDbStoreCache(storeName);
   if (storeName === "friends") {
     try {
       let localFriends = JSON.parse(localStorage.getItem("sportdex_friends") || "[]");
@@ -1046,6 +1080,7 @@ async function dbPut(storeName, item) {
 }
 
 async function dbDelete(storeName, id) {
+  invalidateDbStoreCache(storeName);
   if (storeName === "friends") {
     try {
       let localFriends = JSON.parse(localStorage.getItem("sportdex_friends") || "[]");
@@ -1071,6 +1106,7 @@ async function dbDelete(storeName, id) {
 }
 
 async function dbClear(storeName) {
+  invalidateDbStoreCache(storeName);
   if (storeName === "friends") {
     try { localStorage.removeItem("sportdex_friends"); } catch(e) {}
   }
@@ -1146,6 +1182,7 @@ async function dbSmartSync(storeName, items) {
       const store = tx.objectStore(storeName);
       idsToDelete.forEach(id => store.delete(id));
       itemsToPut.forEach(it => store.put(it));
+      invalidateDbStoreCache(storeName);
       tx.oncomplete = () => resolve(true);
       tx.onerror = (e) => {
         console.warn(`dbSmartSync Transaktionsfehler bei ${storeName}:`, e);
@@ -1159,6 +1196,7 @@ async function dbSmartSync(storeName, items) {
 }
 
 async function dbClearAndBulkInsert(storeName, items) {
+  invalidateDbStoreCache(storeName);
   return new Promise((resolve, reject) => {
     if (!db) return resolve(false);
     try {
@@ -1237,6 +1275,7 @@ async function migrateLegacyClimbsInIndexedDB() {
     await new Promise((resolve) => {
       tx.oncomplete = () => {
         if (needsSaveCount > 0) {
+          invalidateDbStoreCache("klettern");
           markStoreDirty("klettern");
           console.log(`[Sportdex Grades] ${needsSaveCount} bestehende Klettereien verlustfrei im neuen Format gespeichert.`);
         }
@@ -1278,6 +1317,7 @@ async function migrateLegacyClimbSubtypesInIndexedDB() {
     await new Promise((resolve) => {
       tx.oncomplete = () => {
         if (needsSaveCount > 0) {
+          invalidateDbStoreCache("klettern");
           markStoreDirty("klettern");
           console.log(`[Sportdex Subtypes] ${needsSaveCount} bestehende Klettereien auf neue Ober-/Unterarten migriert.`);
         }
@@ -14643,6 +14683,17 @@ window.openGpxModal = openGpxModal;
 // ==========================================================================
 // 8. INITIALISIERUNG & APP-START
 // ==========================================================================
+function scheduleIdleTask(fn, fallbackDelayMs = 150) {
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => fn(), { timeout: Math.max(400, fallbackDelayMs * 4) });
+  } else {
+    setTimeout(fn, fallbackDelayMs);
+  }
+}
+
+let _entriesInitialRendered = false;
+let _toursInitialRendered = false;
+
 document.addEventListener("DOMContentLoaded", async () => {
   await openDatabase();
   await checkLocalStorageMigration();
@@ -14686,21 +14737,41 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.body.classList.toggle('protocol-locked-layout', isInitialProtocol);
   document.documentElement.classList.toggle('protocol-locked-layout', isInitialProtocol);
 
-  // 1. Sofort lokales UI blitzschnell ohne jede Netzwerkverzögerung rendern
+  // 1. Sofort nur den sichtbaren Start-Tab rendern (inaktive Tabs & Wartung im Idle nachziehen)
   if (typeof cleanPendingFriendRequests === 'function') await cleanPendingFriendRequests();
   if (typeof checkOneTimeBikeTourRecovery === 'function') await checkOneTimeBikeTourRecovery();
-  await renderEntries();
-  await renderTours();
-  await renderDayNavigation();
-  await renderTourDayNavigation();
-  await updateStatistics();
-  await renderTrash();
-  await renderFriendsList();
-  await updateFormSuggestions();
+  if (currentInitialTab === 'touren') {
+    await renderTours();
+    await renderTourDayNavigation();
+  } else {
+    await renderEntries();
+    await renderDayNavigation();
+  }
+  if (currentInitialTab === 'statistiken' || currentInitialTab === 'jahresrueckblick') {
+    await updateStatistics({ force: true });
+  } else {
+    statsDirty = true;
+  }
 
-  // 2. Riesige Altlasten im Hintergrund sanieren (Bilder und GPX-Rohdaten/Tracks dezimieren)
-  await compactStoredTours();
-  sanitizeLocalDatabaseImages();
+  scheduleIdleTask(async () => {
+    try {
+      if (!_entriesInitialRendered) {
+        await renderEntries();
+        await renderDayNavigation();
+      }
+      if (!_toursInitialRendered) {
+        await renderTours();
+        await renderTourDayNavigation();
+      }
+      await renderTrash();
+      await renderFriendsList();
+      await updateFormSuggestions();
+      await compactStoredTours();
+      await sanitizeLocalDatabaseImages();
+    } catch (idleErr) {
+      console.warn('Idle warmup warning:', idleErr);
+    }
+  }, 180);
 
   // Service Worker & Storage Persistence für Offline-Fähigkeit registrieren
   if (typeof navigator !== 'undefined') {
@@ -14761,6 +14832,7 @@ async function compactStoredTours() {
 
     }
     if (changed) {
+      invalidateDbStoreCache("touren");
       console.log("Altlasten/GPX-Rohdaten komprimiert & optimiert.");
       markStoreDirty("touren");
       triggerBackgroundCloudSync();
@@ -14814,6 +14886,8 @@ async function sanitizeLocalDatabaseImages() {
       }
     }
     if (changed) {
+      invalidateDbStoreCache("touren");
+      invalidateDbStoreCache("klettern");
       markStoreDirty("klettern");
       triggerBackgroundCloudSync();
     }
@@ -14822,13 +14896,46 @@ async function sanitizeLocalDatabaseImages() {
   }
 }
 
+const CARD_SVG_ICONS = {
+  mountainSnow14: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); flex-shrink: 0;" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19"/></svg>',
+  gitCommit14: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;" aria-hidden="true"><circle cx="12" cy="12" r="3"/><line x1="3" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="21" y2="12"/></svg>',
+  activity14: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>',
+  ruler13: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); flex-shrink: 0;" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>',
+  arrowUpRight13: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); flex-shrink: 0;" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>',
+  clock13: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); flex-shrink: 0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
+};
+
 let refreshIconsTimer = null;
-function refreshIcons() {
+let _refreshIconsAll = false;
+const _refreshIconsRoots = new Set();
+
+function refreshIcons(rootEl = null) {
+  if (rootEl && typeof rootEl === 'object' && typeof rootEl.querySelectorAll === 'function') {
+    _refreshIconsRoots.add(rootEl);
+  } else {
+    _refreshIconsAll = true;
+  }
   if (refreshIconsTimer) clearTimeout(refreshIconsTimer);
   refreshIconsTimer = setTimeout(() => {
     refreshIconsTimer = null;
-    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+    const scanAll = _refreshIconsAll;
+    const roots = Array.from(_refreshIconsRoots);
+    _refreshIconsAll = false;
+    _refreshIconsRoots.clear();
+    if (typeof lucide === 'undefined' || typeof lucide.createIcons !== 'function') return;
+    if (scanAll) {
+      if (typeof document !== 'undefined' && typeof document.querySelector === 'function' && !document.querySelector('[data-lucide]')) return;
       lucide.createIcons();
+    } else {
+      roots.forEach((root) => {
+        if (!root || (typeof document !== 'undefined' && typeof document.contains === 'function' && root !== document && !document.contains(root))) return;
+        if (typeof root.querySelector === 'function' && !root.querySelector('[data-lucide]')) return;
+        try {
+          lucide.createIcons({ root });
+        } catch (e) {
+          lucide.createIcons();
+        }
+      });
     }
   }, 30);
 }
@@ -15996,6 +16103,7 @@ function setupLiveSupabaseChannel() {
           const numId = Number(item.id);
           if (!isNaN(numId)) store.delete(numId);
         }
+        invalidateDbStoreCache(storeName);
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       });
@@ -17136,6 +17244,7 @@ async function syncCloudFriendRequests() {
                 status: "accepted",
                 tours: []
               });
+              invalidateDbStoreCache("friends");
             }
             changed = true;
           }
@@ -17159,6 +17268,7 @@ async function syncCloudFriendRequests() {
             if (friendUpdated && db && db.objectStoreNames.contains("friends")) {
               const tx = db.transaction("friends", "readwrite");
               tx.objectStore("friends").put(f);
+              invalidateDbStoreCache("friends");
               changed = true;
             }
           }
@@ -18967,12 +19077,7 @@ function renderFriendProfileContent() {
   // 4. Einträge-Liste aktualisieren (mit Einheits- bzw. Monatsübersicht wie im Hauptprotokoll)
   const container = modal.querySelector("#friend-items-list");
   if (container) {
-    Object.keys(miniMapInstances).forEach(key => {
-      if (key.startsWith('friend-mini-map-')) {
-        try { miniMapInstances[key].remove(); } catch(e){}
-        delete miniMapInstances[key];
-      }
-    });
+    clearMiniMapsByPrefix('friend-mini-map-');
     container.innerHTML = "";
     if (displayedItems.length === 0) {
       container.innerHTML = `
@@ -18999,18 +19104,14 @@ function renderFriendProfileContent() {
   modal.classList.add("active");
   document.body.classList.add("friend-profile-active");
   document.documentElement.classList.add("friend-profile-active");
-  refreshIcons();
+  refreshIcons(modal);
 
   if (isTour && displayedItems.length > 0) {
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        displayedItems.forEach(tour => {
-          const pts = getTrackLatLngs(tour);
-          if (pts && pts.length > 1) {
-            initMiniMapForTour(tour.id, pts, 'friend-mini-map-');
-          }
-        });
-      }, 50);
+    displayedItems.forEach(tour => {
+      const pts = getTrackLatLngs(tour);
+      if (pts && pts.length > 1) {
+        initMiniMapForTour(tour.id, pts, 'friend-mini-map-');
+      }
     });
   }
 }
@@ -19330,7 +19431,9 @@ function switchTab(tabId) {
   }
 
   if (tabId === 'statistiken') {
-    updateStatistics();
+    if (statsDirty || !difficultyChart) {
+      updateStatistics({ force: true });
+    }
     setTimeout(() => {
       if (document.getElementById('touren-statistiken')?.classList.contains('active')) {
         if (heatmapMap) { try { heatmapMap.invalidateSize({ animate: false }); } catch(e){} } else { renderHeatmap(); }
@@ -19338,23 +19441,15 @@ function switchTab(tabId) {
       }
     }, 120);
   }
+  if (tabId === 'klettern' && !_entriesInitialRendered) {
+    renderEntries().then(() => renderDayNavigation());
+  }
   if (tabId === 'touren') {
-    refreshTourMiniMaps();
-    setTimeout(async () => {
-      const missingCards = Array.from(document.querySelectorAll('.entry-card-mini-map')).filter(el => !miniMapInstances[el.id]);
-      if (missingCards.length > 0) {
-        const tours = await getStoredTours();
-        tours.forEach(tour => {
-          const mapElId = `card-mini-map-${tour.id}`;
-          if (!miniMapInstances[mapElId] && document.getElementById(mapElId)) {
-            const pts = getTrackLatLngs(tour);
-            if (pts.length > 1) {
-              initMiniMapForTour(tour.id, pts);
-            }
-          }
-        });
-      }
-    }, 50);
+    if (!_toursInitialRendered) {
+      renderTours().then(() => renderTourDayNavigation());
+    } else {
+      refreshTourMiniMaps();
+    }
   }
   if (tabId === 'jahresrueckblick') initYearReview();
   if (tabId === 'einstellungen') {
@@ -20637,7 +20732,7 @@ function renderImagePreviews(containerId, list) {
     card.innerHTML = `
       ${isTitle ? `<div class="photo-title-badge"><i data-lucide="star" style="width:12px;height:12px;"></i> Titelbild</div>` : ''}
       <div class="photo-manager-img-wrap" onclick="openLightbox(${idx}, ${containerId === 'edit-photo-preview' ? 'editImages' : (containerId === 'tour-photo-preview' ? 'tourImages' : (containerId === 'gpx-tour-photo-preview' ? 'gpxTourImages' : 'climbImages'))})">
-        <img src="${src}" class="photo-manager-img" alt="${title || ('Foto ' + (idx + 1))}" title="${title ? title + ' (Klicken zum Vergrößern)' : 'Klicken zum Vergrößern'}">
+        <img src="${src}" loading="lazy" decoding="async" class="photo-manager-img" alt="${title || ('Foto ' + (idx + 1))}" title="${title ? title + ' (Klicken zum Vergrößern)' : 'Klicken zum Vergrößern'}">
       </div>
       
       <button type="button" class="photo-menu-btn" onclick="event.stopPropagation(); togglePhotoMenu('${containerId}', ${idx})" title="Optionen">
@@ -21077,7 +21172,7 @@ function renderSameDayGalleryModalBody() {
       const safeKey = encodeURIComponent(photo.photoKey);
       return `
         <button type="button" class="same-day-gallery-item ${isSelected ? 'is-selected' : ''}" data-photo-key="${safeKey}" onclick="toggleSameDayPhotoSelection('${safeKey}')" title="${photo.title ? escapeHtml(photo.title) : 'Foto auswählen'}">
-          <img src="${photo.src}" alt="${escapeHtml(photo.title || group.title)}">
+          <img src="${photo.src}" loading="lazy" decoding="async" alt="${escapeHtml(photo.title || group.title)}">
           <span class="same-day-gallery-check" aria-hidden="true">
             ${isSelected ? '<i data-lucide="check" style="width: 14px; height: 14px; stroke-width: 3;"></i>' : ''}
           </span>
@@ -21633,7 +21728,7 @@ function createClimbingCard(entry, isReadOnly = false) {
                 <span class="entry-detail entry-begehung-badge-pill" title="${escapeHtml(formatBegehung(entry))}">
                   ${circleSvg}
                 </span>` : ''}
-              ${(entry.pitches && entry.kletterart !== 'Alpinklettern') ? `<span class="entry-detail"><i data-lucide="git-commit" style="width: 14px; height: 14px;"></i> ${entry.pitches} SL</span>` : ''}
+              ${(entry.pitches && entry.kletterart !== 'Alpinklettern') ? `<span class="entry-detail">${CARD_SVG_ICONS.gitCommit14} ${entry.pitches} SL</span>` : ''}
             </div>
             <div class="entry-footer entry-climb-footer">
               <span>${footerText}</span>
@@ -21690,7 +21785,7 @@ function appendGroupedClimbingCards(fragment, entries, groupByDay, isReadOnly = 
     groupContainer.innerHTML = `
       <div class="day-header-card">
         <div class="day-header-title"><span>${group.displayDate}</span></div>
-        <div class="day-header-stats"><div class="day-stat-pill"><i data-lucide="mountain-snow" style="width: 14px; height: 14px; color: var(--text-muted);"></i><span>${group.entries.length} ${group.entries.length === 1 ? 'Route' : 'Routen'}</span></div></div>
+        <div class="day-header-stats"><div class="day-stat-pill">${CARD_SVG_ICONS.mountainSnow14}<span>${group.entries.length} ${group.entries.length === 1 ? 'Route' : 'Routen'}</span></div></div>
       </div>
     `;
     group.entries.sort((a, b) => (b.id || 0) - (a.id || 0)).forEach(entry => groupContainer.appendChild(buildCard(entry)));
@@ -21753,9 +21848,9 @@ function appendGroupedTourCards(fragment, tours, groupByMonth, miniMapPrefix = '
       <div class="month-header-card">
         <div class="month-header-title"><span>${group.title}</span></div>
         <div class="month-header-stats">
-          <div class="month-stat-pill"><i data-lucide="clock" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${monthDurationDisplay}</span></div>
-          <div class="month-stat-pill"><i data-lucide="ruler" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${monthDistDisplay}</span></div>
-          <div class="month-stat-pill"><i data-lucide="arrow-up-right" style="width: 13px; height: 13px; color: var(--text-muted);"></i><span>${ascentDisplay}</span></div>
+          <div class="month-stat-pill">${CARD_SVG_ICONS.clock13}<span>${monthDurationDisplay}</span></div>
+          <div class="month-stat-pill">${CARD_SVG_ICONS.ruler13}<span>${monthDistDisplay}</span></div>
+          <div class="month-stat-pill">${CARD_SVG_ICONS.arrowUpRight13}<span>${ascentDisplay}</span></div>
         </div>
       </div>
     `;
@@ -21765,6 +21860,7 @@ function appendGroupedTourCards(fragment, tours, groupByMonth, miniMapPrefix = '
 }
 
 async function renderEntries() {
+  _entriesInitialRendered = true;
   const container = document.getElementById("entries-list");
   if (!container) return;
 
@@ -21844,14 +21940,13 @@ async function renderEntries() {
   };
   restoreClimbScroll();
   requestAnimationFrame(restoreClimbScroll);
-  setTimeout(restoreClimbScroll, 50);
-  setTimeout(restoreClimbScroll, 150);
+  setTimeout(restoreClimbScroll, 80);
 
   if (typeof initStickyHeaderObservers === 'function') {
     initStickyHeaderObservers();
     updateStickyHeaders(container);
   }
-  refreshIcons();
+  refreshIcons(container);
 }
 
 // ==========================================================================
@@ -22156,22 +22251,22 @@ function createTourCard(tour, prefix = 'card-mini-map-', isReadOnly = false) {
               <div class="entry-subline">${sublineText}</div>
               ${(isVo2maxEligible(tour.sportart) && tour.vo2max) ? `
               <div class="entry-details" style="margin-top: 4px; margin-bottom: 0;">
-                <span class="entry-detail"><i data-lucide="activity" style="width: 14px; height: 14px;"></i> VO2max: ${tour.vo2max}</span>
+                <span class="entry-detail">${CARD_SVG_ICONS.activity14} VO2max: ${tour.vo2max}</span>
               </div>` : ''}
             </div>
 
             <div class="entry-footer">
               <div class="entry-footer-metrics">
-                <span class="entry-footer-item"><i data-lucide="ruler" style="width: 13px; height: 13px;"></i> ${formatDist(tour.distanz || 0)}</span>
-                <span class="entry-footer-item"><i data-lucide="arrow-up-right" style="width: 13px; height: 13px;"></i> ${formatAscent(tour.aufstieg || 0)}</span>
-                <span class="entry-footer-item"><i data-lucide="clock" style="width: 13px; height: 13px;"></i> ${durationDisplay}</span>
+                <span class="entry-footer-item">${CARD_SVG_ICONS.ruler13} ${formatDist(tour.distanz || 0)}</span>
+                <span class="entry-footer-item">${CARD_SVG_ICONS.arrowUpRight13} ${formatAscent(tour.aufstieg || 0)}</span>
+                <span class="entry-footer-item">${CARD_SVG_ICONS.clock13} ${durationDisplay}</span>
               </div>
             </div>
           </div>
 
           ${hasTrack ? `
           <div class="entry-card-map-wrapper">
-            <div id="${prefix}${tour.id}" class="entry-card-mini-map"></div>
+            <div id="${prefix}${tour.id}" class="entry-card-mini-map">${buildMiniMapSvgPlaceholder(trackPoints)}</div>
           </div>` : ''}
         </div>
       </div>
@@ -22211,19 +22306,137 @@ function refreshTourMiniMaps() {
   });
 }
 
-function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
-  const mapElId = `${prefix}${tourId}`;
+const MAX_MINI_MAP_INSTANCES = 10;
+const miniMapAccessOrder = [];
+const miniMapTrackRegistry = new Map();
+const miniMapVisibleSet = new Set();
+let _miniMapSharedObserver = null;
+
+function buildMiniMapSvgPlaceholder(trackPoints) {
+  if (!Array.isArray(trackPoints) || trackPoints.length < 2) return '';
+  const step = Math.max(1, Math.floor(trackPoints.length / 60));
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  const sampled = [];
+  for (let i = 0; i < trackPoints.length; i += step) {
+    const pt = trackPoints[i];
+    const lat = Array.isArray(pt) ? pt[0] : pt.lat;
+    const lon = Array.isArray(pt) ? pt[1] : pt.lng;
+    if (typeof lat !== 'number' || typeof lon !== 'number' || isNaN(lat) || isNaN(lon)) continue;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+    sampled.push([lat, lon]);
+  }
+  const lastPt = trackPoints[trackPoints.length - 1];
+  if (lastPt) {
+    const lat = Array.isArray(lastPt) ? lastPt[0] : lastPt.lat;
+    const lon = Array.isArray(lastPt) ? lastPt[1] : lastPt.lng;
+    if (typeof lat === 'number' && typeof lon === 'number' && !isNaN(lat) && !isNaN(lon)) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      sampled.push([lat, lon]);
+    }
+  }
+  if (sampled.length < 2) return '';
+  const W = 92, H = 82, pad = 10;
+  const avgLatRad = ((minLat + maxLat) * 0.5) * Math.PI / 180;
+  const cosLat = Math.max(0.2, Math.cos(avgLatRad));
+  const spanLon = Math.max(1e-6, (maxLon - minLon) * cosLat);
+  const spanLat = Math.max(1e-6, maxLat - minLat);
+  const scale = Math.min((W - pad * 2) / spanLon, (H - pad * 2) / spanLat);
+  const offsetX = (W - spanLon * scale) * 0.5;
+  const offsetY = (H - spanLat * scale) * 0.5;
+  const d = sampled.map(([lat, lon], idx) => {
+    const x = (offsetX + (lon - minLon) * cosLat * scale).toFixed(1);
+    const y = (H - (offsetY + (lat - minLat) * scale)).toFixed(1);
+    return `${idx === 0 ? 'M' : 'L'}${x} ${y}`;
+  }).join(' ');
+  return `<svg class="mini-map-svg-preview" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${d}" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function touchMiniMapOrder(mapElId) {
+  const idx = miniMapAccessOrder.indexOf(mapElId);
+  if (idx !== -1) miniMapAccessOrder.splice(idx, 1);
+  miniMapAccessOrder.push(mapElId);
+}
+
+function evictMiniMap(mapElId) {
+  const m = miniMapInstances[mapElId];
+  if (m) {
+    try { m.remove(); } catch (e) {}
+    delete miniMapInstances[mapElId];
+  }
+  const idx = miniMapAccessOrder.indexOf(mapElId);
+  if (idx !== -1) miniMapAccessOrder.splice(idx, 1);
+  if (typeof document !== 'undefined') {
+    const el = document.getElementById(mapElId);
+    if (el) {
+      if (el._leaflet_id) delete el._leaflet_id;
+      const pts = miniMapTrackRegistry.get(mapElId);
+      el.innerHTML = pts ? buildMiniMapSvgPlaceholder(pts) : '';
+    }
+  }
+}
+
+function clearMiniMapsByPrefix(prefix = '') {
+  Object.keys(miniMapInstances).forEach((id) => {
+    if (!prefix || id.startsWith(prefix)) {
+      evictMiniMap(id);
+    }
+  });
+  for (const id of Array.from(miniMapTrackRegistry.keys())) {
+    if (!prefix || id.startsWith(prefix)) {
+      miniMapTrackRegistry.delete(id);
+      miniMapVisibleSet.delete(id);
+    }
+  }
+  if (!prefix && _miniMapSharedObserver) {
+    try { _miniMapSharedObserver.disconnect(); } catch (e) {}
+  }
+}
+
+function getSharedMiniMapObserver() {
+  if (_miniMapSharedObserver || typeof IntersectionObserver === 'undefined') return _miniMapSharedObserver;
+  _miniMapSharedObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const target = entry.target;
+      const id = target && target.id;
+      if (!id) continue;
+      if (entry.isIntersecting) {
+        miniMapVisibleSet.add(id);
+        touchMiniMapOrder(id);
+        const pts = miniMapTrackRegistry.get(id);
+        if (pts && !miniMapInstances[id]) {
+          mountMiniMapInstance(id, pts);
+        }
+      } else {
+        miniMapVisibleSet.delete(id);
+      }
+    }
+  }, { rootMargin: '250px' });
+  return _miniMapSharedObserver;
+}
+
+function mountMiniMapInstance(mapElId, trackPoints) {
   const el = document.getElementById(mapElId);
   if (!el || !trackPoints || trackPoints.length < 2) return;
-
-  // Falls diese Instanz bereits existiert und der Container intakt ist -> nichts tun
   if (miniMapInstances[mapElId] && el._leaflet_id) {
+    touchMiniMapOrder(mapElId);
     return;
   }
 
   const setupMap = () => {
     const curEl = document.getElementById(mapElId);
     if (!curEl) return;
+
+    while (Object.keys(miniMapInstances).length >= MAX_MINI_MAP_INSTANCES) {
+      const candidate = miniMapAccessOrder.find(id => id !== mapElId && !miniMapVisibleSet.has(id)) || miniMapAccessOrder.find(id => id !== mapElId);
+      if (!candidate) break;
+      evictMiniMap(candidate);
+    }
 
     if (miniMapInstances[mapElId]) {
       try { miniMapInstances[mapElId].remove(); } catch(e){}
@@ -22243,7 +22456,11 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
         scrollWheelZoom: false,
         doubleClickZoom: false,
         boxZoom: false,
-        keyboard: false
+        keyboard: false,
+        preferCanvas: true,
+        fadeAnimation: false,
+        zoomAnimation: false,
+        markerZoomAnimation: false
       });
 
       const miniTileUrl = (typeof sportdexEdgeProxyOrigin === 'string' && sportdexEdgeProxyOrigin)
@@ -22256,7 +22473,7 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
         subdomains: miniSubdomains,
         maxZoom: 18,
         maxNativeZoom: 13,
-        keepBuffer: 1
+        keepBuffer: 0
       });
       miniTile.on('tileerror', function(error, tile) {
         if (tile && !tile._hasFallback && error && error.coords) {
@@ -22277,6 +22494,7 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
 
       miniMapInstances[mapElId] = miniMap;
       miniMap._trackPoly = poly;
+      touchMiniMapOrder(mapElId);
 
       const fitTrack = () => {
         if (!miniMap || !poly || !curEl || (typeof document.contains === 'function' && !document.contains(curEl))) return;
@@ -22292,48 +22510,50 @@ function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
       fitTrack();
       if (curEl.clientWidth === 0 || curEl.clientHeight === 0) {
         setTimeout(fitTrack, 60);
-        setTimeout(fitTrack, 200);
       }
     } catch (err) {
-      console.warn("MiniMap Error for tour " + tourId, err);
+      console.warn("MiniMap Error for " + mapElId, err);
     }
   };
 
-  const scheduleVisibleSetup = () => {
-    const curEl = document.getElementById(mapElId);
-    if (!curEl) return;
-    if (curEl.clientWidth > 0 && curEl.clientHeight > 0) {
-      setupMap();
-    } else if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          const cr = entry.contentRect;
-          if (cr && cr.width > 0 && cr.height > 0) {
-            ro.disconnect();
-            setupMap();
-            break;
-          }
-        }
-      });
-      ro.observe(curEl);
-    } else {
-      setTimeout(setupMap, 60);
-    }
-  };
-
-  if (typeof IntersectionObserver !== 'undefined') {
-    const io = new IntersectionObserver((entries) => {
+  if (el.clientWidth > 0 && el.clientHeight > 0) {
+    setupMap();
+  } else if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        if (entry.isIntersecting) {
-          io.disconnect();
-          scheduleVisibleSetup();
+        const cr = entry.contentRect;
+        if (cr && cr.width > 0 && cr.height > 0) {
+          ro.disconnect();
+          setupMap();
           break;
         }
       }
-    }, { rootMargin: '250px' });
-    io.observe(el);
+    });
+    ro.observe(el);
   } else {
-    scheduleVisibleSetup();
+    setTimeout(setupMap, 60);
+  }
+}
+
+function initMiniMapForTour(tourId, trackPoints, prefix = 'card-mini-map-') {
+  const mapElId = `${prefix}${tourId}`;
+  const el = document.getElementById(mapElId);
+  if (!el || !trackPoints || trackPoints.length < 2) return;
+
+  const simplified = (typeof rdpSimplifyTrack === 'function') ? rdpSimplifyTrack(trackPoints, 0.0001) : trackPoints;
+  const pts = (simplified && simplified.length >= 2) ? simplified : trackPoints;
+  miniMapTrackRegistry.set(mapElId, pts);
+
+  if (miniMapInstances[mapElId] && el._leaflet_id) {
+    touchMiniMapOrder(mapElId);
+    return;
+  }
+
+  const obs = getSharedMiniMapObserver();
+  if (obs) {
+    obs.observe(el);
+  } else {
+    mountMiniMapInstance(mapElId, pts);
   }
 }
 
@@ -22342,6 +22562,7 @@ let pendingRenderTours = false;
 let lastTourRenderSignature = null;
 
 async function renderTours() {
+  _toursInitialRendered = true;
   const container = document.getElementById("tours-list");
   if (!container) return;
 
@@ -22400,11 +22621,10 @@ async function renderTours() {
     if (navTourBadge) navTourBadge.textContent = tours.length;
 
     if (!tours.length) {
-      Object.values(miniMapInstances).forEach(m => { try { m.remove(); } catch(e){} });
-      miniMapInstances = {};
+      clearMiniMapsByPrefix('card-mini-map-');
       lastTourRenderSignature = null;
       container.innerHTML = `<div class="empty-state"><i data-lucide="footprints" class="empty-icon" style="width: 48px; height: 48px;"></i><div class="empty-text">Keine Touren erfasst</div></div>`;
-      refreshIcons();
+      refreshIcons(container);
       return;
     }
 
@@ -22450,8 +22670,7 @@ async function renderTours() {
     window._lastTourScrollId = null;
 
     // Nur bei echter Änderung: alte Mini-Maps aufräumen und DOM neu aufbauen
-    Object.values(miniMapInstances).forEach(m => { try { m.remove(); } catch(e){} });
-    miniMapInstances = {};
+    clearMiniMapsByPrefix('card-mini-map-');
     container.innerHTML = "";
 
     const fragment = document.createDocumentFragment();
@@ -22479,20 +22698,14 @@ async function renderTours() {
     };
     restoreTourScroll();
     requestAnimationFrame(restoreTourScroll);
-    setTimeout(restoreTourScroll, 50);
-    setTimeout(restoreTourScroll, 150);
+    setTimeout(restoreTourScroll, 80);
 
-    // Minimaps für alle Touren mit GPS-Track initialisieren
-    // (Dank ResizeObserver in initMiniMapForTour wird echtes Leaflet-Rendern verzögert, bis der Tab sichtbar ist)
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        tours.forEach(tour => {
-          const pts = getTrackLatLngs(tour);
-          if (pts.length > 1) {
-            initMiniMapForTour(tour.id, pts);
-          }
-        });
-      }, 40);
+    // Minimaps für sichtbare Touren über den geteilten Pool-IntersectionObserver registrieren
+    tours.forEach(tour => {
+      const pts = getTrackLatLngs(tour);
+      if (pts.length > 1) {
+        initMiniMapForTour(tour.id, pts);
+      }
     });
   } finally {
     isRenderingTours = false;
@@ -22507,19 +22720,27 @@ async function renderTours() {
     updateStickyHeaders(container);
   }
 
-  refreshIcons();
+  refreshIcons(container);
 }
 
+  let _normalizedKletternArrayRef = null;
 async function getStoredEntries() {
   const entries = await dbGetAll("klettern");
   if (!entries || entries.length === 0) return [];
+  const cachedRef = (typeof _dbStoreCache !== 'undefined') ? _dbStoreCache.get("klettern") : null;
+  if (cachedRef && _normalizedKletternArrayRef === cachedRef) {
+    return entries;
+  }
   if (typeof Grades !== 'undefined' && typeof Grades.normalizeLegacyEntry === 'function') {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       if (!e.original_system || typeof e.canonical_score !== 'number' || isNaN(e.canonical_score) || e.canonical_score === 8.0 || e.canonical_score === 10.0 || (e.original_grade && String(e.original_grade).includes('/'))) {
-        entries[i] = Grades.normalizeLegacyEntry(e);
+        const norm = Grades.normalizeLegacyEntry(e);
+        entries[i] = norm;
+        if (cachedRef && cachedRef[i] === e) cachedRef[i] = norm;
       }
     }
+    if (cachedRef) _normalizedKletternArrayRef = cachedRef;
   }
   return entries;
 }
@@ -23200,7 +23421,22 @@ if (typeof Chart !== 'undefined') {
   Chart.defaults.animation = false;
 }
 
-async function updateStatistics() {
+let statsDirty = true;
+function markStatsDirty() {
+  statsDirty = true;
+}
+function isStatisticsViewActive() {
+  const activeTab = (typeof document !== 'undefined' && document.body && document.body.dataset) ? document.body.dataset.activeTab : '';
+  return !activeTab || activeTab === 'statistiken' || activeTab === 'jahresrueckblick';
+}
+
+async function updateStatistics(options = {}) {
+  const force = !!(options && options.force);
+  if (!force && !isStatisticsViewActive()) {
+    statsDirty = true;
+    return;
+  }
+  statsDirty = false;
   try {
     await updateClimbingStatistics();
   } catch (err) {
@@ -23211,7 +23447,7 @@ async function updateStatistics() {
   } catch (err) {
     console.error("Fehler bei updateTourStatistics:", err);
   }
-  refreshIcons();
+  refreshIcons(typeof document !== 'undefined' ? (document.getElementById('tab-statistiken') || undefined) : undefined);
 }
 
 function animateStatNumber(el, targetVal, duration = 400) {
@@ -25009,13 +25245,26 @@ function renderReviewClimbs(entries) {
 // ==========================================================================
 function updateStickyHeaders(container) {
   if (!container) return;
-  const cRect = container.getBoundingClientRect();
+  if (container.scrollTop <= 4) {
+    const stuckEls = container.querySelectorAll(".month-header-card.is-stuck, .day-header-card.is-stuck");
+    stuckEls.forEach(h => h.classList.remove("is-stuck"));
+    return;
+  }
   const headers = container.querySelectorAll(".month-header-card, .day-header-card");
-  headers.forEach(h => {
-    const hRect = h.getBoundingClientRect();
-    const isStuck = (hRect.top <= cRect.top + 3) && (container.scrollTop > 4);
-    h.classList.toggle("is-stuck", isStuck);
-  });
+  if (!headers.length) return;
+  const cTop = container.getBoundingClientRect().top + 3;
+  // Batch Read -> Write: erst alle Positionen lesen, danach nur geänderte Klassen schreiben (kein Layout-Thrashing)
+  const nextStates = [];
+  for (let i = 0; i < headers.length; i++) {
+    nextStates.push(headers[i].getBoundingClientRect().top <= cTop);
+  }
+  for (let i = 0; i < headers.length; i++) {
+    const h = headers[i];
+    const shouldStick = nextStates[i];
+    if (h.classList.contains("is-stuck") !== shouldStick) {
+      h.classList.toggle("is-stuck", shouldStick);
+    }
+  }
 }
 
 function initStickyHeaderObservers() {
@@ -25038,9 +25287,22 @@ function initStickyHeaderObservers() {
 }
 
 function initHeaderScroll() {
+  const headerEl = document.getElementById("header");
+  if (!headerEl) return;
+  let scrollTicking = false;
+  let lastScrolled = headerEl.classList.contains("scrolled");
   window.addEventListener("scroll", () => {
-    document.getElementById("header")?.classList.toggle("scrolled", window.scrollY > 10);
-  });
+    if (scrollTicking) return;
+    scrollTicking = true;
+    window.requestAnimationFrame(() => {
+      const nextScrolled = window.scrollY > 10;
+      if (nextScrolled !== lastScrolled) {
+        headerEl.classList.toggle("scrolled", nextScrolled);
+        lastScrolled = nextScrolled;
+      }
+      scrollTicking = false;
+    });
+  }, { passive: true });
 }
 
 function initHeaderLogoWave() {
@@ -25986,7 +26248,7 @@ function renderModernDetailGallery(images) {
       sideWrap.style.display = 'none';
       sideWrap.innerHTML = '';
     }
-    mainWrap.innerHTML = `<img src="${src0}" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px; cursor:zoom-in;" title="${title0 || ''}">`;
+    mainWrap.innerHTML = `<img src="${src0}" decoding="async" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px; cursor:zoom-in;" title="${title0 || ''}">`;
     return;
   }
   heroWrap.classList.remove('single-image');
@@ -26008,23 +26270,23 @@ function renderModernDetailGallery(images) {
   if (validImages.length === 2) {
     heroWrap.style.gridTemplateColumns = '1fr 1fr';
     if (sideWrap) sideWrap.style.gridTemplateRows = '1fr';
-    mainWrap.innerHTML = `<img src="${src0}" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px 0 0 16px; cursor:zoom-in;" title="${title0 || ''}">`;
+    mainWrap.innerHTML = `<img src="${src0}" decoding="async" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px 0 0 16px; cursor:zoom-in;" title="${title0 || ''}">`;
     sideWrap.innerHTML = `
       <div class="gallery-side-item" onclick="openLightbox(1, window._currentDetailGalleryImages)" style="height:100%; border-radius: 0 16px 16px 0 !important; overflow: hidden;">
-        <img src="${src1}" alt="${title1 || 'Bild 2'}" style="cursor:zoom-in; border-radius: 0 16px 16px 0 !important;" title="${title1 || ''}">
+        <img src="${src1}" loading="lazy" decoding="async" alt="${title1 || 'Bild 2'}" style="cursor:zoom-in; border-radius: 0 16px 16px 0 !important;" title="${title1 || ''}">
       </div>
     `;
   } else if (validImages.length === 3) {
     // Exakt wie in Vorlage: 1 großes Bild links, 2 übereinander gestapelte Bilder rechts
     heroWrap.style.gridTemplateColumns = '1.85fr 1fr';
     if (sideWrap) sideWrap.style.gridTemplateRows = '1fr 1fr';
-    mainWrap.innerHTML = `<img src="${src0}" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px 0 0 16px; cursor:zoom-in;" title="${title0 || ''}">`;
+    mainWrap.innerHTML = `<img src="${src0}" decoding="async" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px 0 0 16px; cursor:zoom-in;" title="${title0 || ''}">`;
     sideWrap.innerHTML = `
       <div class="gallery-side-item" onclick="openLightbox(1, window._currentDetailGalleryImages)" style="border-radius: 0 16px 0 0 !important; overflow: hidden;">
-        <img src="${src1}" alt="${title1 || 'Bild 2'}" style="cursor:zoom-in; border-radius: 0 16px 0 0 !important;" title="${title1 || ''}">
+        <img src="${src1}" loading="lazy" decoding="async" alt="${title1 || 'Bild 2'}" style="cursor:zoom-in; border-radius: 0 16px 0 0 !important;" title="${title1 || ''}">
       </div>
       <div class="gallery-side-item" onclick="openLightbox(2, window._currentDetailGalleryImages)" style="border-radius: 0 0 16px 0 !important; overflow: hidden;">
-        <img src="${src2}" alt="${title2 || 'Bild 3'}" style="cursor:zoom-in; border-radius: 0 0 16px 0 !important;" title="${title2 || ''}">
+        <img src="${src2}" loading="lazy" decoding="async" alt="${title2 || 'Bild 3'}" style="cursor:zoom-in; border-radius: 0 0 16px 0 !important;" title="${title2 || ''}">
       </div>
     `;
   } else {
@@ -26032,13 +26294,13 @@ function renderModernDetailGallery(images) {
     heroWrap.style.gridTemplateColumns = '1.85fr 1fr';
     if (sideWrap) sideWrap.style.gridTemplateRows = '1fr 1fr';
     const extraCount = validImages.length - 3;
-    mainWrap.innerHTML = `<img src="${src0}" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px 0 0 16px; cursor:zoom-in;" title="${title0 || ''}">`;
+    mainWrap.innerHTML = `<img src="${src0}" decoding="async" alt="${title0 || 'Hauptbild'}" onclick="openLightbox(0, window._currentDetailGalleryImages)" style="width:100%; height:100%; object-fit:cover; border-radius:16px 0 0 16px; cursor:zoom-in;" title="${title0 || ''}">`;
     sideWrap.innerHTML = `
       <div class="gallery-side-item" onclick="openLightbox(1, window._currentDetailGalleryImages)" style="border-radius: 0 16px 0 0 !important; overflow: hidden;">
-        <img src="${src1}" alt="${title1 || 'Bild 2'}" style="cursor:zoom-in; border-radius: 0 16px 0 0 !important;" title="${title1 || ''}">
+        <img src="${src1}" loading="lazy" decoding="async" alt="${title1 || 'Bild 2'}" style="cursor:zoom-in; border-radius: 0 16px 0 0 !important;" title="${title1 || ''}">
       </div>
       <div class="gallery-side-item" onclick="openLightbox(2, window._currentDetailGalleryImages)" style="border-radius: 0 0 16px 0 !important; overflow: hidden;">
-        <img src="${src2}" alt="${title2 || 'Bild 3'}" style="cursor:zoom-in; border-radius: 0 0 16px 0 !important;" title="${title2 || ''}">
+        <img src="${src2}" loading="lazy" decoding="async" alt="${title2 || 'Bild 3'}" style="cursor:zoom-in; border-radius: 0 0 16px 0 !important;" title="${title2 || ''}">
         <div class="gallery-overlay-counter" style="border-radius: 0 0 16px 0 !important; border-bottom-right-radius: 16px !important;">+ ${extraCount}</div>
       </div>
     `;
