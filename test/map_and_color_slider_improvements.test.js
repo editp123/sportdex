@@ -47,4 +47,13 @@ describe('Map and Color Slider Mobile Improvements', () => {
     expect(css).toMatch(/\.sportdex-card-grid\s*\{[^}]*padding:\s*5px 6px;/);
     expect(css).toMatch(/\.sportdex-card-grid\s*\{[^}]*margin:\s*-5px -6px;/);
   });
+
+  it('recenters heatmap when opening Statistics/Touren view while preserving user pan/zoom during active interaction', () => {
+    expect(appJs).toContain('let _recenterHeatmapOnNextOpen = false;');
+    expect(appJs).toContain('function centerHeatmapToCombinedBounds(mapInst)');
+    expect(appJs).toContain('function syncHeatmapViewOnOpen(forceRecenter = false)');
+    expect(appJs).toContain("mapInst.on('dragstart zoomstart boxzoomstart'");
+    expect(appJs).toContain('activeHeatmapRef._sportdexCombinedBounds = combined;');
+    expect(appJs).toContain('activeHeatmapRef._sportdexNeedsInitialCenter = true;');
+  });
 });

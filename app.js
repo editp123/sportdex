@@ -19313,6 +19313,7 @@ if (typeof window !== 'undefined') {
 }
 
 function switchTab(tabId) {
+  const prevActiveTab = document.body?.dataset?.activeTab || '';
   if (typeof window.closeMobileTourAddMenu === 'function') {
     window.closeMobileTourAddMenu();
   }
@@ -19431,12 +19432,16 @@ function switchTab(tabId) {
   }
 
   if (tabId === 'statistiken') {
+    if (prevActiveTab !== 'statistiken') {
+      _recenterHeatmapOnNextOpen = true;
+    }
     if (statsDirty || !difficultyChart) {
       updateStatistics({ force: true });
     }
+    syncHeatmapViewOnOpen(prevActiveTab !== 'statistiken');
     setTimeout(() => {
       if (document.getElementById('touren-statistiken')?.classList.contains('active')) {
-        if (heatmapMap) { try { heatmapMap.invalidateSize({ animate: false }); } catch(e){} } else { renderHeatmap(); }
+        syncHeatmapViewOnOpen(false);
         if (peaksMapInstance) { try { peaksMapInstance.invalidateSize({ animate: false }); } catch(e){} } else { renderPeaksMap(); }
       }
     }, 120);
@@ -22750,6 +22755,7 @@ async function getStoredTours() { return await dbGetAll("touren"); }
 // 21. STATISTIKEN ENGINE
 // ==========================================================================
 function showStatisticsTab(tab) {
+  const wasTourenActive = document.getElementById('touren-statistiken')?.classList.contains('active');
   const buttons = document.querySelectorAll('.statistik-tab-btn');
   const contents = document.querySelectorAll('.statistik-content');
   buttons.forEach(btn => btn.classList.remove('active'));
@@ -22784,8 +22790,9 @@ function showStatisticsTab(tab) {
         updateMobileStatsTimeframeWidth();
       }
     }
+    syncHeatmapViewOnOpen(!wasTourenActive);
     setTimeout(() => {
-      if (heatmapMap) { try { heatmapMap.invalidateSize({ animate: false }); } catch(e){} } else { renderHeatmap(); }
+      syncHeatmapViewOnOpen(false);
       if (peaksMapInstance) { try { peaksMapInstance.invalidateSize({ animate: false }); } catch(e){} } else { renderPeaksMap(); }
     }, 120);
   }
@@ -24035,6 +24042,55 @@ function isContainerIn3DMode(containerId) {
   );
 }
 
+let _recenterHeatmapOnNextOpen = false;
+
+function centerHeatmapToCombinedBounds(mapInst) {
+  if (!mapInst || !mapInst._sportdexCombinedBounds || isContainerIn3DMode('heatmap-map')) return false;
+  const container = mapInst._container;
+  if (!container || container.clientWidth === 0 || container.clientHeight === 0) {
+    mapInst._sportdexNeedsInitialCenter = true;
+    return false;
+  }
+  mapInst._sportdexApplyingBounds = true;
+  try {
+    mapInst.invalidateSize({ animate: false });
+    mapInst.fitBounds(mapInst._sportdexCombinedBounds, { padding: [25, 25], animate: false });
+    mapInst._sportdexNeedsInitialCenter = false;
+  } finally {
+    mapInst._sportdexApplyingBounds = false;
+  }
+  return true;
+}
+
+function syncHeatmapViewOnOpen(forceRecenter = false) {
+  if (forceRecenter) _recenterHeatmapOnNextOpen = true;
+  if (document.body?.dataset?.activeTab !== 'statistiken' || !document.getElementById('touren-statistiken')?.classList.contains('active')) {
+    return;
+  }
+  if (!heatmapMap) {
+    renderHeatmap();
+    return;
+  }
+  if (isContainerIn3DMode('heatmap-map')) {
+    try { active3DMapLibreInstance.resize(); } catch (_) {}
+    _recenterHeatmapOnNextOpen = false;
+    return;
+  }
+  const container = document.getElementById('heatmap-map');
+  if (!container || container.clientWidth === 0 || container.clientHeight === 0) {
+    try { heatmapMap.invalidateSize({ animate: false }); } catch (_) {}
+    return;
+  }
+  if (_recenterHeatmapOnNextOpen || (heatmapMap._sportdexNeedsInitialCenter && !heatmapMap._sportdexUserInteracted)) {
+    heatmapMap._sportdexUserInteracted = false;
+    if (centerHeatmapToCombinedBounds(heatmapMap)) {
+      _recenterHeatmapOnNextOpen = false;
+    }
+  } else {
+    try { heatmapMap.invalidateSize({ animate: false }); } catch (_) {}
+  }
+}
+
 function tryReuseStatsMapInstance(mapInst, container, containerId, emptyState, toolsOverlay, dataSig) {
   if (!mapInst || mapInst._container !== container || mapInst._sportdexDataSig !== dataSig) return false;
   if (emptyState) emptyState.style.display = 'none';
@@ -24044,6 +24100,12 @@ function tryReuseStatsMapInstance(mapInst, container, containerId, emptyState, t
     try { active3DMapLibreInstance.resize(); } catch (_) {}
   } else if (typeof mapInst.invalidateSize === 'function') {
     try { mapInst.invalidateSize({ animate: false }); } catch (_) {}
+    if (containerId === 'heatmap-map' && container.clientWidth > 0 && container.clientHeight > 0 && (_recenterHeatmapOnNextOpen || (mapInst._sportdexNeedsInitialCenter && !mapInst._sportdexUserInteracted))) {
+      mapInst._sportdexUserInteracted = false;
+      if (centerHeatmapToCombinedBounds(mapInst)) {
+        _recenterHeatmapOnNextOpen = false;
+      }
+    }
   }
   return true;
 }
@@ -24064,7 +24126,7 @@ function bindStatsMapUserInteraction(mapInst, dataSig, timeframe) {
   mapInst._sportdexUserInteracted = false;
   mapInst._sportdexApplyingBounds = false;
   if (typeof mapInst.on === 'function') {
-    mapInst.on('dragstart zoomstart', () => {
+    mapInst.on('dragstart zoomstart boxzoomstart', () => {
       if (!mapInst._sportdexApplyingBounds) {
         mapInst._sportdexUserInteracted = true;
       }
@@ -24565,7 +24627,7 @@ async function renderHeatmap(toursToRender = null) {
     return;
   }
 
-  const savedView = captureStatsMapSavedView(heatmapMap, tourTimeframe);
+  const savedView = _recenterHeatmapOnNextOpen ? null : captureStatsMapSavedView(heatmapMap, tourTimeframe);
 
   if (emptyState) emptyState.style.display = 'none';
   container.style.display = 'block';
@@ -24652,28 +24714,28 @@ async function renderHeatmap(toursToRender = null) {
     syncHeatmapArrows();
   }
   
-  if (hasTracks && fits.length > 0 && !activeHeatmapRef._sportdexUserInteracted) {
+  if (hasTracks && fits.length > 0) {
     let combined = fits[0];
     for (let i = 1; i < fits.length; i++) {
       combined.extend(fits[i]);
     }
-    activeHeatmapRef._sportdexApplyingBounds = true;
-    try {
-      activeHeatmapRef.fitBounds(combined, { padding: [25, 25] });
-    } finally {
-      activeHeatmapRef._sportdexApplyingBounds = false;
-    }
-    setTimeout(() => {
-      if (heatmapMap === activeHeatmapRef && !activeHeatmapRef._sportdexUserInteracted && !activeHeatmapRef._popup && !isContainerIn3DMode('heatmap-map')) {
-        activeHeatmapRef._sportdexApplyingBounds = true;
-        try {
-          activeHeatmapRef.invalidateSize({ animate: false });
-          activeHeatmapRef.fitBounds(combined, { padding: [25, 25], animate: false });
-        } finally {
-          activeHeatmapRef._sportdexApplyingBounds = false;
-        }
+    activeHeatmapRef._sportdexCombinedBounds = combined;
+    const isVisibleNow = container.clientWidth > 0 && container.clientHeight > 0;
+    if (!isVisibleNow) {
+      activeHeatmapRef._sportdexNeedsInitialCenter = true;
+    } else if (!activeHeatmapRef._sportdexUserInteracted || _recenterHeatmapOnNextOpen) {
+      activeHeatmapRef._sportdexUserInteracted = false;
+      if (centerHeatmapToCombinedBounds(activeHeatmapRef)) {
+        _recenterHeatmapOnNextOpen = false;
       }
-    }, 120);
+      setTimeout(() => {
+        if (heatmapMap === activeHeatmapRef && !activeHeatmapRef._sportdexUserInteracted && !activeHeatmapRef._popup && !isContainerIn3DMode('heatmap-map')) {
+          if (centerHeatmapToCombinedBounds(activeHeatmapRef)) {
+            _recenterHeatmapOnNextOpen = false;
+          }
+        }
+      }, 120);
+    }
   }
 
   refreshIcons();
