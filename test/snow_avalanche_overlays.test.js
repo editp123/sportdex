@@ -669,9 +669,16 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
   it('keeps snow grid build scripts present and GitHub Actions workflow on Node 24 actions', () => {
     expect(fs.existsSync(path.resolve(__dirname, '../scripts/build-snow-grid.mjs'))).toBe(true);
     expect(fs.existsSync(path.resolve(__dirname, '../scripts/build_snow_europe.py'))).toBe(true);
+    const euPy = fs.readFileSync(path.resolve(__dirname, '../scripts/build_snow_europe.py'), 'utf-8');
+    expect(euPy).toContain('https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p');
+    expect(euPy).toContain('CLAT');
+    expect(euPy).toContain('CLON');
+    expect(euPy).toContain('cKDTree');
     const wf = fs.readFileSync(path.resolve(__dirname, '../.github/workflows/update-snow-grid.yml'), 'utf-8');
     expect(wf).toContain('actions/checkout@v7');
     expect(wf).toContain('actions/setup-node@v7');
     expect(wf).toContain('actions/setup-python@v7');
+    expect(wf).toContain('libaec0');
+    expect(wf).toContain('scipy');
   });
 });

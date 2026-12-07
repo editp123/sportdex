@@ -25,11 +25,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install eccodes, numpy & pillow
+      - name: Install eccodes, numpy, scipy & pillow
         run: |
           sudo apt-get update
-          sudo apt-get install -y libeccodes0 libeccodes-dev
-          pip install --no-cache-dir eccodes numpy pillow
+          sudo apt-get install -y libeccodes0 libeccodes-dev libaec0 libaec-dev
+          pip install --no-cache-dir eccodes numpy scipy pillow
 
       - name: Build Global Snow Grid (NOAA GFS 0.25deg)
         run: node scripts/build-snow-grid.mjs
