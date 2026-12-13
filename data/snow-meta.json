@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-13T21:29:07.729959Z",
+  "updatedAt": "2026-12-13T22:35:48.035402Z",
   "global": {
     "source": "NOAA GFS 0.25deg",
-    "run": "gfs.20261213 12z",
+    "run": "gfs.20261213 18z",
     "file": "data/snow-global.png",
     "width": 1440,
     "height": 721,
