@@ -29,10 +29,9 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
   const knownMatch = appJs.match(/const KNOWN_EAWS_SEASONAL_REGIONS = \[[\s\S]*?\];/);
   const geoBboxMatch = appJs.match(/const GEOSPHERE_SNOWGRID_BBOX = \[[\s\S]*?\];/);
   const noaaBoundsMatch = appJs.match(/const NOAA_NOHRSC_BOUNDS = \[[\s\S]*?\];/);
-  const seBoundsMatch = appJs.match(/const SENORGE_BOUNDS = \[[\s\S]*?\];/);
   const euBboxMatch = appJs.match(/const EUROPE_ICON_EU_BBOX = \[[\s\S]*?\];/);
   const staticCacheMatch = appJs.match(/const SPORTDEX_STATIC_SNOW_CACHE = \{[\s\S]*?\};/);
-  if (!bboxMatch || !knownMatch || !geoBboxMatch || !noaaBoundsMatch || !seBoundsMatch || !euBboxMatch || !staticCacheMatch) {
+  if (!bboxMatch || !knownMatch || !geoBboxMatch || !noaaBoundsMatch || !euBboxMatch || !staticCacheMatch) {
     throw new Error('Overlay constants not found');
   }
 
@@ -42,7 +41,6 @@ function buildOverlaySandbox(mockFetch, extraGlobals = {}) {
     let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
     ${geoBboxMatch[0]}
     ${noaaBoundsMatch[0]}
-    ${seBoundsMatch[0]}
     ${euBboxMatch[0]}
     ${staticCacheMatch[0]}
     const SPORTDEX_SNOW_TTL_MS = 60 * 60 * 1000;
@@ -167,7 +165,7 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       expect(snippet).toContain('maxBoundsViscosity: 1.0');
     }
 
-    // Completely Open-Meteo-free snow overlay backed by unified ICON-EU + NOAA GFS grids & GeoSphere/NOAA/seNorge
+    // Completely Open-Meteo-free snow overlay backed by unified ICON-EU + NOAA GFS grids (+ NOAA NOHRSC in NA); seNorge WMS removed
     expect(appJs).not.toContain('api.open-meteo.com/v1/forecast');
     expect(appJs).not.toContain('MODIS_Terra_L3_Snow_Extent_8Day');
     expect(appJs).not.toContain('OBS_DEU_P1D_SH');
@@ -177,8 +175,16 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(appJs).toContain('data/snow-europe.png');
     expect(appJs).toContain('data/snow-global.png');
     expect(appJs).toContain('snowgrid_cl-v2-1d-1km');
-    expect(appJs).toContain('seNorge_snow/sd/sd_latest.nc');
+    expect(appJs).not.toContain('seNorge_snow/sd/sd_latest.nc');
+    expect(appJs).not.toContain('SENORGE_BOUNDS');
     expect(appJs).toContain('NOHRSC_Snow_Analysis');
+    // Unified data source across zoom levels (no z>=8 GeoSphere jump in 2D/3D snow renderers)
+    const renderTileFn = extractJsFunction(appJs, 'renderSportdexSnowTile');
+    expect(renderTileFn).not.toContain('fetchGeoSphereSnowForBbox');
+    const createSnowLayerFn = extractJsFunction(appJs, 'createSportdexSnowTileLayer');
+    expect(createSnowLayerFn).not.toContain('fetchGeoSphereSnowForBbox');
+    expect(createSnowLayerFn).not.toContain('getCachedGeoSphereSnowForBbox');
+    expect(createSnowLayerFn).not.toContain('seNorge');
     expect(appJs).toContain('data-overlay="snow"');
     expect(appJs).toContain('data-overlay="avalanche"');
     expect(styleCss).toContain('.sportdex-thumb-snow');
@@ -314,6 +320,7 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     const alpineUp = env.computeSnowFromNationalField(null, 2600, null, { cm: pxDecoded.cm, tempC: pxDecoded.tempC, refElev: 2000, maxStationCm: pxDecoded.cm, coverage: 1 }, 0);
     expect(alpineUp && alpineUp[3]).toBeGreaterThan(170);
     expect(env.computeWmsSuppressionMask(45.0, -110.0)).toBeGreaterThan(0.9); // USA uses NOHRSC WMS
+    expect(env.computeWmsSuppressionMask(61.0, 7.0)).toBe(0); // Norway uses unified Data-PNG + DEM (no seNorge WMS)
     expect(env.computeWmsSuppressionMask(28.0, 86.9)).toBe(0); // Himalaya uses global Data-PNG + DEM
     expect(env.computeWmsSuppressionMask(49.15, 20.1)).toBe(0); // High Tatras uses Data-PNG + DEM
 
@@ -418,7 +425,6 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     };
     const geoBboxMatch = appJs.match(/const GEOSPHERE_SNOWGRID_BBOX = \[[\s\S]*?\];/);
     const noaaBoundsMatch = appJs.match(/const NOAA_NOHRSC_BOUNDS = \[[\s\S]*?\];/);
-    const seBoundsMatch = appJs.match(/const SENORGE_BOUNDS = \[[\s\S]*?\];/);
     const euBboxMatch = appJs.match(/const EUROPE_ICON_EU_BBOX = \[[\s\S]*?\];/);
     const staticCacheMatch = appJs.match(/const SPORTDEX_STATIC_SNOW_CACHE = \{[\s\S]*?\};/);
     const viewportCode = `
@@ -428,7 +434,6 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
       let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
       ${geoBboxMatch[0]}
       ${noaaBoundsMatch[0]}
-      ${seBoundsMatch[0]}
       ${euBboxMatch[0]}
       ${staticCacheMatch[0]}
       const SPORTDEX_SNOW_TTL_MS = 60 * 60 * 1000;

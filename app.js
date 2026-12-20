@@ -10003,7 +10003,6 @@ const SPORTDEX_GEOSPHERE_CACHE = new Map();
 let sportdexGeoSphereMetaCache = { ts: 0, timeStr: '', promise: null };
 const GEOSPHERE_SNOWGRID_BBOX = [46.162, 9.395, 49.176, 17.381];
 const NOAA_NOHRSC_BOUNDS = [[24.0, -128.0], [54.0, -64.0]];
-const SENORGE_BOUNDS = [[57.7, 4.0], [71.5, 31.5]];
 const EUROPE_ICON_EU_BBOX = [29.5, -23.5, 70.5, 62.5];
 const SPORTDEX_STATIC_SNOW_CACHE = {
   global: { ts: 0, grid: null, promise: null, failedTs: 0 },
@@ -10731,11 +10730,6 @@ function computeWmsSuppressionMask(lat, lon) {
     const m = Math.min(lat - 23.5, 53.5 - lat, nLon + 126.0, -65.0 - nLon);
     suppress = Math.max(suppress, Math.max(0, Math.min(1, m / 1.5)));
   }
-  // Norwegen: MET Norway seNorge 1km WMS übernimmt nahtlos (innerhalb 58..71N, 4.5..31E)
-  if (lat >= 57.5 && lat <= 71.2 && nLon >= 4.0 && nLon <= 31.2) {
-    const m = Math.min(lat - 57.5, 71.2 - lat, nLon - 4.0, 31.2 - nLon);
-    suppress = Math.max(suppress, Math.max(0, Math.min(1, m / 1.0)));
-  }
   return suppress;
 }
 
@@ -10817,9 +10811,9 @@ async function renderSportdexSnowTile(canvas, coords) {
 
   const maxDemZ = Math.max(0, Math.min(12, Math.floor(z)));
   const demPromise = fetchSportdexDemTile(z, x, y, maxDemZ);
-  const geoPromise = z >= 8 ? fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) : Promise.resolve(null);
+  // Einheitliche Datenquelle (ICON-EU + NOAA GFS + DEM) über alle Zoomstufen verhindert sprunghafte Schneelage-Wechsel bei z=8
   const bgPromise = ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE);
-  const [dem, geoGroup, staticGrids] = await Promise.all([demPromise, geoPromise, bgPromise]);
+  const [dem, staticGrids] = await Promise.all([demPromise, bgPromise]);
   if (canvas._detached) return false;
   if (dem && Number.isFinite(dem.maxElev) && dem.maxElev <= 0.5) return false;
 
@@ -10839,9 +10833,8 @@ async function renderSportdexSnowTile(canvas, coords) {
         const fy = ((dem.subY + vy / 32) / dem.scale) * dem.size - 0.5;
         pxElev = sampleDemElevBilinear(dem.elevs, dem.size, fx, fy);
       }
-      const geoSample = geoGroup ? sampleGeoSphereSpatial(geoGroup, lat, lon) : null;
       const bgSample = sampleCombinedStaticSnowField(staticGrids, lat, lon);
-      const rgba = computeSnowFromNationalField(null, pxElev, geoSample, bgSample);
+      const rgba = computeSnowFromNationalField(null, pxElev, null, bgSample);
       if (rgba) {
         if (rgba[3] > 0) hasSnowPixels = true;
         const idx = vy * 33 + vx;
@@ -11370,7 +11363,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       zIndex: 412,
       opacity: 0.80,
       pane: 'tilePane',
-      attribution: 'Schneehöhe &copy; GeoSphere / DWD / MeteoSwiss / Météo-France / OpenDataHub / seNorge / NOAA',
+      attribution: 'Schneehöhe &copy; DWD / NOAA',
       updateWhenZooming: false
     },
     initialize: function(options) {
@@ -11401,10 +11394,6 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
           {
             url: 'https://mapservices.weather.noaa.gov/raster/services/snow/NOHRSC_Snow_Analysis/MapServer/WMSServer',
             opts: { layers: '3', format: 'image/png', transparent: true, pane: wmsPane, bounds: NOAA_NOHRSC_BOUNDS, minZoom: 3, maxZoom: 14, opacity: wmsOpacity, zIndex: wmsZ }
-          },
-          {
-            url: 'https://thredds.met.no/thredds/wms/senorge/seNorge_snow/sd/sd_latest.nc',
-            opts: { layers: 'snow_depth', styles: 'default-scalar/seq-Blues', COLORSCALERANGE: '2,160', BELOWMINCOLOR: 'transparent', ABOVEMAXCOLOR: 'extend', format: 'image/png', transparent: true, pane: wmsPane, bounds: SENORGE_BOUNDS, minZoom: 3, maxZoom: 13, opacity: wmsOpacity, zIndex: wmsZ }
           }
         ];
         for (const spec of wmsSpecs) {
@@ -11624,17 +11613,13 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         return sampleDemAtWorldTile(tx, ty);
       };
 
-      const paintCurrentState = (geoGroup = null, staticGrids = null) => {
+      const paintCurrentState = (staticGrids = null) => {
         if (!this._canvas || !this._map || token !== this._renderToken) return;
         const activeStatic = staticGrids || getCachedStaticSnowGrids();
         const hasBgData = !!(activeStatic && (activeStatic.global || activeStatic.europe));
-        const activeGeo = geoGroup || (z >= 8 ? getCachedGeoSphereSnowForBbox(
-          sportdexTileToLat(tyMax, z), sportdexTileToLat(tyMin, z),
-          sportdexTileToLon(txMin, z), sportdexTileToLon(txMax, z)
-        ) : null);
         const hasActiveWms = Array.isArray(this._wmsLayers) && this._wmsLayers.length > 0 && z >= 4;
 
-        // Grobes Modell-Raster (alle 4 Gitterzellen) vorab berechnen, danach Gelände & GeoSphere 1km fein auswerten
+        // Grobes Modell-Raster (alle 4 Gitterzellen) vorab berechnen, danach einheitlich mit DEM verfeinern
         const metStep = 4;
         const metCols = Math.ceil(bmpW / metStep) + 1;
         const metRows = Math.ceil(bmpH / metStep) + 1;
@@ -11660,7 +11645,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         const rV = new Uint8Array(nVerts), gV = new Uint8Array(nVerts), bV = new Uint8Array(nVerts), aV = new Uint8Array(nVerts);
         const ratio = metStep; // 4
         const txByVx = new Float64Array(vCols);
-        const lonByVx = (activeGeo || hasActiveWms) ? new Float64Array(vCols) : null;
+        const lonByVx = hasActiveWms ? new Float64Array(vCols) : null;
         for (let vx = 0; vx < vCols; vx++) {
           const bx = Math.min(bmpW - 1, vx * vStep);
           const tx = (worldTopLeft.x + bx * bmpScale) / 256;
@@ -11696,12 +11681,12 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
           };
         };
 
-        if (hasBgData || activeGeo) {
+        if (hasBgData) {
           for (let vy = 0; vy < vRows; vy++) {
             const by = Math.min(bmpH - 1, vy * vStep);
             const ty = (worldTopLeft.y + by * bmpScale) / 256;
             if (ty < 0 || ty > worldScale) continue;
-            const lat = (activeGeo || hasActiveWms) ? sportdexTileToLat(ty, z) : 0;
+            const lat = hasActiveWms ? sportdexTileToLat(ty, z) : 0;
             const mfy = Math.min(metRows - 1, vy / ratio);
             const my0 = Math.floor(mfy), my1 = Math.min(metRows - 1, my0 + 1);
             const mwy = mfy - my0;
@@ -11711,13 +11696,12 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
               const mx0 = Math.floor(mfx), mx1 = Math.min(metCols - 1, mx0 + 1);
               const mwx = mfx - mx0;
 
-              const bgSample = hasBgData ? interpMetaGrid(bgSamples, mx0, mx1, my0, my1, mwx, mwy) : null;
-              if (!bgSample && !activeGeo) continue;
+              const bgSample = interpMetaGrid(bgSamples, mx0, mx1, my0, my1, mwx, mwy);
+              if (!bgSample) continue;
 
               const pxElev = sampleDemAtWorldTile(txByVx[vx], ty);
-              const geoSample = activeGeo ? sampleGeoSphereSpatial(activeGeo, lat, lonByVx[vx]) : null;
               const wmsSuppress = hasActiveWms ? computeWmsSuppressionMask(lat, lonByVx[vx]) : 0;
-              const rgba = computeSnowFromNationalField(null, pxElev, geoSample, bgSample, wmsSuppress);
+              const rgba = computeSnowFromNationalField(null, pxElev, null, bgSample, wmsSuppress);
               if (rgba) {
                 const idx = vy * vCols + vx;
                 rV[idx] = rgba[0]; gV[idx] = rgba[1]; bV[idx] = rgba[2]; aV[idx] = rgba[3];
@@ -11746,19 +11730,15 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       const hadStaticBefore = Boolean(getCachedStaticSnowGrids()?.global) && (
         !sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, EUROPE_ICON_EU_BBOX, 1.0) || Boolean(getCachedStaticSnowGrids()?.europe)
       );
-      const cachedGeoBefore = z >= 8 ? getCachedGeoSphereSnowForBbox(latS, latN, lonW, lonE) : null;
-      paintCurrentState(cachedGeoBefore);
+      paintCurrentState();
 
-      const [geoGroup, staticGrids] = await Promise.all([
-        z >= 8 ? fetchGeoSphereSnowForBbox(latS, latN, lonW, lonE) : Promise.resolve(null),
+      const [staticGrids] = await Promise.all([
         ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE),
         demTasks.length > 0 ? Promise.all(demTasks) : Promise.resolve()
       ]);
       if (token !== this._renderToken || !this._map) return;
-      const geoCountBefore = cachedGeoBefore?.blocks?.length || 0;
-      const geoCountAfter = geoGroup?.blocks?.length || 0;
-      if (demTasks.length > 0 || !hadStaticBefore || geoCountAfter !== geoCountBefore) {
-        paintCurrentState(geoGroup, staticGrids);
+      if (demTasks.length > 0 || !hadStaticBefore) {
+        paintCurrentState(staticGrids);
       }
     }
   });
