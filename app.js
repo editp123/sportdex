@@ -10473,21 +10473,21 @@ function sampleGeoSphereSpatial(spatialOrGroup, lat, lon) {
 
 function snowCmToRgba(cm) {
   if (!Number.isFinite(cm) || cm <= 0.4) return [0, 0, 0, 0];
-  // Farbskala synchron zur Kartenlegende: 2cm (#bae6fd) -> 25cm (#38bdf8) -> 1m (#2563eb) -> 2m+ (#9333ea)
-  if (cm >= 200) return [147, 51, 234, 224];
+  // Kontrastreiche Farbskala synchron zur Kartenlegende: 2cm (#14b8a6) -> 25cm (#6366f1) -> 1m (#a855f7) -> 2m+ (#ec4899)
+  if (cm >= 200) return [236, 72, 153, 232];
   let v0, r0, g0, b0, a0, v1, r1, g1, b1, a1;
   if (cm <= 2.0) {
-    v0 = 0.4; r0 = 186; g0 = 230; b0 = 253; a0 = 0;
-    v1 = 2.0; r1 = 186; g1 = 230; b1 = 253; a1 = 142;
+    v0 = 0.4; r0 = 20; g0 = 184; b0 = 166; a0 = 0;
+    v1 = 2.0; r1 = 20; g1 = 184; b1 = 166; a1 = 168;
   } else if (cm <= 25) {
-    v0 = 2.0; r0 = 186; g0 = 230; b0 = 253; a0 = 142;
-    v1 = 25; r1 = 56; g1 = 189; b1 = 248; a1 = 176;
+    v0 = 2.0; r0 = 20; g0 = 184; b0 = 166; a0 = 168;
+    v1 = 25; r1 = 99; g1 = 102; b1 = 241; a1 = 196;
   } else if (cm <= 100) {
-    v0 = 25; r0 = 56; g0 = 189; b0 = 248; a0 = 176;
-    v1 = 100; r1 = 37; g1 = 99; b1 = 235; a1 = 204;
+    v0 = 25; r0 = 99; g0 = 102; b0 = 241; a0 = 196;
+    v1 = 100; r1 = 168; g1 = 85; b1 = 247; a1 = 216;
   } else {
-    v0 = 100; r0 = 37; g0 = 99; b0 = 235; a0 = 204;
-    v1 = 200; r1 = 147; g1 = 51; b1 = 234; a1 = 224;
+    v0 = 100; r0 = 168; g0 = 85; b0 = 247; a0 = 216;
+    v1 = 200; r1 = 236; g1 = 72; b1 = 153; a1 = 232;
   }
   const t = (cm - v0) / (v1 - v0);
   return [
@@ -11368,7 +11368,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       minZoom: 0,
       maxZoom: 22,
       zIndex: 412,
-      opacity: 0.72,
+      opacity: 0.80,
       pane: 'tilePane',
       attribution: 'Schneehöhe &copy; GeoSphere / DWD / MeteoSwiss / Météo-France / OpenDataHub / seNorge / NOAA',
       updateWhenZooming: false
@@ -11386,7 +11386,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       const canvas = document.createElement('canvas');
       canvas.className = 'sportdex-snow-canvas leaflet-zoom-animated';
       canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;';
-      canvas.style.opacity = String(this.options.opacity ?? 0.72);
+      canvas.style.opacity = String(this.options.opacity ?? 0.80);
       canvas.style.zIndex = String(this.options.zIndex ?? 412);
       this._canvas = canvas;
       const pane = map.getPane(this.options.pane || 'tilePane') || map.getPane('overlayPane');
@@ -11395,7 +11395,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       this._wmsLayers = [];
       if (L.tileLayer && typeof L.tileLayer.wms === 'function') {
         const wmsPane = this.options.pane || 'tilePane';
-        const wmsOpacity = this.options.opacity ?? 0.72;
+        const wmsOpacity = this.options.opacity ?? 0.80;
         const wmsZ = Math.max(1, (Number(this.options.zIndex) || 412) - 1);
         const wmsSpecs = [
           {
@@ -12548,7 +12548,7 @@ function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive =
           id: '3d-snow-layer',
           type: 'raster',
           source: '3d-snow-source',
-          paint: { 'raster-opacity': 0.78, 'raster-fade-duration': 0 }
+          paint: { 'raster-opacity': 0.84, 'raster-fade-duration': 0 }
         }, beforeLayer);
       } catch(e){}
     }
@@ -12834,10 +12834,10 @@ function addSportdexLayerControl(map, options = {}) {
                     <span>2cm</span><span>25cm</span><span>1m</span><span>2m+</span>
                   </div>
                   <div class="sportdex-slope-gradient-bar">
-                    <span style="background: #bae6fd;"></span>
-                    <span style="background: #38bdf8;"></span>
-                    <span style="background: #2563eb;"></span>
-                    <span style="background: #9333ea;"></span>
+                    <span style="background: #14b8a6;"></span>
+                    <span style="background: #6366f1;"></span>
+                    <span style="background: #a855f7;"></span>
+                    <span style="background: #ec4899;"></span>
                   </div>
                 </div>
               </button>

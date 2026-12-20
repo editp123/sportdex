@@ -278,6 +278,15 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     });
     expect(env.snowCmToRgba(0)[3]).toBe(0);
     expect(env.snowCmToRgba(10)[3]).toBeGreaterThan(150);
+    // High-contrast snow palette synchronized with legend (#14b8a6 -> #6366f1 -> #a855f7 -> #ec4899)
+    expect(env.snowCmToRgba(2)).toEqual([20, 184, 166, 168]);
+    expect(env.snowCmToRgba(25)).toEqual([99, 102, 241, 196]);
+    expect(env.snowCmToRgba(100)).toEqual([168, 85, 247, 216]);
+    expect(env.snowCmToRgba(250)).toEqual([236, 72, 153, 232]);
+    expect(appJs).toContain('<span style="background: #14b8a6;"></span>');
+    expect(appJs).toContain('<span style="background: #6366f1;"></span>');
+    expect(appJs).toContain('<span style="background: #a855f7;"></span>');
+    expect(appJs).toContain('<span style="background: #ec4899;"></span>');
 
     // Unified model (no external station networks or Open-Meteo) + DEM valley preservation
     expect(fetchCalls.some(u => u.includes('open-meteo'))).toBe(false);
