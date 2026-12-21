@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-20T20:55:44.259579Z",
+  "updatedAt": "2026-12-21T00:02:30.539633Z",
   "global": {
     "source": "NOAA GFS 0.25deg",
-    "run": "gfs.20261220 12z",
+    "run": "gfs.20261220 18z",
     "file": "data/snow-global.png",
     "width": 1440,
     "height": 721,
@@ -13,7 +13,7 @@
   },
   "europe": {
     "source": "DWD ICON-EU 7km",
-    "run": "20261220 18z",
+    "run": "20261220 21z",
     "file": "data/snow-europe.png",
     "width": 1377,
     "height": 657,
