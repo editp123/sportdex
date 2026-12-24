@@ -42,4 +42,28 @@ describe('Jahresrückblick Rankings: Mobile Font Sizes & Desktop Scrollbar', () 
     expect(css).toMatch(/\.header\s*\{[\s\S]*?padding-right:\s*calc\(32px\s*\+\s*var\(--desktop-scrollbar-offset,\s*0px\)\);/);
     expect(css).not.toMatch(/html\s*\{[^}]*scrollbar-gutter:\s*stable;/);
   });
+
+  it('Mobile & iPad Jahresrückblick uses non-scrollable layout with mutually exclusive accordion (peaks open by default) and unclipped Top 10', () => {
+    const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+
+    // Markup: both cards are accordions, peaks is expanded by default, climbs is collapsed
+    expect(html).toContain('review-highlights-grid');
+    expect(html).toContain('review-rankings-grid');
+    expect(html).toMatch(/class="chart-container review-accordion-card is-open"\s+data-review-accordion="peaks"/);
+    expect(html).toMatch(/class="chart-container review-accordion-card"\s+data-review-accordion="climbs"/);
+    expect(html).toContain("toggleReviewRankingAccordion('peaks')");
+    expect(html).toContain("toggleReviewRankingAccordion('climbs')");
+
+    // JS: scroll-lock class + active touchmove prevention + mutually exclusive toggle
+    expect(appJs).toContain("document.body.classList.toggle('review-locked-layout'");
+    expect(appJs).toContain('function toggleReviewRankingAccordion(section)');
+    expect(appJs).toContain("otherCard.classList.remove('is-open')");
+    expect(appJs).toMatch(/document\.addEventListener\('touchmove'[\s\S]*?jahresrueckblick[\s\S]*?passive:\s*false/);
+
+    // CSS: no scroll + unclipped Top 10 + compact spacing + later mobile padding rule does not override review lock
+    expect(css).toMatch(/html\.review-locked-layout\s*\{[\s\S]*?overflow:\s*hidden\s*!important;/);
+    expect(css).toMatch(/#tab-jahresrueckblick\s+\.review-accordion-card:not\(\.is-open\)\s*>\s*\.peaks-ranking\s*\{[^}]*display:\s*none\s*!important;/);
+    expect(css).toMatch(/#tab-jahresrueckblick\s+\.review-accordion-card\.is-open\s*>\s*\.peaks-ranking\s*\{[\s\S]*?height:\s*auto\s*!important;[\s\S]*?max-height:\s*none\s*!important;[\s\S]*?overflow:\s*visible\s*!important;/);
+    expect(css).toMatch(/body:not\(\.protocol-locked-layout\):not\(\.review-locked-layout\)\s+\.main-layout/);
+  });
 });

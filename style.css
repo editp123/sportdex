@@ -7637,6 +7637,23 @@ body.light-theme .review-hero-sub {
   color: #475569 !important;
 }
 
+.review-rankings-grid {
+  margin-top: 24px;
+}
+
+.review-accordion-chevron {
+  display: none;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-muted, #94a3b8);
+  transition: transform 0.2s ease;
+}
+
+body.light-theme .review-accordion-chevron {
+  color: #475569;
+}
+
 .review-year-control {
   display: flex;
   align-items: center;
@@ -8905,6 +8922,396 @@ body.light-theme .peak-ranking-height {
     max-width: 100% !important;
     box-sizing: border-box !important;
     overflow-x: hidden !important;
+  }
+
+  /* ==========================================================================
+     JAHRESRÜCKBLICK (Mobil & iPad): Kein Scrollen, kompakte Abstände,
+     Accordion für Gipfel/Klettereien (Standard: Gipfel offen) & alle Top 10
+     ========================================================================== */
+  html.review-locked-layout {
+    height: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+
+  body.review-locked-layout,
+  body.is-mobile-screen[data-active-tab="jahresrueckblick"],
+  body.is-ipad-screen[data-active-tab="jahresrueckblick"],
+  body[data-active-tab="jahresrueckblick"] {
+    height: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+    position: relative !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    touch-action: manipulation !important;
+  }
+
+  body.review-locked-layout .main-layout,
+  body[data-active-tab="jahresrueckblick"] .main-layout {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 4px 10px !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+    touch-action: manipulation !important;
+  }
+
+  body.is-ipad-screen[data-active-tab="jahresrueckblick"] .main-layout {
+    padding: max(44px, calc(20px + env(safe-area-inset-top, 0px))) 12px 6px 12px !important;
+  }
+
+  body[data-active-tab="jahresrueckblick"] .mobile-review-header {
+    position: relative !important;
+    top: 0 !important;
+    flex-shrink: 0 !important;
+    margin-bottom: 6px !important;
+  }
+
+  body[data-active-tab="jahresrueckblick"] .mobile-review-bar {
+    min-height: 38px !important;
+    padding: 3px 8px !important;
+  }
+
+  #tab-jahresrueckblick,
+  #tab-jahresrueckblick.active {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+    gap: 6px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    touch-action: manipulation !important;
+  }
+
+  #tab-jahresrueckblick:not(.active) {
+    display: none !important;
+  }
+
+  #tab-jahresrueckblick .stat-summary {
+    flex-shrink: 0 !important;
+    padding: 7px 10px !important;
+    gap: 4px 12px !important;
+    margin-bottom: 0 !important;
+  }
+
+  #tab-jahresrueckblick .stat-card-value {
+    font-size: 19px !important;
+    line-height: 1.1 !important;
+  }
+
+  #tab-jahresrueckblick .stat-card-label {
+    font-size: 9.5px !important;
+    margin-bottom: 1px !important;
+    line-height: 1.1 !important;
+  }
+
+  #tab-jahresrueckblick .review-highlights-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+  }
+
+  #tab-jahresrueckblick .review-highlights-grid > .chart-container:first-child {
+    flex: 0 0 auto !important;
+    padding: 6px 8px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+  }
+
+  #tab-jahresrueckblick .review-highlights-grid > .chart-container:last-child {
+    flex: 1 1 0 !important;
+    min-height: 92px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 6px 8px 4px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+  }
+
+  #tab-jahresrueckblick .chart-header-row {
+    margin-bottom: 4px !important;
+    padding-bottom: 4px !important;
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+  }
+
+  #tab-jahresrueckblick .chart-header-row h3 {
+    font-size: 13px !important;
+    line-height: 1.15 !important;
+  }
+
+  #tab-jahresrueckblick .review-highlights-list {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    scrollbar-gutter: auto !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-card {
+    padding: 3px 2px !important;
+    gap: 8px !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-card:last-child {
+    border-bottom: none !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-icon {
+    flex: 0 0 26px !important;
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 7px !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-icon svg,
+  #tab-jahresrueckblick .review-highlight-icon i {
+    width: 15px !important;
+    height: 15px !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-title {
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-desc {
+    font-size: 10.5px !important;
+    line-height: 1.15 !important;
+    margin-top: 0 !important;
+  }
+
+  #tab-jahresrueckblick .review-highlight-val {
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+  }
+
+  #tab-jahresrueckblick .chart-canvas-wrapper {
+    flex: 1 1 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 56px !important;
+    overflow: hidden !important;
+    touch-action: manipulation !important;
+  }
+
+  #tab-jahresrueckblick canvas {
+    touch-action: manipulation !important;
+  }
+
+  #tab-jahresrueckblick .review-rankings-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  #tab-jahresrueckblick .review-accordion-card {
+    flex: 0 0 auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+  }
+
+  #tab-jahresrueckblick .review-accordion-header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 7px 10px !important;
+    margin: 0 !important;
+    border-bottom: none !important;
+    cursor: pointer !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+    touch-action: manipulation !important;
+  }
+
+  #tab-jahresrueckblick .review-accordion-card.is-open .review-accordion-header {
+    padding-bottom: 5px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  }
+
+  body.light-theme #tab-jahresrueckblick .review-accordion-card.is-open .review-accordion-header {
+    border-bottom-color: rgba(0, 0, 0, 0.07) !important;
+  }
+
+  #tab-jahresrueckblick .review-accordion-chevron {
+    display: block !important;
+  }
+
+  #tab-jahresrueckblick .review-accordion-card.is-open .review-accordion-chevron {
+    transform: rotate(180deg);
+  }
+
+  #tab-jahresrueckblick .review-accordion-card:not(.is-open) > .peaks-ranking {
+    display: none !important;
+  }
+
+  #tab-jahresrueckblick .review-accordion-card.is-open > .peaks-ranking {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    scrollbar-gutter: auto !important;
+    padding: 0 8px 3px !important;
+  }
+
+  #tab-jahresrueckblick .peaks-ranking-header {
+    position: static !important;
+    font-size: 10px !important;
+    padding: 4px 3px 3px !important;
+  }
+
+  #tab-jahresrueckblick .peak-ranking-item {
+    padding: 2.5px 3px !important;
+    line-height: 1.15 !important;
+  }
+
+  #tab-jahresrueckblick .peak-ranking-position,
+  #tab-jahresrueckblick .peak-ranking-name,
+  #tab-jahresrueckblick .peak-ranking-height {
+    font-size: 12.5px !important;
+    line-height: 1.2 !important;
+  }
+
+  #tab-jahresrueckblick .peak-ranking-mountain {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+  }
+
+  #tab-jahresrueckblick .empty-state {
+    padding: 10px 8px !important;
+  }
+
+  /* Kompaktere Höhenanpassung für kleinere Smartphones (z. B. 667–760px Höhe) */
+  @media (max-height: 760px) {
+    body[data-active-tab="jahresrueckblick"] .main-layout {
+      padding-top: calc(4px + env(safe-area-inset-top, 0px)) !important;
+      padding-bottom: 2px !important;
+    }
+
+    body[data-active-tab="jahresrueckblick"] .mobile-review-header {
+      margin-bottom: 4px !important;
+    }
+
+    body[data-active-tab="jahresrueckblick"] .mobile-review-bar {
+      min-height: 34px !important;
+      padding: 2px 8px !important;
+    }
+
+    #tab-jahresrueckblick.active,
+    #tab-jahresrueckblick .review-highlights-grid,
+    #tab-jahresrueckblick .review-rankings-grid {
+      gap: 4px !important;
+    }
+
+    #tab-jahresrueckblick .stat-summary {
+      padding: 5px 8px !important;
+      gap: 2px 10px !important;
+    }
+
+    #tab-jahresrueckblick .stat-card-value {
+      font-size: 17px !important;
+    }
+
+    #tab-jahresrueckblick .stat-card-label {
+      font-size: 8.5px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlight-card {
+      padding: 2px 2px !important;
+      gap: 6px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlight-icon {
+      flex: 0 0 22px !important;
+      width: 22px !important;
+      height: 22px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlight-title {
+      font-size: 11px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlight-desc {
+      font-size: 9.5px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlight-val {
+      font-size: 11px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlights-grid > .chart-container:first-child {
+      padding: 4px 7px !important;
+    }
+
+    #tab-jahresrueckblick .review-highlights-grid > .chart-container:last-child {
+      min-height: 100px !important;
+      padding: 3px 7px 2px !important;
+    }
+
+    #tab-jahresrueckblick .chart-header-row {
+      margin-bottom: 2px !important;
+      padding-bottom: 2px !important;
+    }
+
+    #tab-jahresrueckblick .chart-header-row h3 {
+      font-size: 11.5px !important;
+    }
+
+    #tab-jahresrueckblick .review-accordion-header {
+      padding: 4px 8px !important;
+    }
+
+    #tab-jahresrueckblick .peaks-ranking-header {
+      padding: 2px 2px 2px !important;
+      font-size: 9.5px !important;
+    }
+
+    #tab-jahresrueckblick .peak-ranking-item {
+      padding: 1px 2px !important;
+    }
+
+    #tab-jahresrueckblick .peak-ranking-position,
+    #tab-jahresrueckblick .peak-ranking-name,
+    #tab-jahresrueckblick .peak-ranking-height {
+      font-size: 11px !important;
+      line-height: 1.12 !important;
+    }
+
+    #tab-jahresrueckblick .peak-ranking-mountain {
+      font-size: 9.5px !important;
+      line-height: 1.12 !important;
+    }
   }
 
   .peaks-ranking-header,
@@ -13412,7 +13819,7 @@ body.light-theme .peak-ranking-height {
     font-size: 16.5px !important;
   }
 
-  body:not(.protocol-locked-layout) .main-layout {
+  body:not(.protocol-locked-layout):not(.review-locked-layout) .main-layout {
     padding: 8px 8px calc(74px + env(safe-area-inset-bottom, 12px)) 8px !important;
   }
 
