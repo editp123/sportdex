@@ -18869,3 +18869,122 @@ body.light-theme .peak-map-popup.peak-3d-popup .maplibregl-popup-close-button:ho
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   ECHTES SCROLLBAR-AUSBLENDEN AUF MOBILGERÄTEN & IPAD (iOS / Android / PWA)
+   iOS Safari & Android Chrome zeichnen bei Root-Scrolling (html/body) trotz
+   scrollbar-width:none einen nativen Scrollbalken. Durch Scrollen innerhalb
+   von .main-layout greift das Ausblenden in allen mobilen Browsern zuverlässig.
+   ========================================================================== */
+html.is-mobile-screen,
+html.is-ipad-screen,
+body.is-mobile-screen,
+body.is-ipad-screen,
+body.is-mobile-screen *,
+body.is-ipad-screen * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  scrollbar-gutter: auto !important;
+}
+
+html.is-mobile-screen::-webkit-scrollbar,
+html.is-ipad-screen::-webkit-scrollbar,
+body.is-mobile-screen::-webkit-scrollbar,
+body.is-ipad-screen::-webkit-scrollbar,
+body.is-mobile-screen *::-webkit-scrollbar,
+body.is-ipad-screen *::-webkit-scrollbar,
+html.is-mobile-screen::-webkit-scrollbar-thumb,
+html.is-ipad-screen::-webkit-scrollbar-thumb,
+body.is-mobile-screen *::-webkit-scrollbar-thumb,
+body.is-ipad-screen *::-webkit-scrollbar-thumb,
+body.is-mobile-screen *::-webkit-scrollbar-track,
+body.is-ipad-screen *::-webkit-scrollbar-track {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+@media (max-width: 768px) {
+  html,
+  body,
+  body * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+    scrollbar-gutter: auto !important;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  body *::-webkit-scrollbar,
+  body *::-webkit-scrollbar-thumb,
+  body *::-webkit-scrollbar-track,
+  body *::-webkit-scrollbar-corner {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    background: transparent !important;
+  }
+
+  html,
+  html:not(.protocol-locked-layout),
+  body,
+  body:not(.protocol-locked-layout),
+  body[data-active-tab="statistiken"],
+  body[data-active-tab="jahresrueckblick"],
+  body[data-active-tab="einstellungen"] {
+    height: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    min-height: 100dvh !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+    position: relative !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html body:not(.protocol-locked-layout) .main-layout,
+  html body[data-active-tab="statistiken"] .main-layout,
+  html body[data-active-tab="jahresrueckblick"] .main-layout,
+  html body[data-active-tab="einstellungen"] .main-layout {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior-y: contain !important;
+    touch-action: pan-y pinch-zoom !important;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    padding-bottom: 20px !important;
+    box-sizing: border-box !important;
+    scrollbar-width: none !important;
+    scrollbar-gutter: auto !important;
+    -ms-overflow-style: none !important;
+  }
+
+  html body.is-ipad-screen:not(.protocol-locked-layout) .main-layout,
+  html body.is-ipad-screen[data-active-tab="statistiken"] .main-layout,
+  html body.is-ipad-screen[data-active-tab="jahresrueckblick"] .main-layout,
+  html body.is-ipad-screen[data-active-tab="einstellungen"] .main-layout {
+    padding-top: max(52px, calc(24px + env(safe-area-inset-top, 0px))) !important;
+  }
+
+  html body:not(.protocol-locked-layout) #tab-statistiken,
+  html body:not(.protocol-locked-layout) #tab-jahresrueckblick,
+  html body:not(.protocol-locked-layout) #tab-einstellungen,
+  html body:not(.protocol-locked-layout) #tab-statistiken.active,
+  html body:not(.protocol-locked-layout) #tab-jahresrueckblick.active,
+  html body:not(.protocol-locked-layout) #tab-einstellungen.active {
+    min-height: 0 !important;
+  }
+}

@@ -19588,6 +19588,8 @@ function switchTab(tabId) {
   const targetContent = document.getElementById(`tab-${tabId}`);
   if (targetContent) targetContent.classList.add('active');
   window.scrollTo(0, 0);
+  const mainLayoutEl = document.querySelector('.main-layout');
+  if (mainLayoutEl) mainLayoutEl.scrollTop = 0;
   updateDesktopHeaderScrollbarCompensate();
 
   // Aktiven Tab am body setzen (für CSS-Selektoren)

@@ -61,10 +61,12 @@ describe('Jahresrückblick Rankings: Mobile Font Sizes & Desktop Scrollbar', () 
     expect(appJs).not.toContain("otherCard.classList.remove('is-open')");
     expect(appJs).not.toMatch(/document\.addEventListener\('touchmove'[\s\S]{0,400}jahresrueckblick[\s\S]{0,400}passive:\s*false/);
 
-    // CSS: global hidden scrollbars on mobile & iPad + larger gaps (18px mobile / 20px iPad) + unclipped Top 10
+    // CSS: global hidden scrollbars on mobile & iPad + inner .main-layout scroll container (prevents native iOS/Android root scrollbar)
     expect(css).toMatch(/html\.is-ipad-screen[\s\S]*?scrollbar-width:\s*none\s*!important;/);
     expect(css).toMatch(/@media\s*\(max-width:\s*768px\)[\s\S]*?body\s*\*\s*\{[^}]*scrollbar-width:\s*none\s*!important;/);
     expect(css).toMatch(/@media\s*\(max-width:\s*768px\)[\s\S]*?body\s*\*::-webkit-scrollbar\s*\{[^}]*display:\s*none\s*!important;/);
+    expect(css).toMatch(/html\s+body:not\(\.protocol-locked-layout\)\s+\.main-layout[\s\S]*?overflow-y:\s*auto\s*!important;/);
+    expect(css).toMatch(/html\s+body:not\(\.protocol-locked-layout\)\s+\.main-layout[\s\S]*?scrollbar-width:\s*none\s*!important;/);
     expect(css).not.toContain('html.review-locked-layout');
     expect(css).toMatch(/#tab-jahresrueckblick\.active\s*\{[^}]*gap:\s*18px\s*!important;/);
     expect(css).toMatch(/body\.is-ipad-screen\s+#tab-jahresrueckblick\.active\s*\{[^}]*gap:\s*20px\s*!important;/);
