@@ -11421,8 +11421,12 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
       L.Util.setOptions(this, options);
       this._renderToken = 0;
       this._debounceTimer = null;
+      this._moveRaf = null;
+      this._lastMovePaintTs = 0;
       this._paintedZoom = null;
       this._paintedTopLeftLatLng = null;
+      this._paintedCssW = 0;
+      this._paintedCssH = 0;
       this._wmsLayers = [];
     },
     onAdd: function(map) {
@@ -11456,15 +11460,48 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         }
       }
 
+      this._onMove = () => {
+        if (!this._map || !this._canvas || this._paintedZoom === null) return;
+        const map = this._map;
+        const z = map.getZoom();
+        if (z !== this._paintedZoom || !this._paintedTopLeftLatLng) return;
+        // Nur sofort aus dem RAM nachzeichnen, wenn sich der Viewport dem Rand des vorgerenderten Canvas nähert
+        const sz = map.getSize();
+        if (!sz || sz.x <= 0 || sz.y <= 0) return;
+        const tlLayer = map.latLngToLayerPoint(this._paintedTopLeftLatLng);
+        const vpTopLeft = map.containerPointToLayerPoint(L.point(0, 0));
+        const vpBottomRight = map.containerPointToLayerPoint(L.point(sz.x, sz.y));
+        const margin = Math.round(Math.min(sz.x, sz.y) * 0.14);
+        const nearEdge = (vpTopLeft.x - tlLayer.x) < margin ||
+                         (vpTopLeft.y - tlLayer.y) < margin ||
+                         ((tlLayer.x + this._paintedCssW) - vpBottomRight.x) < margin ||
+                         ((tlLayer.y + this._paintedCssH) - vpBottomRight.y) < margin;
+        if (!nearEdge) return;
+        const now = Date.now();
+        if (now - this._lastMovePaintTs < 90 || this._moveRaf) return;
+        const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+        this._moveRaf = raf(() => {
+          this._moveRaf = null;
+          if (!this._map) return;
+          this._lastMovePaintTs = Date.now();
+          this._scheduleRender(true, true);
+        });
+      };
       this._onMoveEnd = () => {
         if (!this._map) return;
+        if (this._moveRaf) {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._moveRaf);
+          else clearTimeout(this._moveRaf);
+          this._moveRaf = null;
+        }
         const zoomChanged = this._paintedZoom !== null && this._map.getZoom() !== this._paintedZoom;
-        this._scheduleRender(zoomChanged);
+        this._scheduleRender(zoomChanged, false);
       };
       this._onZoom = () => {
         if (this._map) this._applyTransform(this._map.getCenter(), this._map.getZoom());
       };
-      this._onResize = () => this._scheduleRender(true);
+      this._onResize = () => this._scheduleRender(true, false);
+      map.on('move', this._onMove);
       map.on('moveend viewreset', this._onMoveEnd);
       map.on('zoom', this._onZoom);
       map.on('resize', this._onResize);
@@ -11480,6 +11517,12 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
     onRemove: function(map) {
       this._renderToken++;
       if (this._debounceTimer) { clearTimeout(this._debounceTimer); this._debounceTimer = null; }
+      if (this._moveRaf) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._moveRaf);
+        else clearTimeout(this._moveRaf);
+        this._moveRaf = null;
+      }
+      map.off('move', this._onMove);
       map.off('moveend viewreset', this._onMoveEnd);
       map.off('zoom', this._onZoom);
       map.off('resize', this._onResize);
@@ -11540,20 +11583,20 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
     _onZoomAnim: function(e) {
       this._applyTransform(e.center, e.zoom);
     },
-    _scheduleRender: function(immediate) {
+    _scheduleRender: function(immediate, skipNetwork = false) {
       if (this._debounceTimer) { clearTimeout(this._debounceTimer); this._debounceTimer = null; }
       const token = ++this._renderToken;
       if (immediate) {
-        this._renderViewport(token);
+        this._renderViewport(token, skipNetwork);
       } else {
         const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
         this._debounceTimer = raf(() => {
           this._debounceTimer = null;
-          this._renderViewport(token);
+          this._renderViewport(token, skipNetwork);
         });
       }
     },
-    _renderViewport: async function(token) {
+    _renderViewport: async function(token, skipNetwork = false) {
       const map = this._map;
       const canvas = this._canvas;
       if (!map || !canvas || token !== this._renderToken) return;
@@ -11567,13 +11610,14 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         return;
       }
 
-      const padFrac = z <= 7 ? 0.08 : 0.14;
+      // Großzügiger Puffer verhindert harte Schnittkanten beim Verschieben; beim Ziehen gröberes Raster für sofortige Anzeige
+      const padFrac = skipNetwork ? 0.35 : (z <= 7 ? 0.40 : 0.45);
       const padX = Math.round(sz.x * padFrac);
       const padY = Math.round(sz.y * padFrac);
       const cssW = sz.x + 2 * padX;
       const cssH = sz.y + 2 * padY;
-      // 1:1 Gitter-Auflösung (entspricht vStep=2 bei bmpScale=2) -> GPU übernimmt bilineares Upscaling ohne JS-Pixel-Schleife
-      const bmpScale = 4;
+      // 1:1 Gitter-Auflösung -> GPU übernimmt bilineares Upscaling ohne JS-Pixel-Schleife
+      const bmpScale = skipNetwork ? 6 : 4;
       const bmpW = Math.max(16, Math.ceil(cssW / bmpScale));
       const bmpH = Math.max(16, Math.ceil(cssH / bmpScale));
       const vStep = 1;
@@ -11612,11 +11656,13 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
             continue;
           }
           demMap.set(dk, null);
-          demTasks.push(
-            fetchRawDemTile(demZ, demX, dty).then(res => {
-              if (res && res.elevs) demMap.set(dk, res);
-            }).catch(() => {})
-          );
+          if (!skipNetwork) {
+            demTasks.push(
+              fetchRawDemTile(demZ, demX, dty).then(res => {
+                if (res && res.elevs) demMap.set(dk, res);
+              }).catch(() => {})
+            );
+          }
         }
       }
 
@@ -11770,6 +11816,8 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         L.DomUtil.setPosition(canvas, layerTopLeft);
         this._paintedZoom = z;
         this._paintedTopLeftLatLng = topLeftLatLng;
+        this._paintedCssW = cssW;
+        this._paintedCssH = cssH;
         fillImageDataFromVertexGrid(canvas, bmpW, bmpH, vStep, vCols, vRows, rV, gV, bV, aV);
       };
 
@@ -11782,6 +11830,7 @@ function createSportdexSnowTileLayer(baseOpts = {}) {
         !sportdexSnowBboxesOverlap(latS, latN, lonW, lonE, EUROPE_ICON_EU_BBOX, 1.0) || Boolean(getCachedStaticSnowGrids()?.europe)
       );
       paintCurrentState();
+      if (skipNetwork) return;
 
       const [staticGrids] = await Promise.all([
         ensureStaticSnowGridsForBbox(latS, latN, lonW, lonE),
@@ -11815,7 +11864,18 @@ function createSportdexAvalancheLayer() {
   const syncBulletins = (map) => {
     if (!map) return;
     const b = map.getBounds();
-    const boundsObj = b ? { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } : null;
+    let boundsObj = null;
+    if (b) {
+      const s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
+      const padLat = (n - s) * 0.25;
+      const padLon = (e - w) * 0.25;
+      boundsObj = {
+        north: Math.min(90, n + padLat),
+        south: Math.max(-90, s - padLat),
+        east: Math.min(180, e + padLon),
+        west: Math.max(-180, w - padLon)
+      };
+    }
     fetchWorldwideAvalancheBulletins(boundsObj).then(geo => {
       if (!map.hasLayer(bulletinLayer)) return;
       const nextSig = geo && typeof geo._sportdexSig === 'string' ? geo._sportdexSig : null;
@@ -11830,7 +11890,7 @@ function createSportdexAvalancheLayer() {
   const onMapMove = (e) => {
     const m = (e && e.target) || bulletinLayer._map;
     if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => syncBulletins(m), 220);
+    syncTimer = setTimeout(() => syncBulletins(m), 60);
   };
 
   bulletinLayer.on('add', () => {
@@ -11919,10 +11979,10 @@ function createSportdexTileLayers(overrides = {}) {
   if (!LayerClass) return null;
 
   const defaultOpts = {
-    keepBuffer: 2,             // Optimaler Puffer: Spart unnötige Offscreen-Requests bei schnellem Schwenken
+    keepBuffer: 2,             // Basis-Puffer für Hintergrundkarten
     updateWhenIdle: false,     // Lädt beim Ziehen sichtbar nach
     updateWhenZooming: false,  // Blockiert nicht die 6 Verbindungen durch Zwischen-Zoomstufen (CSS skaliert flüssig)
-    updateInterval: 80,        // Reaktives Nachladen
+    updateInterval: 50,        // Schnelleres Nachladen beim Schwenken
     ...overrides
   };
 
@@ -12047,7 +12107,7 @@ function createSportdexTileLayers(overrides = {}) {
       minZoom: 0,
       zIndex: 400,
       updateWhenIdle: false,
-      keepBuffer: 2,
+      keepBuffer: 4,
       attribution: 'Radrouten &copy; Bergfex'
     }
   );
@@ -12066,7 +12126,7 @@ function createSportdexTileLayers(overrides = {}) {
       opacity: 0.68,
       zIndex: 410,
       updateWhenIdle: false,
-      keepBuffer: 2,
+      keepBuffer: 4,
       attribution: 'Hangneigung &copy; Bergfex'
     }
   );
@@ -12080,7 +12140,7 @@ function createSportdexTileLayers(overrides = {}) {
     maxNativeZoom: 18,
     zIndex: 420, // Über Hangneigung (410), damit Pisten & Lifte NIEMALS überdeckt werden!
     updateWhenIdle: false,
-    keepBuffer: 2,
+    keepBuffer: 4,
     attribution: 'Pisten &copy; <a href="https://slopes.waymarkedtrails.org" target="_blank">Waymarked Trails</a> / OpenStreetMap'
   });
 

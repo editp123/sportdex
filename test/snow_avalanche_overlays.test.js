@@ -185,6 +185,18 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(createSnowLayerFn).not.toContain('fetchGeoSphereSnowForBbox');
     expect(createSnowLayerFn).not.toContain('getCachedGeoSphereSnowForBbox');
     expect(createSnowLayerFn).not.toContain('seNorge');
+    // Seamless pan: larger overscan + live RAM redraw on move + cleanup on remove
+    expect(createSnowLayerFn).toContain("map.on('move', this._onMove)");
+    expect(createSnowLayerFn).toContain("map.off('move', this._onMove)");
+    expect(createSnowLayerFn).toContain('padFrac = skipNetwork ? 0.35 : (z <= 7 ? 0.40 : 0.45)');
+    expect(createSnowLayerFn).toContain('if (skipNetwork) return;');
+    // Faster avalanche & tile overlay panning buffers
+    expect(avalancheLayerFn).toContain('setTimeout(() => syncBulletins(m), 60)');
+    expect(avalancheLayerFn).toContain('const padLat = (n - s) * 0.25;');
+    expect(appJs).toContain('updateInterval: 50,');
+    expect(appJs).toMatch(/cycling-overlay[\s\S]{0,300}keepBuffer:\s*4/);
+    expect(appJs).toMatch(/europe-slope-11-15[\s\S]{0,300}keepBuffer:\s*4/);
+    expect(appJs).toMatch(/waymarkedtrails\.org\/slopes[\s\S]{0,300}keepBuffer:\s*4/);
     expect(appJs).toContain('data-overlay="snow"');
     expect(appJs).toContain('data-overlay="avalanche"');
     expect(styleCss).toContain('.sportdex-thumb-snow');
