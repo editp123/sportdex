@@ -14959,14 +14959,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   initFriendsManager();
   initFormSuggestions();
 
-  // Initialer Protokoll- & Jahresrückblick-Lock für Mobilgeräte/iPad
+  // Initialer Protokoll-Lock für Mobilgeräte (Jahresrückblick bleibt scrollbar)
   const currentInitialTab = document.body.dataset.activeTab || 'klettern';
   const isInitialProtocol = (currentInitialTab === 'klettern' || currentInitialTab === 'touren');
-  const isInitialReview = (currentInitialTab === 'jahresrueckblick');
   document.body.classList.toggle('protocol-locked-layout', isInitialProtocol);
   document.documentElement.classList.toggle('protocol-locked-layout', isInitialProtocol);
-  document.body.classList.toggle('review-locked-layout', isInitialReview);
-  document.documentElement.classList.toggle('review-locked-layout', isInitialReview);
+  document.body.classList.remove('review-locked-layout');
+  document.documentElement.classList.remove('review-locked-layout');
 
   // 1. Sofort nur den sichtbaren Start-Tab rendern (inaktive Tabs & Wartung im Idle nachziehen)
   if (typeof cleanPendingFriendRequests === 'function') await cleanPendingFriendRequests();
@@ -19607,13 +19606,12 @@ function switchTab(tabId) {
     hideCustomSelectMenu();
   }
 
-  // Protokoll- & Jahresrückblick-Seiten-Lock auf Mobilgeräten/iPad: Verhindert Scrollen/Bouncen
+  // Protokoll-Seiten-Lock auf Mobilgeräten: Verhindert Scrollen/Bouncen der Außenseite (Jahresrückblick bleibt scrollbar)
   const isProtocolTab = (tabId === 'klettern' || tabId === 'touren');
-  const isReviewTab = (tabId === 'jahresrueckblick');
   document.body.classList.toggle('protocol-locked-layout', isProtocolTab);
   document.documentElement.classList.toggle('protocol-locked-layout', isProtocolTab);
-  document.body.classList.toggle('review-locked-layout', isReviewTab);
-  document.documentElement.classList.toggle('review-locked-layout', isReviewTab);
+  document.body.classList.remove('review-locked-layout');
+  document.documentElement.classList.remove('review-locked-layout');
 
   if (tabId === 'statistiken') {
     const isTouren = document.getElementById('touren-statistiken')?.classList.contains('active');
@@ -25311,7 +25309,6 @@ function renderReviewMonthlyChart(entries, tours) {
   gradientClimbs.addColorStop(1, 'rgba(249, 115, 22, 0.02)');
 
   const isCompactReview = (typeof window !== 'undefined' && window.innerWidth <= 768) || document.body.classList.contains('is-mobile-screen');
-  const isShortReview = isCompactReview && (typeof window !== 'undefined' && window.innerHeight <= 760);
 
   reviewMonthlyChart = new Chart(ctx, {
     type: 'line',
@@ -25329,7 +25326,7 @@ function renderReviewMonthlyChart(entries, tours) {
           pointBackgroundColor: '#ffffff',
           pointBorderColor: '#38bdf8',
           pointBorderWidth: 2,
-          pointRadius: isCompactReview ? 3 : 4.5,
+          pointRadius: isCompactReview ? 3.5 : 4.5,
           pointHoverRadius: 6.5
         },
         {
@@ -25343,7 +25340,7 @@ function renderReviewMonthlyChart(entries, tours) {
           pointBackgroundColor: '#ffffff',
           pointBorderColor: '#f97316',
           pointBorderWidth: 2,
-          pointRadius: isCompactReview ? 3 : 4.5,
+          pointRadius: isCompactReview ? 3.5 : 4.5,
           pointHoverRadius: 6.5
         }
       ]
@@ -25352,7 +25349,7 @@ function renderReviewMonthlyChart(entries, tours) {
       animation: false,
       responsive: true,
       maintainAspectRatio: false,
-      layout: { padding: { top: isCompactReview ? 2 : 10, bottom: isCompactReview ? 0 : 5 } },
+      layout: { padding: { top: isCompactReview ? 6 : 10, bottom: isCompactReview ? 2 : 5 } },
       plugins: {
         legend: {
           display: true,
@@ -25386,12 +25383,12 @@ function renderReviewMonthlyChart(entries, tours) {
           },
           labels: {
             color: getChartTextColor(),
-            font: { family: 'Inter', size: isShortReview ? 9 : (isCompactReview ? 10.5 : 11), weight: '600' },
+            font: { family: 'Inter', size: isCompactReview ? 10.5 : 11, weight: '600' },
             usePointStyle: true,
             pointStyle: 'circle',
-            boxWidth: isShortReview ? 5 : 6,
-            boxHeight: isShortReview ? 5 : 6,
-            padding: isShortReview ? 2 : (isCompactReview ? 6 : 12)
+            boxWidth: 6,
+            boxHeight: 6,
+            padding: isCompactReview ? 8 : 12
           }
         },
         tooltip: {
@@ -25411,13 +25408,13 @@ function renderReviewMonthlyChart(entries, tours) {
         x: {
           grid: { display: false },
           border: { display: false },
-          ticks: { color: getChartTextColor(), font: { family: 'Inter', size: isShortReview ? 8.5 : (isCompactReview ? 9.5 : 11), weight: '600' }, maxRotation: 0, padding: isShortReview ? 1 : 3, autoSkip: isCompactReview ? false : true }
+          ticks: { color: getChartTextColor(), font: { family: 'Inter', size: isCompactReview ? 10 : 11, weight: '600' }, maxRotation: 0, autoSkip: isCompactReview ? false : true }
         },
         y: {
           beginAtZero: true,
           grid: { display: false },
           border: { display: false },
-          ticks: { precision: 0, stepSize: 1, maxTicksLimit: isShortReview ? 3 : (isCompactReview ? 5 : undefined), color: getChartTextColor(), font: { family: 'Inter', size: isShortReview ? 8.5 : (isCompactReview ? 10 : 11) } }
+          ticks: { precision: 0, stepSize: 1, maxTicksLimit: isCompactReview ? 6 : undefined, color: getChartTextColor(), font: { family: 'Inter', size: isCompactReview ? 10.5 : 11 } }
         }
       }
     }
@@ -25687,15 +25684,6 @@ function initEventListeners() {
       }
     }
   }, { passive: true });
-  // Aktiver Touch-Scroll-Lock exklusiv für den Jahresrückblick (Mobil & iPad): verhindert Scrollen & Gummiband-Effekt
-  document.addEventListener('touchmove', (e) => {
-    if (document.body.classList.contains('map-fullscreen-active')) return;
-    const isMobileOrIpad = window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen') || document.body.classList.contains('is-ipad-screen');
-    if (!isMobileOrIpad) return;
-    if ((document.body.dataset.activeTab || '') !== 'jahresrueckblick') return;
-    if (e.target.closest('.modal.active, .modal-content, .modal-body, .custom-select-menu')) return;
-    if (e.cancelable) e.preventDefault();
-  }, { passive: false });
   initStickyHeaderObservers();
   initTourenSidebar();
   initKletternSidebar();

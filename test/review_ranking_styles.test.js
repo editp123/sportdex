@@ -43,7 +43,7 @@ describe('Jahresrückblick Rankings: Mobile Font Sizes & Desktop Scrollbar', () 
     expect(css).not.toMatch(/html\s*\{[^}]*scrollbar-gutter:\s*stable;/);
   });
 
-  it('Mobile & iPad Jahresrückblick uses non-scrollable layout with mutually exclusive accordion (peaks open by default) and unclipped Top 10', () => {
+  it('Mobile & iPad Jahresrückblick is scrollable with comfortable spacing, mutually exclusive accordion (peaks open by default) and unclipped Top 10', () => {
     const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
 
     // Markup: both cards are accordions, peaks is expanded by default, climbs is collapsed
@@ -54,16 +54,19 @@ describe('Jahresrückblick Rankings: Mobile Font Sizes & Desktop Scrollbar', () 
     expect(html).toContain("toggleReviewRankingAccordion('peaks')");
     expect(html).toContain("toggleReviewRankingAccordion('climbs')");
 
-    // JS: scroll-lock class + active touchmove prevention + mutually exclusive toggle
-    expect(appJs).toContain("document.body.classList.toggle('review-locked-layout'");
+    // JS: scroll-lock removed for Jahresrückblick + mutually exclusive toggle kept
+    expect(appJs).toContain("document.body.classList.remove('review-locked-layout')");
     expect(appJs).toContain('function toggleReviewRankingAccordion(section)');
     expect(appJs).toContain("otherCard.classList.remove('is-open')");
-    expect(appJs).toMatch(/document\.addEventListener\('touchmove'[\s\S]*?jahresrueckblick[\s\S]*?passive:\s*false/);
+    expect(appJs).not.toMatch(/document\.addEventListener\('touchmove'[\s\S]{0,400}jahresrueckblick[\s\S]{0,400}passive:\s*false/);
 
-    // CSS: no scroll + unclipped Top 10 + compact spacing + later mobile padding rule does not override review lock
-    expect(css).toMatch(/html\.review-locked-layout\s*\{[\s\S]*?overflow:\s*hidden\s*!important;/);
+    // CSS: scrollable + larger gaps (18px mobile / 20px iPad) + unclipped Top 10
+    expect(css).not.toContain('html.review-locked-layout');
+    expect(css).toMatch(/#tab-jahresrueckblick\.active\s*\{[^}]*gap:\s*18px\s*!important;/);
+    expect(css).toMatch(/body\.is-ipad-screen\s+#tab-jahresrueckblick\.active\s*\{[^}]*gap:\s*20px\s*!important;/);
+    expect(css).toMatch(/#tab-jahresrueckblick\s+\.review-highlights-grid\s*\{[^}]*gap:\s*18px\s*!important;/);
+    expect(css).toMatch(/body\.is-ipad-screen\s+#tab-jahresrueckblick\s+\.review-highlights-grid\s*\{[^}]*gap:\s*20px\s*!important;/);
     expect(css).toMatch(/#tab-jahresrueckblick\s+\.review-accordion-card:not\(\.is-open\)\s*>\s*\.peaks-ranking\s*\{[^}]*display:\s*none\s*!important;/);
     expect(css).toMatch(/#tab-jahresrueckblick\s+\.review-accordion-card\.is-open\s*>\s*\.peaks-ranking\s*\{[\s\S]*?height:\s*auto\s*!important;[\s\S]*?max-height:\s*none\s*!important;[\s\S]*?overflow:\s*visible\s*!important;/);
-    expect(css).toMatch(/body:not\(\.protocol-locked-layout\):not\(\.review-locked-layout\)\s+\.main-layout/);
   });
 });
