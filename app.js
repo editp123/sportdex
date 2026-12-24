@@ -3416,9 +3416,55 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+const _lazyScriptPromises = new Map();
+
+function loadExternalScriptOnce(url, isReady) {
+  if (typeof isReady === 'function' && isReady()) return Promise.resolve(true);
+  if (_lazyScriptPromises.has(url)) return _lazyScriptPromises.get(url);
+  const p = new Promise((resolve) => {
+    if (typeof document === 'undefined' || !document.head) return resolve(false);
+    const existing = document.querySelector(`script[src="${url}"]`);
+    if (existing) {
+      if (typeof isReady === 'function' && isReady()) return resolve(true);
+      existing.addEventListener('load', () => resolve(typeof isReady === 'function' ? !!isReady() : true), { once: true });
+      existing.addEventListener('error', () => {
+        _lazyScriptPromises.delete(url);
+        resolve(false);
+      }, { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = url;
+    script.async = true;
+    script.onload = () => resolve(typeof isReady === 'function' ? !!isReady() : true);
+    script.onerror = () => {
+      _lazyScriptPromises.delete(url);
+      resolve(false);
+    };
+    document.head.appendChild(script);
+  });
+  _lazyScriptPromises.set(url, p);
+  return p;
+}
+
+function ensureHeic2AnyLoaded() {
+  return loadExternalScriptOnce(
+    'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js',
+    () => typeof heic2any !== 'undefined'
+  );
+}
+
+function ensureExifrLoaded() {
+  return loadExternalScriptOnce(
+    'https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js',
+    () => typeof exifr !== 'undefined'
+  );
+}
+
 async function convertHeicDataUrlToJpeg(src) {
   if (!src || typeof src !== 'string') return src;
   if (src.startsWith('data:image/heic') || src.startsWith('data:image/heif')) {
+    await ensureHeic2AnyLoaded();
     if (typeof heic2any !== 'undefined') {
       try {
         const res = await fetch(src);
@@ -3446,6 +3492,9 @@ async function compressImage(file, maxWidth = 960, maxHeight = 960, quality = 0.
   let processBlob = file;
   const isHeic = file.type?.includes('heic') || file.type?.includes('heif') || file.name?.toLowerCase().endsWith('.heic') || file.name?.toLowerCase().endsWith('.heif');
 
+  if (isHeic) {
+    await ensureHeic2AnyLoaded();
+  }
   if (isHeic && typeof heic2any !== 'undefined') {
     try {
       const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.68 });
@@ -3559,7 +3608,9 @@ async function uploadImageToSupabaseStorage(dataUrlOrBlob) {
 let pendingPhotoGeotags = {};
 
 async function extractPhotoExifData(file) {
-  if (typeof exifr === 'undefined' || !file) return null;
+  if (!file) return null;
+  await ensureExifrLoaded();
+  if (typeof exifr === 'undefined') return null;
   try {
     const data = await exifr.parse(file, ['latitude', 'longitude', 'DateTimeOriginal']);
     if (!data) return null;
@@ -19499,7 +19550,12 @@ function getSystemScrollbarWidth() {
 
 function updateDesktopHeaderScrollbarCompensate() {
   if (typeof window === 'undefined' || typeof document === 'undefined' || !document.documentElement || !document.documentElement.style || typeof document.documentElement.style.setProperty !== 'function') return;
-  if (window.innerWidth <= 768) {
+  if (
+    window.innerWidth <= 768 ||
+    document.body?.classList?.contains('is-mobile-screen') ||
+    document.body?.classList?.contains('is-ipad-screen') ||
+    document.documentElement?.classList?.contains('is-ipad-screen')
+  ) {
     document.documentElement.style.setProperty('--desktop-scrollbar-offset', '0px');
     return;
   }
@@ -25520,7 +25576,7 @@ window.toggleReviewRankingAccordion = toggleReviewRankingAccordion;
 // ==========================================================================
 // 24. DETAIL-MODAL & INTERAKTIVE KARTE
 // ==========================================================================
-function updateStickyHeaders(container) {
+function updateStickyHeadersFallback(container) {
   if (!container) return;
   if (container.scrollTop <= 4) {
     const stuckEls = container.querySelectorAll(".month-header-card.is-stuck, .day-header-card.is-stuck");
@@ -25530,7 +25586,6 @@ function updateStickyHeaders(container) {
   const headers = container.querySelectorAll(".month-header-card, .day-header-card");
   if (!headers.length) return;
   const cTop = container.getBoundingClientRect().top + 3;
-  // Batch Read -> Write: erst alle Positionen lesen, danach nur geänderte Klassen schreiben (kein Layout-Thrashing)
   const nextStates = [];
   for (let i = 0; i < headers.length; i++) {
     nextStates.push(headers[i].getBoundingClientRect().top <= cTop);
@@ -25544,17 +25599,77 @@ function updateStickyHeaders(container) {
   }
 }
 
+function updateStickyHeaders(container) {
+  if (!container) return;
+  if (typeof IntersectionObserver === 'undefined') {
+    updateStickyHeadersFallback(container);
+    return;
+  }
+
+  // Zero-Reflow: absolute 0px-Flow-Sentinels pro Gruppen-Container via IntersectionObserver beobachten
+  if (container._stickyIO) {
+    container._stickyIO.disconnect();
+  } else {
+    container._stickyIO = new IntersectionObserver((entries) => {
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const header = entry.target._stickyHeaderEl;
+        if (!header) continue;
+        const rootTop = entry.rootBounds ? entry.rootBounds.top : 0;
+        const isStuck = !entry.isIntersecting && entry.boundingClientRect.top <= rootTop + 5;
+        if (header.classList.contains('is-stuck') !== isStuck) {
+          header.classList.toggle('is-stuck', isStuck);
+        }
+      }
+    }, { root: container, rootMargin: '-4px 0px 0px 0px', threshold: 0 });
+  }
+
+  const headers = container.querySelectorAll('.month-header-card, .day-header-card');
+  if (!headers.length) return;
+
+  for (let i = 0; i < headers.length; i++) {
+    const header = headers[i];
+    const group = header.closest('.month-group-container, .day-group-container') || header.parentElement;
+    if (!group) continue;
+    let sentinel = group._stickySentinel;
+    if (!sentinel || !sentinel.parentNode) {
+      sentinel = document.createElement('div');
+      sentinel.className = 'sticky-sentinel';
+      sentinel.setAttribute('aria-hidden', 'true');
+      sentinel.style.cssText = 'position:absolute;top:0;left:0;right:0;height:4px;pointer-events:none;visibility:hidden;';
+      group.insertBefore(sentinel, group.firstChild);
+      group._stickySentinel = sentinel;
+    }
+    sentinel._stickyHeaderEl = header;
+    if (container.scrollTop <= 4 && header.classList.contains('is-stuck')) {
+      header.classList.remove('is-stuck');
+    }
+    container._stickyIO.observe(sentinel);
+  }
+}
+
 function initStickyHeaderObservers() {
   ["tours-list", "entries-list", "friend-items-list"].forEach(id => {
     const container = document.getElementById(id);
     if (!container || container._stickyObserved) return;
     container._stickyObserved = true;
 
+    if (typeof IntersectionObserver !== 'undefined') {
+      // Nur bei scrollTop <= 4 zurücksetzen (kein getBoundingClientRect() beim Scrollen)
+      container.addEventListener("scroll", () => {
+        if (container.scrollTop <= 4) {
+          const stuckEls = container.querySelectorAll(".month-header-card.is-stuck, .day-header-card.is-stuck");
+          for (let i = 0; i < stuckEls.length; i++) stuckEls[i].classList.remove("is-stuck");
+        }
+      }, { passive: true });
+      return;
+    }
+
     let ticking = false;
     container.addEventListener("scroll", () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          updateStickyHeaders(container);
+          updateStickyHeadersFallback(container);
           ticking = false;
         });
         ticking = true;
