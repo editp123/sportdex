@@ -22050,6 +22050,141 @@ function createClimbingCard(entry, isReadOnly = false) {
   return card;
 }
 
+const CLIMB_RENDER_CHUNK_SIZE = 40;
+const TOUR_RENDER_CHUNK_SIZE = 20;
+
+function groupItemsByKeyInOrder(items, getKey) {
+  const map = new Map();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const key = getKey(item);
+    let arr = map.get(key);
+    if (!arr) {
+      arr = [];
+      map.set(key, arr);
+    }
+    arr.push(item);
+  }
+  return Array.from(map.keys())
+    .sort()
+    .reverse()
+    .map(key => ({ key, items: map.get(key) }));
+}
+
+function disconnectChunkedListLoader(container) {
+  if (!container) return;
+  if (container._chunkIO) {
+    try { container._chunkIO.disconnect(); } catch (_) {}
+    container._chunkIO = null;
+  }
+  const oldSentinel = container.querySelector('.list-load-sentinel');
+  if (oldSentinel && oldSentinel.parentNode) oldSentinel.parentNode.removeChild(oldSentinel);
+  container._chunkRenderToken = (container._chunkRenderToken || 0) + 1;
+}
+
+function attachChunkedListLoader(container, groups, {
+  initialChunkSize,
+  nextChunkSize,
+  targetId = null,
+  prevScrollTop = 0,
+  renderGroupSlice,
+  onSliceAppended = null
+}) {
+  disconnectChunkedListLoader(container);
+  if (!container || !Array.isArray(groups) || groups.length === 0) return;
+
+  const token = container._chunkRenderToken;
+  let nextGroupIdx = 0;
+  let renderedItemCount = 0;
+
+  let minInitialItems = initialChunkSize;
+  if (targetId !== null && targetId !== undefined) {
+    const targetStr = String(targetId);
+    let runningCount = 0;
+    for (let g = 0; g < groups.length; g++) {
+      runningCount += groups[g].items.length;
+      if (groups[g].items.some(it => String(it.id) === targetStr)) {
+        if (runningCount > minInitialItems) minInitialItems = runningCount;
+        break;
+      }
+    }
+  }
+
+  const appendNextSlice = (targetMinAdditionalItems) => {
+    if (token !== container._chunkRenderToken || nextGroupIdx >= groups.length) return 0;
+    const oldSentinel = container.querySelector('.list-load-sentinel');
+    if (oldSentinel && oldSentinel.parentNode) oldSentinel.parentNode.removeChild(oldSentinel);
+
+    const sliceItems = [];
+    let added = 0;
+    while (nextGroupIdx < groups.length && (added < targetMinAdditionalItems || sliceItems.length === 0)) {
+      const grpItems = groups[nextGroupIdx].items;
+      for (let i = 0; i < grpItems.length; i++) sliceItems.push(grpItems[i]);
+      added += grpItems.length;
+      nextGroupIdx++;
+    }
+    renderedItemCount += added;
+
+    const fragment = document.createDocumentFragment();
+    renderGroupSlice(fragment, sliceItems);
+    container.appendChild(fragment);
+
+    if (typeof onSliceAppended === 'function') onSliceAppended(sliceItems);
+    if (typeof initStickyHeaderObservers === 'function') {
+      initStickyHeaderObservers();
+      updateStickyHeaders(container);
+    }
+    refreshIcons(container);
+    return added;
+  };
+
+  // Erstes Paket synchron rendern (inkl. Zielkarte bei Scroll-Wiederherstellung)
+  appendNextSlice(minInitialItems);
+
+  // Falls prevScrollTop ohne targetId tiefer als das erste Paket liegt, direkt weiter auffüllen
+  if (prevScrollTop > 0) {
+    while (nextGroupIdx < groups.length && container.scrollHeight < prevScrollTop + (container.clientHeight || 0)) {
+      appendNextSlice(nextChunkSize);
+    }
+  }
+
+  const ensureSentinel = () => {
+    if (token !== container._chunkRenderToken) return;
+    if (nextGroupIdx >= groups.length) {
+      if (container._chunkIO) {
+        try { container._chunkIO.disconnect(); } catch (_) {}
+        container._chunkIO = null;
+      }
+      return;
+    }
+    const sentinel = document.createElement('div');
+    sentinel.className = 'list-load-sentinel';
+    sentinel.setAttribute('aria-hidden', 'true');
+    sentinel.style.cssText = 'height:1px;width:100%;pointer-events:none;flex-shrink:0;';
+    container.appendChild(sentinel);
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      if (!container._chunkIO) {
+        container._chunkIO = new IntersectionObserver((ioEntries) => {
+          if (token !== container._chunkRenderToken) return;
+          if (!ioEntries.some(e => e.isIntersecting)) return;
+          const prevSentinel = container.querySelector('.list-load-sentinel');
+          if (prevSentinel && container._chunkIO) container._chunkIO.unobserve(prevSentinel);
+          appendNextSlice(nextChunkSize);
+          ensureSentinel();
+        }, { root: container, rootMargin: '0px 0px 420px 0px', threshold: 0 });
+      }
+      container._chunkIO.observe(sentinel);
+    } else {
+      // Fallback ohne IntersectionObserver: verbleibende Gruppen direkt rendern
+      while (nextGroupIdx < groups.length) appendNextSlice(nextChunkSize);
+    }
+  };
+
+  ensureSentinel();
+  container._chunkRenderedCount = renderedItemCount;
+}
+
 function appendGroupedClimbingCards(fragment, entries, groupByDay, isReadOnly = false) {
   const buildCard = (entry) => {
     const card = createClimbingCard(entry, isReadOnly);
@@ -22171,6 +22306,7 @@ async function renderEntries() {
   window._pendingScrollClimbId = null;
   window._lastClimbScrollId = null;
 
+  disconnectChunkedListLoader(container);
   container.innerHTML = "";
 
   let entries = await getStoredEntries();
@@ -22210,9 +22346,20 @@ async function renderEntries() {
     return;
   }
 
-  const fragment = document.createDocumentFragment();
-  appendGroupedClimbingCards(fragment, entries, isAllDays, false);
-  container.appendChild(fragment);
+  // Gestaffeltes Rendern ganzer Tagesgruppen senkt die initiale DOM-Knotenzahl drastisch
+  const climbGroups = isAllDays
+    ? groupItemsByKeyInOrder(entries, (e) => e.date || '')
+    : [{ key: 'single', items: entries }];
+
+  attachChunkedListLoader(container, climbGroups, {
+    initialChunkSize: CLIMB_RENDER_CHUNK_SIZE,
+    nextChunkSize: CLIMB_RENDER_CHUNK_SIZE,
+    targetId: targetClimbId,
+    prevScrollTop,
+    renderGroupSlice: (fragment, sliceEntries) => {
+      appendGroupedClimbingCards(fragment, sliceEntries, isAllDays, false);
+    }
+  });
 
   const restoreClimbScroll = () => {
     let handled = false;
@@ -22236,12 +22383,6 @@ async function renderEntries() {
   restoreClimbScroll();
   requestAnimationFrame(restoreClimbScroll);
   setTimeout(restoreClimbScroll, 80);
-
-  if (typeof initStickyHeaderObservers === 'function') {
-    initStickyHeaderObservers();
-    updateStickyHeaders(container);
-  }
-  refreshIcons(container);
 }
 
 // ==========================================================================
@@ -22916,6 +23057,7 @@ async function renderTours() {
     if (navTourBadge) navTourBadge.textContent = tours.length;
 
     if (!tours.length) {
+      disconnectChunkedListLoader(container);
       clearMiniMapsByPrefix('card-mini-map-');
       lastTourRenderSignature = null;
       container.innerHTML = `<div class="empty-state"><i data-lucide="footprints" class="empty-icon" style="width: 48px; height: 48px;"></i><div class="empty-text">Keine Touren erfasst</div></div>`;
@@ -22964,13 +23106,36 @@ async function renderTours() {
     window._pendingScrollTourId = null;
     window._lastTourScrollId = null;
 
-    // Nur bei echter Änderung: alte Mini-Maps aufräumen und DOM neu aufbauen
+    // Nur bei echter Änderung: alte Mini-Maps & Chunk-Loader aufräumen und DOM gestaffelt aufbauen
+    disconnectChunkedListLoader(container);
     clearMiniMapsByPrefix('card-mini-map-');
     container.innerHTML = "";
 
-    const fragment = document.createDocumentFragment();
-    appendGroupedTourCards(fragment, tours, isAllDays, 'card-mini-map-', false);
-    container.appendChild(fragment);
+    const tourGroups = isAllDays
+      ? groupItemsByKeyInOrder(tours, (t) => {
+          const d = new Date(t.date + 'T00:00:00');
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        })
+      : [{ key: 'single', items: tours }];
+
+    attachChunkedListLoader(container, tourGroups, {
+      initialChunkSize: TOUR_RENDER_CHUNK_SIZE,
+      nextChunkSize: TOUR_RENDER_CHUNK_SIZE,
+      targetId: targetTourId,
+      prevScrollTop,
+      renderGroupSlice: (fragment, sliceTours) => {
+        appendGroupedTourCards(fragment, sliceTours, isAllDays, 'card-mini-map-', false);
+      },
+      onSliceAppended: (sliceTours) => {
+        // Minimaps nur für neu gerenderte Touren am Pool-IntersectionObserver registrieren
+        sliceTours.forEach(tour => {
+          const pts = getTrackLatLngs(tour);
+          if (pts.length > 1) {
+            initMiniMapForTour(tour.id, pts);
+          }
+        });
+      }
+    });
 
     const restoreTourScroll = () => {
       let handled = false;
@@ -22994,14 +23159,6 @@ async function renderTours() {
     restoreTourScroll();
     requestAnimationFrame(restoreTourScroll);
     setTimeout(restoreTourScroll, 80);
-
-    // Minimaps für sichtbare Touren über den geteilten Pool-IntersectionObserver registrieren
-    tours.forEach(tour => {
-      const pts = getTrackLatLngs(tour);
-      if (pts.length > 1) {
-        initMiniMapForTour(tour.id, pts);
-      }
-    });
   } finally {
     isRenderingTours = false;
     if (pendingRenderTours) {
@@ -23009,13 +23166,6 @@ async function renderTours() {
       renderTours();
     }
   }
-
-  if (typeof initStickyHeaderObservers === 'function') {
-    initStickyHeaderObservers();
-    updateStickyHeaders(container);
-  }
-
-  refreshIcons(container);
 }
 
   let _normalizedKletternArrayRef = null;
