@@ -25500,20 +25500,12 @@ function toggleReviewRankingAccordion(section) {
   if (!isMobileOrIpad) return;
 
   const targetCard = document.querySelector(`#tab-jahresrueckblick .review-accordion-card[data-review-accordion="${section}"]`);
-  const otherSection = section === 'peaks' ? 'climbs' : 'peaks';
-  const otherCard = document.querySelector(`#tab-jahresrueckblick .review-accordion-card[data-review-accordion="${otherSection}"]`);
   if (!targetCard) return;
 
   const willOpen = !targetCard.classList.contains('is-open');
   targetCard.classList.toggle('is-open', willOpen);
   const targetHeader = targetCard.querySelector('.review-accordion-header');
   if (targetHeader) targetHeader.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-
-  if (otherCard && willOpen) {
-    otherCard.classList.remove('is-open');
-    const otherHeader = otherCard.querySelector('.review-accordion-header');
-    if (otherHeader) otherHeader.setAttribute('aria-expanded', 'false');
-  }
 
   if (reviewMonthlyChart && typeof reviewMonthlyChart.resize === 'function') {
     requestAnimationFrame(() => {

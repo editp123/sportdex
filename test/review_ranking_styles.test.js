@@ -43,24 +43,28 @@ describe('Jahresrückblick Rankings: Mobile Font Sizes & Desktop Scrollbar', () 
     expect(css).not.toMatch(/html\s*\{[^}]*scrollbar-gutter:\s*stable;/);
   });
 
-  it('Mobile & iPad Jahresrückblick is scrollable with comfortable spacing, mutually exclusive accordion (peaks open by default) and unclipped Top 10', () => {
+  it('Mobile & iPad hide scrollbars globally and Jahresrückblick accordions default closed with independent toggle', () => {
     const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
 
-    // Markup: both cards are accordions, peaks is expanded by default, climbs is collapsed
+    // Markup: both cards are accordions, both collapsed by default
     expect(html).toContain('review-highlights-grid');
     expect(html).toContain('review-rankings-grid');
-    expect(html).toMatch(/class="chart-container review-accordion-card is-open"\s+data-review-accordion="peaks"/);
+    expect(html).toMatch(/class="chart-container review-accordion-card"\s+data-review-accordion="peaks"/);
     expect(html).toMatch(/class="chart-container review-accordion-card"\s+data-review-accordion="climbs"/);
+    expect(html).not.toMatch(/data-review-accordion="peaks"[^>]*is-open/);
     expect(html).toContain("toggleReviewRankingAccordion('peaks')");
     expect(html).toContain("toggleReviewRankingAccordion('climbs')");
 
-    // JS: scroll-lock removed for Jahresrückblick + mutually exclusive toggle kept
+    // JS: scroll-lock removed + independent toggle (both can be open at once)
     expect(appJs).toContain("document.body.classList.remove('review-locked-layout')");
     expect(appJs).toContain('function toggleReviewRankingAccordion(section)');
-    expect(appJs).toContain("otherCard.classList.remove('is-open')");
+    expect(appJs).not.toContain("otherCard.classList.remove('is-open')");
     expect(appJs).not.toMatch(/document\.addEventListener\('touchmove'[\s\S]{0,400}jahresrueckblick[\s\S]{0,400}passive:\s*false/);
 
-    // CSS: scrollable + larger gaps (18px mobile / 20px iPad) + unclipped Top 10
+    // CSS: global hidden scrollbars on mobile & iPad + larger gaps (18px mobile / 20px iPad) + unclipped Top 10
+    expect(css).toMatch(/html\.is-ipad-screen[\s\S]*?scrollbar-width:\s*none\s*!important;/);
+    expect(css).toMatch(/@media\s*\(max-width:\s*768px\)[\s\S]*?body\s*\*\s*\{[^}]*scrollbar-width:\s*none\s*!important;/);
+    expect(css).toMatch(/@media\s*\(max-width:\s*768px\)[\s\S]*?body\s*\*::-webkit-scrollbar\s*\{[^}]*display:\s*none\s*!important;/);
     expect(css).not.toContain('html.review-locked-layout');
     expect(css).toMatch(/#tab-jahresrueckblick\.active\s*\{[^}]*gap:\s*18px\s*!important;/);
     expect(css).toMatch(/body\.is-ipad-screen\s+#tab-jahresrueckblick\.active\s*\{[^}]*gap:\s*20px\s*!important;/);

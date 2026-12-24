@@ -8345,11 +8345,43 @@ body.light-theme .peak-ranking-height {
   }
 }
 
+/* Scrollanzeige auf iPad in allen Breiten allgemein unsichtbar machen */
+html.is-ipad-screen,
+body.is-ipad-screen,
+body.is-ipad-screen * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+html.is-ipad-screen::-webkit-scrollbar,
+body.is-ipad-screen::-webkit-scrollbar,
+body.is-ipad-screen *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 /* ==========================================================================
    DEDIZIERTE MOBILE WEB-ANZEIGE & RESPONSIVE LAYOUT (SMARTPHONE OPTIMIERT)
    ========================================================================== */
 
 @media (max-width: 768px) {
+  /* Scrollanzeige auf Mobilgeräten und iPad allgemein unsichtbar machen */
+  html,
+  body,
+  body * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  body *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
   html {
     height: 100% !important;
   }
@@ -8926,7 +8958,8 @@ body.light-theme .peak-ranking-height {
 
   /* ==========================================================================
      JAHRESRÜCKBLICK (Mobil & iPad): Vertikal scrollbar, ausgewogene Abstände,
-     Accordion für Gipfel/Klettereien (Standard: Gipfel offen) & alle Top 10
+     Accordion für Gipfel/Klettereien (Standard: beide eingeklappt, unabhängig
+     gleichzeitig ausklappbar) & alle Top 10
      ========================================================================== */
   #tab-jahresrueckblick.active {
     display: flex !important;
