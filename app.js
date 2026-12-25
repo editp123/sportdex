@@ -9421,6 +9421,7 @@ function prefetchTourMapTiles(tour) {
 let cachedBergfexVectorStyle = null;
 let cachedBergfex3DVectorStyle = null;
 let cachedBergfex3DVectorStyleMobile = null;
+let cachedBergfex2DVectorStyle = null;
 let sportdexEdgeProxyOrigin = '';
 let sportdexEdgeProxyProbeDone = false;
 
@@ -9464,6 +9465,7 @@ function probeSportdexEdgeTileProxy() {
         sportdexEdgeProxyOrigin = `${location.origin}/tiles`;
         cachedBergfex3DVectorStyle = null;
         cachedBergfex3DVectorStyleMobile = null;
+        cachedBergfex2DVectorStyle = null;
         if (cachedBergfexVectorStyle) {
           applyEdgeProxyToBergfexStyle(cachedBergfexVectorStyle);
         }
@@ -9576,6 +9578,7 @@ function initBergfexVectorStyle() {
       cachedBergfexVectorStyle = style;
       cachedBergfex3DVectorStyle = null;
       cachedBergfex3DVectorStyleMobile = null;
+      cachedBergfex2DVectorStyle = null;
       return style;
     })
     .catch(err => {
@@ -12088,6 +12091,80 @@ function ensureSportdexMapLibreOverlayProtocols() {
   } catch (e) {}
 }
 
+function getSharedBergfex2DVectorStyle() {
+  if (cachedBergfex2DVectorStyle) {
+    try {
+      return JSON.parse(JSON.stringify(cachedBergfex2DVectorStyle));
+    } catch (_) {
+      return cachedBergfex2DVectorStyle;
+    }
+  }
+  if (!cachedBergfexVectorStyle) {
+    return rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/style.json');
+  }
+  try {
+    const style2d = JSON.parse(JSON.stringify(cachedBergfexVectorStyle));
+    delete style2d.terrain;
+    if (style2d.sources) {
+      // Einheitlich nur schnelles, gecachtes tiles.bergfex.at (kein tiles-preview MISS!) -> 100% gemeinsamer SW-Cache
+      if (style2d.sources.vector_tiles) {
+        style2d.sources.vector_tiles.tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf')];
+        style2d.sources.vector_tiles.minzoom = 0;
+        style2d.sources.vector_tiles.maxzoom = 14;
+      }
+      if (style2d.sources.contours) {
+        style2d.sources.contours.tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf')];
+        style2d.sources.contours.minzoom = 11;
+        style2d.sources.contours.maxzoom = 12;
+      }
+      if (style2d.sources['hillshading-and-landuse-overview']) {
+        style2d.sources['hillshading-and-landuse-overview'].tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/overview_hillshading_and_landuse_0-11/{z}/{x}/{y}.jpeg')];
+        style2d.sources['hillshading-and-landuse-overview'].minzoom = 0;
+        style2d.sources['hillshading-and-landuse-overview'].maxzoom = 11;
+        style2d.sources['hillshading-and-landuse-overview'].tileSize = 512;
+      }
+      if (style2d.sources['hillshading-and-landuse-europe']) {
+        style2d.sources['hillshading-and-landuse-europe'].tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/europe-hillshading_and_landuse-12-15/{z}/{x}/{y}.jpeg')];
+        style2d.sources['hillshading-and-landuse-europe'].minzoom = 12;
+        style2d.sources['hillshading-and-landuse-europe'].maxzoom = 15;
+        style2d.sources['hillshading-and-landuse-europe'].tileSize = 512;
+      }
+    }
+    if (Array.isArray(style2d.layers)) {
+      style2d.layers.forEach(l => {
+        if (!l) return;
+        // Overview-Raster exakt bei Zoom 12 beenden (verhindert doppeltes Raster-Overdraw in 2D)
+        if (l.id === 'landuse-and-hillshade-overview') {
+          l.maxzoom = Math.min(l.maxzoom || 24, 12);
+        }
+        if (l.type === 'raster') {
+          l.paint = l.paint || {};
+          l.paint['raster-fade-duration'] = 0;
+        }
+        // Gebäude in reinem 2D als flaches Fill rendern (kein 3D-fill-extrusion-Overhead)
+        if (l.id === 'buildings') {
+          l.type = 'fill';
+          l.paint = { 'fill-color': '#808080', 'fill-opacity': 0.55 };
+        }
+      });
+    }
+    applyBergfexMinZoomPruning(style2d);
+    cachedBergfex2DVectorStyle = style2d;
+    return JSON.parse(JSON.stringify(cachedBergfex2DVectorStyle));
+  } catch (_) {
+    return rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/style.json');
+  }
+}
+
+function getSharedBergfex2DPixelRatio() {
+  const dpr = (typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
+  return Math.min(dpr, (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport()) ? 1.4 : 1.75);
+}
+
+function getSharedBergfex2DTileCacheSize() {
+  return (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport()) ? 48 : 72;
+}
+
 function createSportdexTileLayers(overrides = {}) {
   try { patchMaplibreGlForLeaflet(); } catch(e){}
   const LayerClass = getSportdexCachedTileLayerClass() || (typeof L !== 'undefined' ? L.TileLayer : null);
@@ -12110,7 +12187,7 @@ function createSportdexTileLayers(overrides = {}) {
 
   if (isMaplibreGlAvailable) {
     try {
-      const stylePayload = cachedBergfexVectorStyle || 'https://tiles.bergfex.at/styles/bergfex-osm/style.json';
+      const stylePayload = getSharedBergfex2DVectorStyle();
       const maplibreOptions = {
         style: stylePayload,
         interactive: false,
@@ -12126,8 +12203,8 @@ function createSportdexTileLayers(overrides = {}) {
         crossSourceCollisions: false,
         refreshExpiredTiles: false,
         collectResourceTiming: false,
-        maxTileCacheSize: 48,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport()) ? 1.4 : 1.75)
+        maxTileCacheSize: getSharedBergfex2DTileCacheSize(),
+        pixelRatio: getSharedBergfex2DPixelRatio()
       };
       bergfex = (typeof L.maplibreGL === 'function')
         ? L.maplibreGL(maplibreOptions)
@@ -32873,50 +32950,7 @@ function buildGpxFix2DMapLibreStyle(baseKey = 'bergfex') {
     };
   }
 
-  if (typeof cachedBergfexVectorStyle !== 'undefined' && cachedBergfexVectorStyle) {
-    try {
-      const style2d = JSON.parse(JSON.stringify(cachedBergfexVectorStyle));
-      delete style2d.terrain;
-      if (style2d.sources) {
-        if (style2d.sources.vector_tiles) {
-          style2d.sources.vector_tiles.tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/vector-tiles/{z}/{x}/{y}.pbf')];
-          style2d.sources.vector_tiles.maxzoom = 14;
-        }
-        if (style2d.sources.contours) {
-          style2d.sources.contours.tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf')];
-          style2d.sources.contours.maxzoom = 12;
-        }
-        if (style2d.sources['hillshading-and-landuse-overview']) {
-          style2d.sources['hillshading-and-landuse-overview'].tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/overview_hillshading_and_landuse_0-11/{z}/{x}/{y}.jpeg')];
-          style2d.sources['hillshading-and-landuse-overview'].maxzoom = 11;
-          style2d.sources['hillshading-and-landuse-overview'].tileSize = 512;
-        }
-        if (style2d.sources['hillshading-and-landuse-europe']) {
-          style2d.sources['hillshading-and-landuse-europe'].tiles = [rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/europe-hillshading_and_landuse-12-15/{z}/{x}/{y}.jpeg')];
-          style2d.sources['hillshading-and-landuse-europe'].maxzoom = 15;
-          style2d.sources['hillshading-and-landuse-europe'].tileSize = 512;
-        }
-      }
-      if (Array.isArray(style2d.layers)) {
-        style2d.layers.forEach(l => {
-          if (!l) return;
-          if (l.id === 'landuse-and-hillshade-overview') l.maxzoom = Math.min(l.maxzoom || 24, 12);
-          if (l.type === 'raster') {
-            l.paint = l.paint || {};
-            l.paint['raster-fade-duration'] = 0;
-          }
-          if (l.id === 'buildings') {
-            l.type = 'fill';
-            l.paint = { 'fill-color': '#808080', 'fill-opacity': 0.55 };
-          }
-        });
-      }
-      return style2d;
-    } catch (_) {}
-  }
-
-  // Fallback auf Live-Style URL (lädt sofort nativ via MapLibre)
-  return rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/styles/bergfex-osm/style.json');
+  return getSharedBergfex2DVectorStyle();
 }
 
 function getGpxFixTrackGeoJson() {
@@ -33202,9 +33236,9 @@ function initGpxFixMap() {
         refreshExpiredTiles: false,
         collectResourceTiming: false,
         fadeDuration: 0,
-        antialias: true,
-        maxTileCacheSize: 96,
-        pixelRatio: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2)
+        antialias: false,
+        maxTileCacheSize: getSharedBergfex2DTileCacheSize(),
+        pixelRatio: getSharedBergfex2DPixelRatio()
       };
       if (initBounds) {
         mapOpts.bounds = initBounds;
