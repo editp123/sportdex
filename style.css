@@ -12617,8 +12617,8 @@ body.is-ipad-screen *::-webkit-scrollbar {
     display: flex !important;
   }
 
-  .modal-content:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content),
-  .modal-content.detail-modal-modern:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content),
+  .modal-content:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content):not(#climb-filter-modal .modal-content),
+  .modal-content.detail-modal-modern:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content):not(#climb-filter-modal .modal-content),
   .modal-content.gpx-modal-custom:not(#gpx-modal .modal-content) {
     width: 100% !important;
     max-width: 100% !important;
@@ -19582,7 +19582,7 @@ body.is-ipad-screen #climb-filter-modal.active .modal-content {
   min-width: 100% !important;
   height: auto !important;
   max-height: 85dvh !important;
-  margin: 0 !important;
+  margin: auto 0 0 0 !important;
   border-radius: 20px 20px 0 0 !important;
   border: none !important;
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5) !important;
@@ -19647,7 +19647,7 @@ body.is-ipad-screen #climb-filter-modal .filter-modal-footer {
     min-width: 100% !important;
     height: auto !important;
     max-height: 85dvh !important;
-    margin: 0 !important;
+    margin: auto 0 0 0 !important;
     border-radius: 20px 20px 0 0 !important;
     border: none !important;
     box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5) !important;
