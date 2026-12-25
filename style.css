@@ -18792,8 +18792,10 @@ body.light-theme .mini-map-svg-preview {
   left: 0;
   bottom: 0;
   width: 2px;
-  height: 12px;
-  transform: translateX(-50%);
+  height: 24px;
+  transform-origin: center bottom;
+  transform: translateX(-50%) scaleY(0.5);
+  will-change: transform;
   background: linear-gradient(to top, rgba(14, 165, 233, 0.92), rgba(255, 255, 255, 0.72));
   border-radius: 2px;
   pointer-events: none;
@@ -18815,6 +18817,7 @@ body.light-theme .mini-map-svg-preview {
 .peak-3d-interactive-pin {
   pointer-events: auto;
   cursor: pointer;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.42));
 }
 
 .peak-3d-marker-root.peak-3d-culled .peak-3d-interactive-pin {
@@ -18998,5 +19001,47 @@ body.is-ipad-screen *::-webkit-scrollbar-track {
   html body:not(.protocol-locked-layout) #tab-jahresrueckblick.active,
   html body:not(.protocol-locked-layout) #tab-einstellungen.active {
     min-height: 0 !important;
+  }
+
+  /* Mobil-Performance: Kein Live-Compositor-Blur über animierten Karten-Canvas */
+  .peak-3d-interactive-pin {
+    filter: none !important;
+  }
+
+  #detail-modal .map-tools-overlay,
+  #detail-modal #map-container-wrapper .map-tools-overlay,
+  #map-container-wrapper .map-tools-overlay,
+  .mobile-tour-active .map-tools-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body:not(.light-theme) #detail-modal .map-tools-overlay,
+  body:not(.light-theme) #detail-modal #map-container-wrapper .map-tools-overlay,
+  body:not(.light-theme) #map-container-wrapper .map-tools-overlay,
+  body:not(.light-theme) .mobile-tour-active .map-tools-overlay {
+    background: rgba(15, 23, 42, 0.94) !important;
+  }
+
+  .sportdex-map-switcher-popover {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body:not(.light-theme) #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar {
+    background: rgba(15, 23, 42, 0.96) !important;
+  }
+
+  #detail-modal.modal-overlay,
+  #gpx-fix-modal.modal-overlay,
+  #gpx-modal.modal-overlay,
+  #friend-profile-modal.modal-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }

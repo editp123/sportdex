@@ -4,6 +4,7 @@ import path from 'path';
 import vm from 'vm';
 
 const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+const styleCss = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf-8');
 const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
 
 function extractJsFunction(source, name) {
@@ -197,14 +198,35 @@ describe('Performance optimizations (Chunked DOM, Zero-Reflow Sticky Headers, La
     expect(container.querySelector('.list-load-sentinel')).toBeNull();
   });
 
-  it('reduces 3D DEM maxzoom on mobile, sharpens pixelRatio, and viewport-culls 3D peak markers', () => {
+  it('reduces 3D DEM maxzoom on mobile, sharpens pixelRatio, viewport-culls 3D peak markers, and optimizes mobile zoom', () => {
     expect(appJs).toContain('function isCompactMobile3DViewport()');
     expect(appJs).toContain('const terrainMaxZoom = isMobileDem ? 12 : 14;');
     expect(appJs).toContain('antialias: !isMobile3D');
     expect(appJs).toContain('cancelPendingTileRequestsWhileZooming: isMobile3D');
-    expect(appJs).toContain('Math.min(dpr, isMobile3D ? 1.5 : 1.75)');
-    expect(appJs).toContain('pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75)');
+    expect(appJs).toContain('Math.min(dpr, isMobile3D ? (isLowPowerMobile ? 1.25 : 1.5) : 1.75)');
+    expect(appJs).toContain("pixelRatio: Math.min(window.devicePixelRatio || 1, (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport()) ? 1.4 : 1.75)");
     expect(appJs).toContain('preserveDrawingBuffer: true');
+
+    // Mobile zoom optimizations: capped 3D snow maxzoom, lighter mobile buildings/contours, skipped readPixels during interaction
+    expect(appJs).toContain("const snowMaxZoom = (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport()) ? 12 : 13;");
+    expect(appJs).toContain('maxzoom: snowMaxZoom');
+    expect(appJs).toContain('l.minzoom = Math.max(l.minzoom || 0, isMobileDem ? 14 : 13);');
+    expect(appJs).toContain("l.paint['fill-extrusion-vertical-gradient'] = !isMobileDem;");
+    expect(appJs).toContain('l.minzoom = Math.max(l.minzoom || 0, isMobileDem ? 13 : 12.5);');
+    expect(appJs).toContain("l.layout['line-join'] = isMobileDem ? 'miter' : 'round';");
+    expect(appJs).toContain('if (isInteracting3D || map3d._sportdexIsZooming) return;');
+    expect(appJs).toContain('}, isMobile3D ? 15000 : 8000);');
+
+    // SnowSeamlessLayer skips RAM redraw during mobile pinch-zoom (CSS scale only until moveend/viewreset)
+    const snowFn = extractJsFunction(appJs, 'createSportdexSnowTileLayer');
+    expect(snowFn).toContain("if (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport()) return;");
+
+    // Mobile CSS disables expensive live backdrop-filter blur over map overlays without breaking light theme
+    expect(styleCss).toContain('.peak-3d-stem');
+    expect(styleCss).toContain('transform-origin: center bottom;');
+    expect(styleCss).toContain('body:not(.light-theme) #detail-modal .map-tools-overlay');
+    expect(styleCss).toContain('body:not(.light-theme) #gpx-fix-map.fullscreen-mode .gpx-fix-fs-floating-bar');
+    expect(styleCss).toContain('.sportdex-map-switcher-popover');
 
     // Mobile returns true & lowers DEM; desktop returns false
     const mobileEnv = vm.runInNewContext(`
@@ -219,11 +241,15 @@ describe('Performance optimizations (Chunked DOM, Zero-Reflow Sticky Headers, La
     `, { window: { innerWidth: 1440, innerHeight: 900 }, document: { body: { classList: { contains: () => false } } } });
     expect(desktopEnv).toBe(false);
 
-    // 3D peak marker viewport culling only mounts peaks inside visible bounds (+12% margin)
+    // 3D peak marker viewport culling only mounts peaks inside visible bounds (+12% margin) with GPU-only transforms
     const peakFn = extractJsFunction(appJs, 'update3DPeakMarkers');
     expect(peakFn).toContain('map3d.getBounds()');
     expect(peakFn).toContain('st.marker.remove()');
     expect(peakFn).toContain('st._lastStyleSig !== styleSig');
+    expect(peakFn).toContain('scaleY(');
+    expect(peakFn).not.toContain('stemEl.style.height');
+    expect(peakFn).not.toContain('interactivePinEl.style.filter');
+    expect(peakFn).toContain('skipOpacityDuringZoom');
     expect(peakFn).not.toMatch(/\.setLngLat\(\[item\.lon,\s*item\.lat\]\)\s*\.addTo\(map3d\)/);
   });
 });
