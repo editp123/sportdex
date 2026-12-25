@@ -32121,6 +32121,7 @@ let gpxFixGlSuppressMapClick = false;
 let gpxFixGlDragging = false;
 let gpxFixGlScaleCtrl = null;
 let gpxFixGlLayerPopoverOpen = false;
+let gpxFixGlWheelCleanup = null;
 
 function getGpxFixTrackBoundsLngLat() {
   let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180, count = 0;
@@ -32742,6 +32743,10 @@ function clearGpxFixGlDomMarkers() {
 }
 
 function destroyGpxFixMapInstance() {
+  if (gpxFixGlWheelCleanup) {
+    try { gpxFixGlWheelCleanup(); } catch (_) {}
+    gpxFixGlWheelCleanup = null;
+  }
   clearGpxFixGlDomMarkers();
   clearGpxFixGlKmMarkers();
   if (gpxFixKmMarkersLayer && gpxFixMapInstance && !gpxFixIsMapLibre) {
@@ -33211,7 +33216,7 @@ function initGpxFixMap() {
 
       const map = new maplibregl.Map(mapOpts);
       gpxFixMapInstance = map;
-      // Mausrad-Zoom spürbar schneller (~0,95 Zoom-Stufen pro Raste bei MapLibre-Sigmoid-Kurve); Trackpad bleibt geschmeidig bei 1/120
+      // Direkter, verzögerungsfreier Mausrad-Zoom (umgeht MapLibres 40ms-Delay & Sigmoid-Dämpfung für echte Mausräder)
       if (map.scrollZoom) {
         map.scrollZoom.enable();
         if (typeof map.scrollZoom.setZoomRate === 'function') {
@@ -33220,6 +33225,50 @@ function initGpxFixMap() {
         if (typeof map.scrollZoom.setWheelZoomRate === 'function') {
           map.scrollZoom.setWheelZoomRate(1 / 30);
         }
+      }
+      {
+        let wheelTargetZoom = null;
+        let wheelResetTimer = null;
+        const onGlFastMouseWheel = (e) => {
+          // Trackpad-Pinch (ctrlKey) und sanftes Trackpad-Scrollen (<40px) nativ an MapLibre durchreichen
+          if (e.ctrlKey || (e.deltaMode === 0 && Math.abs(e.deltaY) < 40)) return;
+          if (!e.deltaY) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const rect = stage.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          const around = map.unproject([px, py]);
+          const sign = e.deltaY > 0 ? 1 : -1;
+          const zoomStep = e.shiftKey ? 0.25 : 0.85;
+          const baseZoom = (wheelTargetZoom !== null) ? wheelTargetZoom : map.getZoom();
+          const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), baseZoom - sign * zoomStep));
+          if (Math.abs(nextZoom - map.getZoom()) < 0.001 && nextZoom === wheelTargetZoom) return;
+          wheelTargetZoom = nextZoom;
+
+          if (wheelResetTimer) clearTimeout(wheelResetTimer);
+          wheelResetTimer = setTimeout(() => {
+            wheelResetTimer = null;
+            wheelTargetZoom = null;
+          }, 160);
+
+          map.easeTo({
+            zoom: nextZoom,
+            around,
+            duration: 95,
+            easing: (t) => t * (2 - t)
+          });
+        };
+        stage.addEventListener('wheel', onGlFastMouseWheel, { capture: true, passive: false });
+        gpxFixGlWheelCleanup = () => {
+          stage.removeEventListener('wheel', onGlFastMouseWheel, { capture: true });
+          if (wheelResetTimer) {
+            clearTimeout(wheelResetTimer);
+            wheelResetTimer = null;
+          }
+          wheelTargetZoom = null;
+        };
       }
       if (map.touchZoomRotate && typeof map.touchZoomRotate.disableRotation === 'function') {
         map.touchZoomRotate.disableRotation();

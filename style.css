@@ -16779,11 +16779,12 @@ body.light-theme .photo-map-marker [data-lucide] {
   border: 2px solid #ffffff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+  transform-origin: center center;
   transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .gpx-fix-pin:hover {
-  transform: scale(1.6);
+  transform: translate(-50%, -50%) scale(1.6);
   background: #ffffff;
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
 }
@@ -16794,7 +16795,7 @@ body.light-theme .photo-map-marker [data-lucide] {
   background: #38bdf8;
   border: 3px solid #ffffff;
   box-shadow: 0 0 14px rgba(56, 189, 248, 1.0);
-  transform: scale(1.25);
+  transform: translate(-50%, -50%) scale(1.25);
   animation: pulsePin 1.5s infinite ease-in-out;
 }
 
