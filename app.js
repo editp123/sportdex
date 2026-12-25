@@ -12141,15 +12141,16 @@ function createSportdexTileLayers(overrides = {}) {
     }
   }
 
-  // Hochauflösende Bergfex-Rasterkarte (1:1 wie OpenTopo & Satellit, 0 Drift beim Verschieben & Hineinzoomen)
+  // Hochauflösende Bergfex-Rasterkarte (4× schärfere 512×512 @2x.webp, 100% über gecachtes tiles.bergfex.at ohne langsames tiles-preview MISS)
   if (!bergfex) {
+    const bergfexRasterUrl = sportdexEdgeProxyOrigin
+      ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}@2x.webp`
+      : 'https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}@2x.webp';
     bergfex = new LayerClass(
-      sportdexEdgeProxyOrigin
-        ? `${sportdexEdgeProxyOrigin}/{s}/styles/bergfex-osm/{z}/{x}/{y}.jpg`
-        : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
+      bergfexRasterUrl,
       {
         ...defaultOpts,
-        subdomains: sportdexEdgeProxyOrigin ? ['bfx', 'bfxp'] : ['tiles', 'tiles-preview'],
+        subdomains: [],
         keepBuffer: preferRaster && overrides.keepBuffer === undefined ? 3 : defaultOpts.keepBuffer,
         updateInterval: preferRaster ? 40 : defaultOpts.updateInterval,
         maxNativeZoom: 19,
@@ -12166,10 +12167,10 @@ function createSportdexTileLayers(overrides = {}) {
   const bergfexOverview = bergfex.isVector ? null : new LayerClass(
     sportdexEdgeProxyOrigin
       ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}.jpg`
-      : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
+      : 'https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
     {
       ...defaultOpts,
-      subdomains: sportdexEdgeProxyOrigin ? [] : ['tiles', 'tiles-preview'],
+      subdomains: [],
       maxNativeZoom: 11,
       maxZoom: 12,
       minZoom: 0,
@@ -32306,13 +32307,14 @@ function createGpxFixInlineBergfexLayer() {
     || (typeof L !== 'undefined' ? L.TileLayer : null);
   if (!LayerClass) return null;
   const useEdge = (typeof sportdexEdgeProxyOrigin !== 'undefined' && !!sportdexEdgeProxyOrigin);
+  // Identische @2x.webp-URL auf tiles.bergfex.at wie im GPX-Editor: 4× schärfer & teilt sich den warmen Tile-Cache
   return new LayerClass(
     useEdge
-      ? `${sportdexEdgeProxyOrigin}/{s}/styles/bergfex-osm/{z}/{x}/{y}.jpg`
-      : 'https://{s}.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}.jpg',
+      ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}@2x.webp`
+      : 'https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}@2x.webp',
     {
-      subdomains: useEdge ? ['bfx', 'bfxp'] : ['tiles', 'tiles-preview'],
-      keepBuffer: 0,
+      subdomains: [],
+      keepBuffer: 1,
       updateWhenIdle: false,
       updateWhenZooming: false,
       updateInterval: 40,
