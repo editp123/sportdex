@@ -9639,7 +9639,7 @@ function isCompactMobile3DViewport() {
 
 function getBergfex3DVectorStyle(overrideStyle = null) {
   const isMobileDem = (typeof isCompactMobile3DViewport === 'function' ? isCompactMobile3DViewport() : false);
-  const terrainMaxZoom = isMobileDem ? 11 : 14;
+  const terrainMaxZoom = 11; // Leistungssparendes Gelände dauerhaft beibehalten (auch im Nahzoom auf Desktop/iPad/Handy)
   const cachedTarget = isMobileDem ? cachedBergfex3DVectorStyleMobile : cachedBergfex3DVectorStyle;
   if (!overrideStyle && cachedTarget) {
     try {
@@ -9721,7 +9721,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   pruneUnusedBergfexStyleEntries(style3d);
   applyEdgeProxyToBergfexStyle(style3d);
 
-  // 3D DEM Terrain-Quelle direkt im MapLibre-Worker laden & dekodieren (Handy: maxzoom 12 für glatteres & deutlich schnelleres Gelände)
+  // 3D DEM Terrain-Quelle direkt im MapLibre-Worker laden & dekodieren (dauerhaft maxzoom 11 für leistungssparendes Gelände)
   style3d.sources['global-terrain'] = {
     type: 'raster-dem',
     tiles: [rewriteTileUrlForEdgeProxy('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp')],
@@ -14507,7 +14507,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     }
 
     const isMobile3D = isCompactMobile3DViewport();
-    const terrainMaxZoom = isMobile3D ? 11 : 14;
+    const terrainMaxZoom = 11; // Leistungssparendes Gelände dauerhaft beibehalten (kein Umschalten auf hochauflösendes DEM im Nahzoom)
 
     const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
       version: 8,
@@ -14583,15 +14583,68 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     });
     map3d._sportdexCreatedAt = Date.now();
 
-    // Native, hardwarebeschleunigte Mausrad- & Trackpad-Zoomsteuerung (identische Geschwindigkeit für Mausrad und Laptop-Pad)
+    // Mausrad-Zoom in 3D exakt so schnell wie die 2D-Bergfex-Karte im Tourenprotokoll (±1 ganze Zoomstufe pro Rastpunkt, Trackpad nativ)
     if (map3d.scrollZoom) {
       map3d.scrollZoom.enable();
       if (typeof map3d.scrollZoom.setZoomRate === 'function') {
         map3d.scrollZoom.setZoomRate(1 / 120);
       }
       if (typeof map3d.scrollZoom.setWheelZoomRate === 'function') {
-        map3d.scrollZoom.setWheelZoomRate(1 / 120);
+        map3d.scrollZoom.setWheelZoomRate(1 / 60);
       }
+    }
+    let cleanup3DFastWheel = null;
+    {
+      let wheel3DTargetZoom = null;
+      let wheel3DResetTimer = null;
+      const on3DFastMouseWheel = (e) => {
+        // Trackpad-Pinch (ctrlKey) und sanftes Trackpad-Scrollen (<40px) nativ an MapLibre durchreichen
+        if (e.ctrlKey || (e.deltaMode === 0 && Math.abs(e.deltaY) < 40)) return;
+        if (!e.deltaY) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const rect = view3DWrap.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const around = map3d.unproject([px, py]);
+        const sign = e.deltaY > 0 ? 1 : -1;
+        const isRolling = (wheel3DTargetZoom !== null);
+        const baseZoom = isRolling ? wheel3DTargetZoom : map3d.getZoom();
+        let rawNext;
+        if (e.shiftKey) {
+          rawNext = baseZoom - sign * 0.25;
+        } else if (isRolling) {
+          rawNext = baseZoom - sign;
+        } else {
+          rawNext = sign < 0 ? (Math.floor(baseZoom + 0.05) + 1) : (Math.ceil(baseZoom - 0.05) - 1);
+        }
+        const nextZoom = Math.max(map3d.getMinZoom(), Math.min(map3d.getMaxZoom(), rawNext));
+        if (Math.abs(nextZoom - map3d.getZoom()) < 0.001 && nextZoom === wheel3DTargetZoom) return;
+        wheel3DTargetZoom = nextZoom;
+
+        if (wheel3DResetTimer) clearTimeout(wheel3DResetTimer);
+        wheel3DResetTimer = setTimeout(() => {
+          wheel3DResetTimer = null;
+          wheel3DTargetZoom = null;
+        }, 220);
+
+        map3d.easeTo({
+          zoom: nextZoom,
+          around,
+          duration: isRolling ? 160 : 220,
+          easing: (t) => 1 - Math.pow(1 - t, 3)
+        });
+      };
+      view3DWrap.addEventListener('wheel', on3DFastMouseWheel, { capture: true, passive: false });
+      cleanup3DFastWheel = () => {
+        view3DWrap.removeEventListener('wheel', on3DFastMouseWheel, { capture: true });
+        if (wheel3DResetTimer) {
+          clearTimeout(wheel3DResetTimer);
+          wheel3DResetTimer = null;
+        }
+        wheel3DTargetZoom = null;
+      };
     }
 
     map3d.on('load', () => {
@@ -15084,6 +15137,10 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
         canvasEl.removeEventListener('mousedown', onMouseDown, true);
         canvasEl.removeEventListener('webglcontextlost', onContextLost, false);
         canvasEl.removeEventListener('webglcontextrestored', onContextRestored, false);
+      }
+      if (cleanup3DFastWheel) {
+        try { cleanup3DFastWheel(); } catch (_) {}
+        cleanup3DFastWheel = null;
       }
       view3DWrap.removeEventListener('pointerdown', onInteractHealthCheck, true);
       view3DWrap.removeEventListener('wheel', onInteractHealthCheck);
@@ -33762,187 +33819,7 @@ function initGpxFixMap() {
 
   const startPt = (gpxFixPoints && gpxFixPoints.length > 0) ? gpxFixPoints[0] : { lat: 47.5, lon: 14.5 };
 
-  // Primärpfad: Natives 2D-MapLibre GL (0 Drift, ~4 Vektor-PBFs + 4 Hillshade-JPEGs statt 20-40 langsamer Rasterkacheln!)
-  const hasMapLibre = typeof maplibregl !== 'undefined' && typeof maplibregl.Map === 'function';
-  if (hasMapLibre) {
-    try {
-      const stage = document.createElement('div');
-      stage.className = 'gpx-fix-gl-stage';
-      mapEl.insertBefore(stage, mapEl.firstChild);
-      gpxFixGlStageEl = stage;
-      gpxFixIsMapLibre = true;
-      gpxFixGlBaseKey = 'bergfex';
-      gpxFixGlContoursVisible = true;
-      gpxFixGlSlopeActive = false;
-      gpxFixGlSnowActive = false;
-      gpxFixGlAvalancheActive = false;
-      gpxFixGlCyclingActive = false;
-      gpxFixGlWinterActive = false;
-      gpxFixGlOverlaysReady = false;
-      gpxFixGlBoundEvents = false;
-
-      const initBounds = getGpxFixTrackBoundsLngLat();
-      const mapOpts = {
-        container: stage,
-        style: buildGpxFix2DMapLibreStyle('bergfex'),
-        attributionControl: false,
-        dragRotate: false,
-        pitchWithRotate: false,
-        pitch: 0,
-        maxPitch: 0,
-        minZoom: 1,
-        maxZoom: 20.7, // Begrenzt Maßstab sauber auf 3 m (verhindert unnötigen 1 m / 2 m Überzoom)
-        renderWorldCopies: false,
-        crossSourceCollisions: false,
-        refreshExpiredTiles: false,
-        collectResourceTiming: false,
-        fadeDuration: 0,
-        antialias: false,
-        maxTileCacheSize: getSharedBergfex2DTileCacheSize(),
-        pixelRatio: getSharedBergfex2DPixelRatio()
-      };
-      if (initBounds) {
-        mapOpts.bounds = initBounds;
-        mapOpts.fitBoundsOptions = { padding: 35, maxZoom: 16 };
-      } else {
-        mapOpts.center = [startPt.lon, startPt.lat];
-        mapOpts.zoom = 13;
-      }
-
-      const map = new maplibregl.Map(mapOpts);
-      gpxFixMapInstance = map;
-      // Mausrad-Zoom exakt an das Tourenprotokoll (Leaflet zoomDelta: 1, zoomSnap: 1, wheelPxPerZoomLevel: 60, ~220ms Ease-Out) angepasst
-      if (map.scrollZoom) {
-        map.scrollZoom.enable();
-        if (typeof map.scrollZoom.setZoomRate === 'function') {
-          map.scrollZoom.setZoomRate(1 / 120);
-        }
-        if (typeof map.scrollZoom.setWheelZoomRate === 'function') {
-          map.scrollZoom.setWheelZoomRate(1 / 60);
-        }
-      }
-      {
-        let wheelTargetZoom = null;
-        let wheelResetTimer = null;
-        const onGlFastMouseWheel = (e) => {
-          // Trackpad-Pinch (ctrlKey) und sanftes Trackpad-Scrollen (<40px) nativ an MapLibre durchreichen
-          if (e.ctrlKey || (e.deltaMode === 0 && Math.abs(e.deltaY) < 40)) return;
-          if (!e.deltaY) return;
-          e.preventDefault();
-          e.stopPropagation();
-
-          const rect = stage.getBoundingClientRect();
-          const px = e.clientX - rect.left;
-          const py = e.clientY - rect.top;
-          const around = map.unproject([px, py]);
-          const sign = e.deltaY > 0 ? 1 : -1;
-          const isRolling = (wheelTargetZoom !== null);
-          const baseZoom = isRolling ? wheelTargetZoom : map.getZoom();
-          let rawNext;
-          if (e.shiftKey) {
-            rawNext = baseZoom - sign * 0.25;
-          } else if (isRolling) {
-            rawNext = baseZoom - sign;
-          } else {
-            rawNext = sign < 0 ? (Math.floor(baseZoom + 0.05) + 1) : (Math.ceil(baseZoom - 0.05) - 1);
-          }
-          const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), rawNext));
-          if (Math.abs(nextZoom - map.getZoom()) < 0.001 && nextZoom === wheelTargetZoom) return;
-          wheelTargetZoom = nextZoom;
-
-          if (wheelResetTimer) clearTimeout(wheelResetTimer);
-          wheelResetTimer = setTimeout(() => {
-            wheelResetTimer = null;
-            wheelTargetZoom = null;
-          }, 220);
-
-          map.easeTo({
-            zoom: nextZoom,
-            around,
-            duration: isRolling ? 160 : 220,
-            easing: (t) => 1 - Math.pow(1 - t, 3)
-          });
-        };
-        stage.addEventListener('wheel', onGlFastMouseWheel, { capture: true, passive: false });
-        gpxFixGlWheelCleanup = () => {
-          stage.removeEventListener('wheel', onGlFastMouseWheel, { capture: true });
-          if (wheelResetTimer) {
-            clearTimeout(wheelResetTimer);
-            wheelResetTimer = null;
-          }
-          wheelTargetZoom = null;
-        };
-      }
-      if (map.touchZoomRotate && typeof map.touchZoomRotate.disableRotation === 'function') {
-        map.touchZoomRotate.disableRotation();
-      }
-      if (map.doubleClickZoom && typeof map.doubleClickZoom.disable === 'function') {
-        map.doubleClickZoom.disable();
-      }
-      if (typeof maplibregl.ScaleControl === 'function') {
-        gpxFixGlScaleCtrl = new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' });
-        map.addControl(gpxFixGlScaleCtrl, 'bottom-left');
-      }
-      mountGpxFixGlControls(mapEl, map);
-
-      // Falls cachedBergfexVectorStyle noch nicht geladen war, nach Fertigstellen sofort sauber nachladen
-      map.on('style.load', () => {
-        ensureGpxFixGlOverlays(map);
-        renderGpxFixTrack(false);
-        if (gpxFixShowKmMarkers) updateGpxFixKmMarkers();
-      });
-      map.on('load', () => {
-        ensureGpxFixGlOverlays(map);
-        renderGpxFixTrack(false);
-        if (gpxFixShowKmMarkers) updateGpxFixKmMarkers();
-      });
-      map.on('zoomstart', () => {
-        if (gpxFixMarkerDebounceTimer) {
-          clearTimeout(gpxFixMarkerDebounceTimer);
-          gpxFixMarkerDebounceTimer = null;
-        }
-      });
-      map.on('zoomend', () => scheduleGpxFixMarkerUpdate(30));
-      map.on('moveend', () => scheduleGpxFixMarkerUpdate(25));
-      map.on('click', (e) => {
-        if (gpxFixGlSuppressMapClick) {
-          gpxFixGlSuppressMapClick = false;
-          return;
-        }
-        if (gpxFixGlDragging) return;
-        if (e && e.lngLat) {
-          onGpxFixMapClick({ latlng: { lat: e.lngLat.lat, lng: e.lngLat.lng } });
-        }
-      });
-      map.on('dblclick', (e) => {
-        if (gpxFixGlSuppressMapClick) {
-          gpxFixGlSuppressMapClick = false;
-          return;
-        }
-        if (e && e.lngLat) {
-          if (e.preventDefault) e.preventDefault();
-          insertGpxPointAtCoordinates(e.lngLat.lat, e.lngLat.lng);
-        }
-      });
-      map.on('contextmenu', (e) => {
-        if (gpxFixGlSuppressMapClick) {
-          gpxFixGlSuppressMapClick = false;
-          return;
-        }
-        if (e && e.originalEvent) e.originalEvent.preventDefault();
-        if (gpxFixSelectedIdx >= 0 && gpxFixSelectedIdx < gpxFixPoints.length) {
-          deleteGpxPoint(gpxFixSelectedIdx);
-        }
-      });
-      return;
-    } catch (glErr) {
-      console.warn('GPX Editor MapLibre Init fehlgeschlagen, falle auf Leaflet zurück:', glErr);
-      destroyGpxFixMapInstance();
-      mapEl._leaflet_id = null;
-    }
-  }
-
-  // Fallback-Pfad: Leaflet
+  // Dieselbe Bergfex-2D-Karte wie im Tourenprotokoll (Leaflet + L.maplibreGL, identische Overlays, Button & Mausrad-Zoom)
   try {
     gpxFixMapInstance = L.map('gpx-fix-map', {
       scrollWheelZoom: true,
@@ -33958,7 +33835,7 @@ function initGpxFixMap() {
       worldCopyJump: false,
       wheelDebounceTime: 40,
       wheelPxPerZoomLevel: 60,
-      maxZoom: 22
+      maxZoom: 21
     });
 
     // Direkt auf echte Track-Bounds setzen, bevor TileLayer hinzugefügt wird (verhindert unnötigen Zoom-14-Kaltstart)
@@ -33979,7 +33856,7 @@ function initGpxFixMap() {
       gpxFixMapInstance.setView([startPt.lat, startPt.lon], 14);
     }
 
-    addSportdexLayerControl(gpxFixMapInstance, { supports3D: false, defaultLayer: 'bergfex', preferRaster: true });
+    addSportdexLayerControl(gpxFixMapInstance, { supports3D: false, defaultLayer: 'bergfex' });
     L.control.scale({ metric: true, imperial: false }).addTo(gpxFixMapInstance);
 
     gpxFixMarkersLayer = L.layerGroup().addTo(gpxFixMapInstance);
@@ -34052,52 +33929,56 @@ function renderGpxFixTrack(fitBounds = false, skipTrackData = false) {
 
   if (validLatLngs.length < 2) return;
 
-  // Track Polylines
-  if (gpxFixPolylineShadow) {
-    gpxFixPolylineShadow.setLatLngs(validLatLngs);
+  // Track Polylines (skipTrackData verhindert unnötiges setLatLngs beim reinen Werkzeug-Wechsel)
+  if (gpxFixPolylineShadow && gpxFixPolyline && skipTrackData) {
+    // Track bleibt unverändert
   } else {
-    gpxFixPolylineShadow = L.polyline(validLatLngs, {
-      color: '#ffffff',
-      weight: 6.5,
-      opacity: 0.85,
-      lineCap: 'round',
-      lineJoin: 'round',
-      smoothFactor: 1.5,
-      interactive: false
-    }).addTo(gpxFixMapInstance);
-  }
+    if (gpxFixPolylineShadow) {
+      gpxFixPolylineShadow.setLatLngs(validLatLngs);
+    } else {
+      gpxFixPolylineShadow = L.polyline(validLatLngs, {
+        color: '#ffffff',
+        weight: 6.5,
+        opacity: 0.85,
+        lineCap: 'round',
+        lineJoin: 'round',
+        smoothFactor: 1.5,
+        interactive: false
+      }).addTo(gpxFixMapInstance);
+    }
 
-  if (gpxFixPolyline) {
-    gpxFixPolyline.setLatLngs(validLatLngs);
-  } else {
-    gpxFixPolyline = L.polyline(validLatLngs, {
-      color: '#38bdf8',
-      weight: 4,
-      opacity: 1.0,
-      lineCap: 'round',
-      lineJoin: 'round',
-      smoothFactor: 1.5
-    }).addTo(gpxFixMapInstance);
+    if (gpxFixPolyline) {
+      gpxFixPolyline.setLatLngs(validLatLngs);
+    } else {
+      gpxFixPolyline = L.polyline(validLatLngs, {
+        color: '#38bdf8',
+        weight: 4,
+        opacity: 1.0,
+        lineCap: 'round',
+        lineJoin: 'round',
+        smoothFactor: 1.5
+      }).addTo(gpxFixMapInstance);
 
-    gpxFixPolyline.on('click', (e) => {
-      if (gpxFixActiveMode === 'add') {
+      gpxFixPolyline.on('click', (e) => {
+        if (gpxFixActiveMode === 'add') {
+          L.DomEvent.stopPropagation(e);
+          insertGpxPointAtCoordinates(e.latlng.lat, e.latlng.lng);
+        }
+      });
+
+      gpxFixPolyline.on('dblclick', (e) => {
         L.DomEvent.stopPropagation(e);
         insertGpxPointAtCoordinates(e.latlng.lat, e.latlng.lng);
-      }
-    });
+      });
 
-    gpxFixPolyline.on('dblclick', (e) => {
-      L.DomEvent.stopPropagation(e);
-      insertGpxPointAtCoordinates(e.latlng.lat, e.latlng.lng);
-    });
-
-    gpxFixPolyline.on('contextmenu', (e) => {
-      L.DomEvent.stopPropagation(e);
-      if (e.originalEvent) e.originalEvent.preventDefault();
-      if (gpxFixSelectedIdx >= 0 && gpxFixSelectedIdx < gpxFixPoints.length) {
-        deleteGpxPoint(gpxFixSelectedIdx);
-      }
-    });
+      gpxFixPolyline.on('contextmenu', (e) => {
+        L.DomEvent.stopPropagation(e);
+        if (e.originalEvent) e.originalEvent.preventDefault();
+        if (gpxFixSelectedIdx >= 0 && gpxFixSelectedIdx < gpxFixPoints.length) {
+          deleteGpxPoint(gpxFixSelectedIdx);
+        }
+      });
+    }
   }
 
   // Highlight-Polyline für Bereichsauswahl

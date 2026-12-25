@@ -105,7 +105,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     // Check overseas and unneeded layers pruned
     expect(style3d.layers.find(l => l.id === 'slope-north_america')).toBeUndefined();
     expect(style3d.sources['slope-north_america']).toBeUndefined();
-    expect(style3d.sources['global-terrain'].maxzoom).toBe(14);
+    expect(style3d.sources['global-terrain'].maxzoom).toBe(11);
 
     // Check contour layers preserved untouched and optimized for close-zoom
     const contourLayer = style3d.layers.find(l => l.id === 'contour');
@@ -287,7 +287,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     const vec3d = ctx.getBergfex3DVectorStyle(mockStyle);
     expect(vec3d.sources['base-raster']).toBeUndefined();
     expect(vec3d.sources['global-terrain'].tiles[0]).toContain('tiles.mapterhorn.com');
-    expect(vec3d.sources['global-terrain'].maxzoom).toBe(14);
+    expect(vec3d.sources['global-terrain'].maxzoom).toBe(11);
     expect(vec3d.terrain).toEqual({ source: 'global-terrain', exaggeration: 1.15 });
     expect(proxyCode).not.toContain("headers.set('Content-Encoding'");
     expect(vec3d.layers.find((l) => l.id === 'landuse-and-hillshade-overview')?.maxzoom).toBe(12);

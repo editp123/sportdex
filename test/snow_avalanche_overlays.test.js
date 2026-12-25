@@ -215,8 +215,10 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(fs.existsSync(path.resolve(__dirname, '../thumb_contours.jpg'))).toBe(true);
     // Overlay slider prev/next arrows ignore hidden cards (e.g. Höhenlinien on OpenTopo)
     expect(appJs).toContain('cards.find(c => c.offsetWidth > 0)');
-    // 3D mouse wheel zoom matches trackpad zoom rate
-    expect(appJs).toContain('map3d.scrollZoom.setWheelZoomRate(1 / 120);');
+    // 3D mouse wheel zoom matches 2D Bergfex Tourenprotokoll speed (±1 zoom notch, trackpad rate 1/60)
+    expect(appJs).toContain('map3d.scrollZoom.setWheelZoomRate(1 / 60);');
+    expect(appJs).toContain('const on3DFastMouseWheel = (e) =>');
+    expect(appJs).toContain('cleanup3DFastWheel');
 
     const contourEnv = vm.runInNewContext(`
       ${extractJsFunction(appJs, 'isBergfexContourLayer')}

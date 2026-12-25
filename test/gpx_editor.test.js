@@ -207,35 +207,17 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     expect(css).toContain('#gpx-fix-preview-map.is-loading::after');
     expect(css).toContain('body.light-theme #gpx-fix-preview-map::after');
 
-    // Native 2D MapLibre GL mode in GPX editor (0 drift, pure vector tiles + GPU circle layer, Leaflet fallback preserved)
+    // GPX editor uses the exact same Bergfex 2D vector map & overlay switcher as Tourenprotokoll (Leaflet + L.maplibreGL)
     expect(appCode).toContain('function getSharedBergfex2DVectorStyle()');
     expect(appCode).toContain('function getSharedBergfex2DPixelRatio()');
     expect(appCode).toContain('function getSharedBergfex2DTileCacheSize()');
-    expect(appCode).toContain('function buildGpxFix2DMapLibreStyle(');
-    expect(appCode).toContain('function ensureGpxFixGlOverlays(');
-    expect(appCode).toContain("id: 'gpx-fix-dots-layer'");
-    expect(appCode).toContain('dragRotate: false');
-    expect(appCode).toContain('map.scrollZoom.setWheelZoomRate(1 / 60);');
+    expect(appCode).toContain("addSportdexLayerControl(gpxFixMapInstance, { supports3D: false, defaultLayer: 'bergfex' });");
+    expect(appCode).not.toContain("addSportdexLayerControl(gpxFixMapInstance, { supports3D: false, defaultLayer: 'bergfex', preferRaster: true });");
     expect(appCode).toContain('wheelPxPerZoomLevel: 60,');
-    expect(appCode).toContain('const onGlFastMouseWheel = (e) =>');
-    expect(appCode).toContain('gpxFixGlWheelCleanup');
-    expect(appCode).toContain('function syncGpxFixGlOverlayLayers(');
-    expect(appCode).toContain('map.setStyle(buildGpxFix2DMapLibreStyle(gpxFixGlBaseKey), { diff: false });');
-    expect(appCode).toContain('gpx-fix-gl-layers-ctrl');
-    expect(appCode).toContain('gpx-slope-source');
-    expect(appCode).toContain('gpx-snow-source');
-    expect(appCode).toContain('gpx-avalanche-bulletin-source');
-    expect(appCode).toContain('gpx-cycling-source');
-    expect(appCode).toContain('gpx-winter-source');
-    expect(appCode).toContain('gpx-sat-contours-source');
+    expect(appCode).toContain('maxZoom: 21');
     expect(css).toContain('transform: translate(-50%, -50%) scale(1.6);');
     expect(css).toContain('transform-origin: center center;');
-    expect(appCode).toContain('maxZoom: 20.7,');
-    expect(appCode).toContain('maxzoom: 21');
-    expect(appCode).toContain('tolerance: 0');
     expect(appCode).toContain('if (currentZoom >= 19)');
-    expect(appCode).toContain('easing: (t) => 1 - Math.pow(1 - t, 3)');
-    expect(appCode).toContain('gpxFixLastRangeSig');
     expect(appCode).toContain('renderGpxFixTrack(false, true)');
     expect(appCode).toContain('rdpSimplifyTrack(latLngs, 0.00004)');
     expect(appCode).toContain('smoothFactor: 1.0');
@@ -243,7 +225,5 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     expect(css).toContain('backdrop-filter: none !important;');
     expect(css).toContain('isolation: isolate;');
     expect(css).toContain('contain: layout;');
-    expect(css).not.toContain('.gpx-fix-gl-layers-btn');
-    expect(css).toContain('.gpx-fix-gl-layers-wrap');
   });
 });

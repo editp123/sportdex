@@ -200,7 +200,7 @@ describe('Performance optimizations (Chunked DOM, Zero-Reflow Sticky Headers, La
 
   it('reduces 3D DEM maxzoom on mobile, sharpens pixelRatio, viewport-culls 3D peak markers, and optimizes mobile zoom', () => {
     expect(appJs).toContain('function isCompactMobile3DViewport()');
-    expect(appJs).toContain('const terrainMaxZoom = isMobileDem ? 11 : 14;');
+    expect(appJs).toContain('const terrainMaxZoom = 11;');
     expect(appJs).toContain('antialias: !isMobile3D');
     expect(appJs).toContain('cancelPendingTileRequestsWhileZooming: isMobile3D');
     expect(appJs).toContain('Math.min(dpr, isMobile3D ? 1.25 : 1.75)');
