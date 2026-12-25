@@ -206,5 +206,13 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     expect(previewFn).toContain('decimatePreviewLatLngs(rawLatLngs, 320)');
     expect(css).toContain('#gpx-fix-preview-map.is-loading::after');
     expect(css).toContain('body.light-theme #gpx-fix-preview-map::after');
+
+    // Native 2D MapLibre GL mode in GPX editor (0 drift, pure vector tiles + GPU circle layer, Leaflet fallback preserved)
+    expect(appCode).toContain('function buildGpxFix2DMapLibreStyle(');
+    expect(appCode).toContain('function ensureGpxFixGlOverlays(');
+    expect(appCode).toContain("id: 'gpx-fix-dots-layer'");
+    expect(appCode).toContain('dragRotate: false');
+    expect(css).toContain('.gpx-fix-gl-layers-btn');
+    expect(css).toContain('body.light-theme .gpx-fix-gl-layers-btn');
   });
 });
