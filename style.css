@@ -5433,6 +5433,16 @@ body.light-theme .badge-technischesklettern, body.light-theme .badge-technisches
 #detail-modal {
   z-index: 3500 !important;
 }
+#detail-modal.modal-overlay,
+#gpx-fix-modal.modal-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(2, 6, 23, 0.84) !important;
+}
+#modal-map-view,
+#gpx-fix-map {
+  isolation: isolate;
+}
 #detail-modal .modal-content {
   z-index: 3501 !important;
 }
@@ -14628,8 +14638,9 @@ body.light-theme .settings-clean-tour-select option {
   left: 50%;
   transform: translateX(-50%);
   z-index: 10000;
-  background: rgba(15, 23, 42, 0.92);
-  backdrop-filter: blur(12px);
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--card-border);
   border-radius: 30px;
   padding: 8px 18px;
@@ -15070,6 +15081,7 @@ body.light-theme #gpx-fix-preview-map::after {
   z-index: 1;
   width: 100%;
   height: 100%;
+  contain: layout;
 }
 
 .gpx-fix-gl-stage .maplibregl-canvas {

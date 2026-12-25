@@ -28557,15 +28557,19 @@ function renderInteractiveMap(trackData, elevationProfile, tour) {
 
     L.control.scale({ metric: currentUnitSystem === 'metric', imperial: currentUnitSystem === 'imperial' }).addTo(mapInstance);
 
-    L.polyline(latLngs, { color: '#ffffff', weight: 8, opacity: 0.95, smoothFactor: 0 }).addTo(mapInstance);
-    activeTrackPolyline = L.polyline(latLngs, { color: tourColor, weight: 5, opacity: 1.0, smoothFactor: 0 }).addTo(mapInstance);
+    // RDP-Ausdünnung + smoothFactor 1.0 (wie Heatmap): deutlich flüssiger beim Zoomen & Schwenken ohne sichtbaren Detailverlust
+    const detailSimplified = (typeof rdpSimplifyTrack === 'function') ? rdpSimplifyTrack(latLngs, 0.00004) : latLngs;
+    const detailRenderPts = (detailSimplified && detailSimplified.length >= 2) ? detailSimplified : latLngs;
+
+    L.polyline(detailRenderPts, { color: '#ffffff', weight: 8, opacity: 0.95, smoothFactor: 1.0 }).addTo(mapInstance);
+    activeTrackPolyline = L.polyline(detailRenderPts, { color: tourColor, weight: 5, opacity: 1.0, smoothFactor: 1.0 }).addTo(mapInstance);
 
     if (typeof L.polylineDecorator === 'function') {
-      // Pfeile direkt auf activeTrackPolyline setzen, damit sie exakt auf dem Weg bleiben
+      // Pfeile analog zur Heatmap: erst ab Zoom 13, repeat 140, ohne teures redraw() bei jedem moveend
       const detailDecorator = L.polylineDecorator(activeTrackPolyline, {
         patterns: [{
           offset: 25,
-          repeat: 110,
+          repeat: 140,
           symbol: L.Symbol.arrowHead({
             pixelSize: 4.5,
             headAngle: 40,
@@ -28576,15 +28580,13 @@ function renderInteractiveMap(trackData, elevationProfile, tour) {
       });
       const syncDetailArrows = () => {
         if (!mapInstance) return;
-        if (mapInstance.getZoom() >= 12.0) {
+        if (mapInstance.getZoom() >= 13.0) {
           if (!mapInstance.hasLayer(detailDecorator)) mapInstance.addLayer(detailDecorator);
-          if (typeof detailDecorator.redraw === 'function') detailDecorator.redraw();
         } else {
           if (mapInstance.hasLayer(detailDecorator)) mapInstance.removeLayer(detailDecorator);
         }
       };
       mapInstance.on('zoomend', syncDetailArrows);
-      mapInstance.on('moveend', syncDetailArrows);
       syncDetailArrows();
     }
 
@@ -28689,7 +28691,7 @@ function renderInteractiveMap(trackData, elevationProfile, tour) {
     }
 
     initElevationProfile(finalProfile, tour?.sportart, latLngs);
-  }, 150);
+  }, 30);
 }
 
 function initElevationProfile(elevationProfile, sportart, fallbackLatLngs = null) {
@@ -32199,6 +32201,7 @@ let gpxFixGlDragging = false;
 let gpxFixGlScaleCtrl = null;
 let gpxFixGlLayerPopoverOpen = false;
 let gpxFixGlWheelCleanup = null;
+let gpxFixLastRangeSig = null;
 
 function getGpxFixTrackBoundsLngLat() {
   let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180, count = 0;
@@ -32824,6 +32827,7 @@ function destroyGpxFixMapInstance() {
     try { gpxFixGlWheelCleanup(); } catch (_) {}
     gpxFixGlWheelCleanup = null;
   }
+  gpxFixLastRangeSig = null;
   clearGpxFixGlDomMarkers();
   clearGpxFixGlKmMarkers();
   if (gpxFixKmMarkersLayer && gpxFixMapInstance && !gpxFixIsMapLibre) {
@@ -32994,7 +32998,7 @@ function ensureGpxFixGlOverlays(map) {
       map.addSource('gpx-fix-track-src', {
         type: 'geojson',
         data: getGpxFixTrackGeoJson(),
-        maxzoom: 22, // Verhindert Quantisierungsversatz zwischen Linie und Punkten im Nahzoom
+        maxzoom: 21, // Exakt passend zu maxZoom 20.7 (verhindert unnötiges Extra-Tiling & Quantisierungsversatz)
         tolerance: 0 // Exakte Punktlage im starken Nahzoom beim Auswählen/Bearbeiten
       });
     }
@@ -33002,7 +33006,7 @@ function ensureGpxFixGlOverlays(map) {
       map.addSource('gpx-fix-range-src', {
         type: 'geojson',
         data: getGpxFixRangeGeoJson(),
-        maxzoom: 22,
+        maxzoom: 21,
         tolerance: 0
       });
     }
@@ -33010,7 +33014,7 @@ function ensureGpxFixGlOverlays(map) {
       map.addSource('gpx-fix-dots-src', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
-        maxzoom: 22
+        maxzoom: 21
       });
     }
 
@@ -33276,7 +33280,8 @@ function initGpxFixMap() {
           const around = map.unproject([px, py]);
           const sign = e.deltaY > 0 ? 1 : -1;
           const zoomStep = e.shiftKey ? 0.25 : 0.85;
-          const baseZoom = (wheelTargetZoom !== null) ? wheelTargetZoom : map.getZoom();
+          const isRolling = (wheelTargetZoom !== null);
+          const baseZoom = isRolling ? wheelTargetZoom : map.getZoom();
           const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), baseZoom - sign * zoomStep));
           if (Math.abs(nextZoom - map.getZoom()) < 0.001 && nextZoom === wheelTargetZoom) return;
           wheelTargetZoom = nextZoom;
@@ -33285,13 +33290,13 @@ function initGpxFixMap() {
           wheelResetTimer = setTimeout(() => {
             wheelResetTimer = null;
             wheelTargetZoom = null;
-          }, 160);
+          }, 180);
 
           map.easeTo({
             zoom: nextZoom,
             around,
-            duration: 95,
-            easing: (t) => t * (2 - t)
+            duration: isRolling ? 110 : 125,
+            easing: (t) => 1 - Math.pow(1 - t, 3)
           });
         };
         stage.addEventListener('wheel', onGlFastMouseWheel, { capture: true, passive: false });
@@ -33450,15 +33455,23 @@ function initGpxFixMap() {
   }
 }
 
-function renderGpxFixTrack(fitBounds = false) {
+function renderGpxFixTrack(fitBounds = false, skipTrackData = false) {
   if (!gpxFixMapInstance || !gpxFixPoints || gpxFixPoints.length < 2) return;
 
   if (gpxFixIsMapLibre) {
     if (gpxFixGlOverlaysReady) {
-      const trkSrc = gpxFixMapInstance.getSource('gpx-fix-track-src');
-      if (trkSrc) trkSrc.setData(getGpxFixTrackGeoJson());
-      const rngSrc = gpxFixMapInstance.getSource('gpx-fix-range-src');
-      if (rngSrc) rngSrc.setData(getGpxFixRangeGeoJson());
+      if (!skipTrackData) {
+        const trkSrc = gpxFixMapInstance.getSource('gpx-fix-track-src');
+        if (trkSrc) trkSrc.setData(getGpxFixTrackGeoJson());
+      }
+      const nextRangeSig = (gpxFixActiveMode === 'range')
+        ? `${gpxFixRangeStartIdx}:${gpxFixRangeEndIdx}:${gpxFixPoints.length}`
+        : 'none';
+      if (nextRangeSig !== gpxFixLastRangeSig || !skipTrackData) {
+        gpxFixLastRangeSig = nextRangeSig;
+        const rngSrc = gpxFixMapInstance.getSource('gpx-fix-range-src');
+        if (rngSrc) rngSrc.setData(getGpxFixRangeGeoJson());
+      }
     }
     if (fitBounds) fitGpxFixMapToTrack(35, false);
     updateVisibleGpxFixMarkers();
@@ -34065,7 +34078,7 @@ function setGpxFixMode(mode) {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
 
-  renderGpxFixTrack();
+  renderGpxFixTrack(false, true);
 }
 
 // --------------------------------------------------------------------------
