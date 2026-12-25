@@ -32955,19 +32955,23 @@ function ensureGpxFixGlOverlays(map) {
       map.addSource('gpx-fix-track-src', {
         type: 'geojson',
         data: getGpxFixTrackGeoJson(),
+        maxzoom: 22, // Verhindert Quantisierungsversatz zwischen Linie und Punkten im Nahzoom
         tolerance: 0 // Exakte Punktlage im starken Nahzoom beim Auswählen/Bearbeiten
       });
     }
     if (!map.getSource('gpx-fix-range-src')) {
       map.addSource('gpx-fix-range-src', {
         type: 'geojson',
-        data: getGpxFixRangeGeoJson()
+        data: getGpxFixRangeGeoJson(),
+        maxzoom: 22,
+        tolerance: 0
       });
     }
     if (!map.getSource('gpx-fix-dots-src')) {
       map.addSource('gpx-fix-dots-src', {
         type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] }
+        data: { type: 'FeatureCollection', features: [] },
+        maxzoom: 22
       });
     }
 
@@ -33187,7 +33191,7 @@ function initGpxFixMap() {
         pitch: 0,
         maxPitch: 0,
         minZoom: 1,
-        maxZoom: 23, // Sehr naher Detailzoom (entspricht Leaflet Zoom 24), damit alle eng liegenden Punkte auswählbar sind
+        maxZoom: 20.7, // Begrenzt Maßstab sauber auf 3 m (verhindert unnötigen 1 m / 2 m Überzoom)
         renderWorldCopies: false,
         crossSourceCollisions: false,
         refreshExpiredTiles: false,
@@ -33207,14 +33211,14 @@ function initGpxFixMap() {
 
       const map = new maplibregl.Map(mapOpts);
       gpxFixMapInstance = map;
-      // Mausrad-Zoom exakt so schnell wie Trackpad/Laptop-Pad (MapLibre-Standard 1/450 ist 4,5x langsamer)
+      // Mausrad-Zoom spürbar schneller (~0,95 Zoom-Stufen pro Raste bei MapLibre-Sigmoid-Kurve); Trackpad bleibt geschmeidig bei 1/120
       if (map.scrollZoom) {
         map.scrollZoom.enable();
         if (typeof map.scrollZoom.setZoomRate === 'function') {
           map.scrollZoom.setZoomRate(1 / 120);
         }
         if (typeof map.scrollZoom.setWheelZoomRate === 'function') {
-          map.scrollZoom.setWheelZoomRate(1 / 120);
+          map.scrollZoom.setWheelZoomRate(1 / 30);
         }
       }
       if (map.touchZoomRotate && typeof map.touchZoomRotate.disableRotation === 'function') {
