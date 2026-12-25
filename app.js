@@ -26740,6 +26740,24 @@ function initEventListeners() {
   initMobileWebLayout();
 
   function fitMapToMobileVisibleTrack() {
+    if (detailNativeGlMap && detailNativeGlTrackBounds) {
+      const isMobileDetail = (window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen')) && document.getElementById('detail-modal')?.classList.contains('mobile-tour-active');
+      const isExpanded = document.getElementById('detail-modal')?.classList.contains('mobile-sheet-expanded');
+      const isMapFullscreen = document.getElementById('map-container-wrapper')?.classList.contains('fullscreen-mode') ||
+                              document.body.classList.contains('map-fullscreen-active');
+      const pad = (isMobileDetail && !isExpanded && !isMapFullscreen)
+        ? { top: 25, bottom: Math.round(window.innerHeight * 0.58), left: 25, right: 55 }
+        : { top: 30, bottom: 30, left: 30, right: 55 };
+      try {
+        detailNativeGlMap.fitBounds(detailNativeGlTrackBounds, {
+          padding: pad,
+          pitch: 0,
+          bearing: 0,
+          duration: 0
+        });
+      } catch (_) {}
+      return;
+    }
     if (!mapInstance || !activeTrackPolyline) return;
     const isMobileDetail = (window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen')) && document.getElementById('detail-modal')?.classList.contains('mobile-tour-active');
     const isExpanded = document.getElementById('detail-modal')?.classList.contains('mobile-sheet-expanded');
@@ -26810,7 +26828,7 @@ function initEventListeners() {
   });
 
   document.getElementById('btn-toggle-km-markers')?.addEventListener('click', () => {
-    if (!mapInstance && !active3DMapLibreInstance) return;
+    if (!mapInstance && !active3DMapLibreInstance && !detailNativeGlMap) return;
     showKmMarkers = !showKmMarkers;
     const btn = document.getElementById('btn-toggle-km-markers');
     if (btn) btn.classList.toggle('active', showKmMarkers);
@@ -26818,14 +26836,15 @@ function initEventListeners() {
       if (showKmMarkers) { mapInstance.addLayer(kmMarkersLayerGroup); }
       else { mapInstance.removeLayer(kmMarkersLayerGroup); }
     }
-    if (active3DMapLibreInstance) {
+    const targetGlMap = detailNativeGlMap || active3DMapLibreInstance;
+    if (targetGlMap) {
       if ((!current3DKmPoints || current3DKmPoints.length === 0) && activeTrackPolyline && typeof activeTrackPolyline.getLatLngs === 'function') {
         const rawPts = activeTrackPolyline.getLatLngs();
         const flat = Array.isArray(rawPts) ? (Array.isArray(rawPts[0]) ? rawPts[0] : rawPts) : [];
         const coords = flat.map(p => [p.lng, p.lat]);
         current3DKmPoints = calculateKmPointsFromCoords(coords, typeof currentUnitSystem !== 'undefined' ? currentUnitSystem : 'metric');
       }
-      update3DKmMarkers(active3DMapLibreInstance, showKmMarkers, current3DKmPoints);
+      update3DKmMarkers(targetGlMap, showKmMarkers, current3DKmPoints);
     }
   });
 
@@ -26858,6 +26877,9 @@ function initEventListeners() {
         }
         if (active3DMapLibreInstance) {
           active3DMapLibreInstance.resize();
+        }
+        if (detailNativeGlMap) {
+          try { detailNativeGlMap.resize(); } catch (_) {}
         }
       }, 150);
     });
@@ -26971,7 +26993,6 @@ function openMobileElevationDrawer() {
   if (hoverMarker && mapInstance) {
     try { mapInstance.removeLayer(hoverMarker); } catch (_) {}
     hoverMarker = null;
-  active3DHoverMarker = null;
   }
   if (active3DHoverMarker) {
     try { active3DHoverMarker.remove(); } catch (_) {}
@@ -26981,6 +27002,9 @@ function openMobileElevationDrawer() {
   setTimeout(() => {
     if (mapInstance) {
       mapInstance.invalidateSize({ pan: false, debounceMoveend: true });
+    }
+    if (detailNativeGlMap) {
+      try { detailNativeGlMap.resize(); } catch (_) {}
     }
     if (elevationChartInstance) {
       elevationChartInstance.resize();
@@ -27014,7 +27038,6 @@ function closeMobileElevationDrawer() {
   if (hoverMarker && mapInstance) {
     try { mapInstance.removeLayer(hoverMarker); } catch (_) {}
     hoverMarker = null;
-  active3DHoverMarker = null;
   }
   if (active3DHoverMarker) {
     try { active3DHoverMarker.remove(); } catch (_) {}
@@ -27024,6 +27047,9 @@ function closeMobileElevationDrawer() {
   setTimeout(() => {
     if (mapInstance) {
       mapInstance.invalidateSize({ pan: false, debounceMoveend: true });
+    }
+    if (detailNativeGlMap) {
+      try { detailNativeGlMap.resize(); } catch (_) {}
     }
     if (typeof refreshIcons === 'function') refreshIcons();
   }, 50);
@@ -28494,6 +28520,452 @@ function renderSplitsTable(tour) {
   }
 }
 
+let detailNativeGlMap = null;
+let detailNativeGlTrackBounds = null;
+let detailNativeGlCleanup = null;
+let detailNativeGlPhotoMarkers = [];
+
+function destroyDetailNativeGlMap() {
+  if (detailNativeGlCleanup) {
+    try { detailNativeGlCleanup(); } catch (_) {}
+    detailNativeGlCleanup = null;
+  }
+  if (detailNativeGlPhotoMarkers.length > 0) {
+    for (let i = 0; i < detailNativeGlPhotoMarkers.length; i++) {
+      try { detailNativeGlPhotoMarkers[i].remove(); } catch (_) {}
+    }
+    detailNativeGlPhotoMarkers = [];
+  }
+  if (active3DHoverMarker) {
+    try { active3DHoverMarker.remove(); } catch (_) {}
+    active3DHoverMarker = null;
+  }
+  try {
+    update3DKmMarkers(null, false, []);
+    update3DStartFinishMarkers(null, []);
+  } catch (_) {}
+  if (detailNativeGlMap) {
+    try { detailNativeGlMap.remove(); } catch (_) {}
+    detailNativeGlMap = null;
+  }
+  detailNativeGlTrackBounds = null;
+  const oldStage = document.querySelector('#modal-map-view .detail-gl-stage');
+  if (oldStage && oldStage.parentNode) {
+    try { oldStage.parentNode.removeChild(oldStage); } catch (_) {}
+  }
+  const oldCtrls = document.querySelector('#modal-map-view .detail-gl-controls');
+  if (oldCtrls && oldCtrls.parentNode) {
+    try { oldCtrls.parentNode.removeChild(oldCtrls); } catch (_) {}
+  }
+}
+
+function renderTourPhotoMarkersMapLibre(map, tour) {
+  if (detailNativeGlPhotoMarkers.length > 0) {
+    for (let i = 0; i < detailNativeGlPhotoMarkers.length; i++) {
+      try { detailNativeGlPhotoMarkers[i].remove(); } catch (_) {}
+    }
+    detailNativeGlPhotoMarkers = [];
+  }
+  if (!map || !tour || typeof maplibregl === 'undefined') return;
+  const images = tour.images || [];
+  const photoGeotags = tour.photoGeotags || {};
+  const track = tour.track || [];
+
+  images.forEach(imgItem => {
+    const actualUrl = getImgSrc(imgItem);
+    const photoKey = (typeof imgItem === 'object' && imgItem !== null) ? (imgItem.refId || imgItem.id || actualUrl) : imgItem;
+    let loc = photoGeotags[photoKey] || (actualUrl ? photoGeotags[actualUrl] : null);
+    if (!loc && typeof imgItem === 'object' && imgItem !== null && imgItem.lat && imgItem.lng) {
+      loc = imgItem;
+    }
+    if ((!loc || !loc.lat || !loc.lng) && loc && loc.time && Array.isArray(track) && track.length > 0) {
+      let closestPt = null;
+      let minDiff = Infinity;
+      for (const pt of track) {
+        if (pt && pt.time) {
+          const ptTime = typeof pt.time === 'number' ? pt.time : new Date(pt.time).getTime();
+          const diff = Math.abs(ptTime - loc.time);
+          if (diff < minDiff) {
+            minDiff = diff;
+            closestPt = pt;
+          }
+        }
+      }
+      if (closestPt && minDiff < 3 * 3600 * 1000) {
+        loc = { lat: closestPt.lat, lng: closestPt.lon || closestPt.lng };
+      }
+    }
+    if (loc && loc.lat && loc.lng && actualUrl) {
+      const el = document.createElement('div');
+      el.className = 'photo-marker-wrapper';
+      el.innerHTML = `<div class="photo-map-marker" title="Foto ansehen"><i data-lucide="camera" style="width: 15px; height: 15px;"></i></div>`;
+      const popup = new maplibregl.Popup({ maxWidth: '260px', offset: 18 }).setHTML(`
+        <div style="padding: 4px; text-align: center;">
+          <img src="${actualUrl}" class="photo-map-popup-img" onclick="openPhotoLightbox('${actualUrl}')" alt="Foto">
+          <div style="font-size: 11px; color: #64748b; margin-top: 6px; font-weight: 600;">Klicken zum Vergrößern</div>
+        </div>
+      `);
+      const m = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([loc.lng, loc.lat])
+        .setPopup(popup)
+        .addTo(map);
+      detailNativeGlPhotoMarkers.push(m);
+    }
+  });
+  setTimeout(() => refreshIcons(), 50);
+}
+
+function buildDetailGlStyle(baseKey, is3D) {
+  if (is3D) {
+    if (baseKey === 'bergfex') return getBergfex3DVectorStyle();
+    const isMobileDem = (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport());
+    const terrainMaxZoom = isMobileDem ? 11 : 14;
+    const baseStyle = buildGpxFix2DMapLibreStyle(baseKey);
+    if (baseStyle && typeof baseStyle === 'object' && baseStyle.sources) {
+      baseStyle.sources['global-terrain'] = {
+        type: 'raster-dem',
+        tiles: [rewriteTileUrlForEdgeProxy('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp')],
+        encoding: 'terrarium',
+        tileSize: 512,
+        minzoom: 5,
+        maxzoom: terrainMaxZoom
+      };
+      baseStyle.terrain = { source: 'global-terrain', exaggeration: 1.15 };
+    }
+    return baseStyle;
+  }
+  return buildGpxFix2DMapLibreStyle(baseKey);
+}
+
+function mountDetailModalNativeMapLibreMap(mapEl, latLngs, tour, tourColor) {
+  destroyDetailNativeGlMap();
+  const lngLatCoords = latLngs.map(p => [p[1], p[0]]);
+  let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+  for (let i = 0; i < lngLatCoords.length; i++) {
+    const [lon, lat] = lngLatCoords[i];
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+  }
+  if (minLat === maxLat) { minLat -= 0.002; maxLat += 0.002; }
+  if (minLon === maxLon) { minLon -= 0.002; maxLon += 0.002; }
+  detailNativeGlTrackBounds = [[minLon, minLat], [maxLon, maxLat]];
+  current3DKmPoints = calculateKmPointsFromCoords(lngLatCoords, typeof currentUnitSystem !== 'undefined' ? currentUnitSystem : 'metric');
+
+  const stage = document.createElement('div');
+  stage.className = 'detail-gl-stage gpx-fix-gl-stage';
+  mapEl.insertBefore(stage, mapEl.firstChild);
+
+  let currentBaseKey = 'bergfex';
+  let is3DActive = false;
+  let slopeActive = false;
+  let cyclingActive = false;
+  let winterActive = false;
+  let snowActive = false;
+  let avalancheActive = false;
+  let contoursActive = true;
+
+  const isMobileDetail = (window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen')) && document.getElementById('detail-modal')?.classList.contains('mobile-tour-active');
+  const isExpanded = document.getElementById('detail-modal')?.classList.contains('mobile-sheet-expanded');
+  const initPad = (isMobileDetail && !isExpanded)
+    ? { top: 25, bottom: Math.round(window.innerHeight * 0.58), left: 25, right: 55 }
+    : { top: 30, bottom: 30, left: 30, right: 55 };
+
+  const map = new maplibregl.Map({
+    container: stage,
+    style: buildDetailGlStyle(currentBaseKey, false),
+    bounds: detailNativeGlTrackBounds,
+    fitBoundsOptions: { padding: initPad },
+    attributionControl: false,
+    dragRotate: false,
+    pitchWithRotate: false,
+    pitch: 0,
+    maxPitch: 0,
+    minZoom: 1,
+    maxZoom: 18.5,
+    renderWorldCopies: false,
+    crossSourceCollisions: false,
+    refreshExpiredTiles: false,
+    collectResourceTiming: false,
+    fadeDuration: 0,
+    antialias: false,
+    maxTileCacheSize: getSharedBergfex2DTileCacheSize(),
+    pixelRatio: getSharedBergfex2DPixelRatio()
+  });
+  map._sportdexMeta = { baseType: currentBaseKey };
+  detailNativeGlMap = map;
+
+  if (typeof maplibregl.ScaleControl === 'function') {
+    map.addControl(new maplibregl.ScaleControl({
+      maxWidth: 100,
+      unit: currentUnitSystem === 'imperial' ? 'imperial' : 'metric'
+    }), 'bottom-left');
+  }
+
+  const cleanupWheel = attachFastMapLibreMouseWheel(stage, map);
+
+  // Orbit-Drehung (Rechtsklick-/Shift-/Strg-Drag) sobald 3D aktiv ist
+  let isOrbitDragging = false, startX = 0, startY = 0, startPitch = 0, startBearing = 0;
+  const onOrbitDown = (e) => {
+    if (!is3DActive) return;
+    if ((e.button === 2 && !e.shiftKey) || (e.shiftKey && e.button === 0) || (e.ctrlKey && e.button === 0)) {
+      isOrbitDragging = true;
+      startX = e.clientX; startY = e.clientY;
+      startPitch = map.getPitch(); startBearing = map.getBearing();
+      e.preventDefault(); e.stopPropagation();
+    }
+  };
+  const onOrbitMove = (e) => {
+    if (!isOrbitDragging || !is3DActive) return;
+    map.jumpTo({
+      bearing: startBearing - (e.clientX - startX) * 0.32,
+      pitch: Math.max(0, Math.min(55, startPitch - (e.clientY - startY) * 0.25))
+    });
+  };
+  const onOrbitUp = () => { isOrbitDragging = false; };
+  const onContext = (e) => { if (is3DActive) e.preventDefault(); };
+  stage.addEventListener('mousedown', onOrbitDown, true);
+  stage.addEventListener('contextmenu', onContext);
+  window.addEventListener('mousemove', onOrbitMove);
+  window.addEventListener('mouseup', onOrbitUp);
+
+  const applyOverlaysAndTrack = () => {
+    if (!map || map._removed) return;
+    map._sportdexMeta = { baseType: currentBaseKey };
+    if (is3DActive) {
+      try {
+        if (!map.getSource('global-terrain')) {
+          const isMobileDem = (typeof isCompactMobile3DViewport === 'function' && isCompactMobile3DViewport());
+          map.addSource('global-terrain', {
+            type: 'raster-dem',
+            tiles: [rewriteTileUrlForEdgeProxy('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp')],
+            encoding: 'terrarium',
+            tileSize: 512,
+            minzoom: 5,
+            maxzoom: isMobileDem ? 11 : 14
+          });
+        }
+        if (typeof map.getTerrain !== 'function' || !map.getTerrain()) {
+          map.setTerrain({ source: 'global-terrain', exaggeration: 1.15 });
+        }
+        if (typeof map.setSky === 'function') {
+          map.setSky({ 'sky-color': '#7dd3fc', 'sky-horizon-blend': 0.15, 'horizon-color': '#0ea5e9', 'horizon-fog-blend': 0.08, 'fog-color': '#e0f2fe', 'fog-ground-blend': 0.95 });
+        }
+      } catch (_) {}
+    }
+
+    // Track & Richtungspfeile
+    try {
+      const arrowId = ensure3DDirectionArrowImage(map, '#bae6fd', 'direction-arrow');
+      if (!map.getSource('track-3d-source')) {
+        map.addSource('track-3d-source', {
+          type: 'geojson',
+          data: {
+            type: 'Feature',
+            properties: { color: tourColor, arrowIcon: arrowId },
+            geometry: { type: 'LineString', coordinates: lngLatCoords }
+          },
+          maxzoom: 22,
+          tolerance: 0.25
+        });
+      }
+      const beforeLayer = get3DNonDrapedAnchorLayerId(map);
+      if (!map.getLayer('track-3d-glow')) {
+        map.addLayer({ id: 'track-3d-glow', type: 'line', source: 'track-3d-source', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.95 } }, beforeLayer);
+      }
+      if (!map.getLayer('track-3d-line')) {
+        map.addLayer({ id: 'track-3d-line', type: 'line', source: 'track-3d-source', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tourColor, 'line-width': 5, 'line-opacity': 1.0 } }, beforeLayer);
+      }
+      if (!map.getLayer('track-3d-arrows')) {
+        map.addLayer({
+          id: 'track-3d-arrows',
+          type: 'symbol',
+          source: 'track-3d-source',
+          minzoom: 11.0,
+          layout: {
+            'symbol-placement': 'line',
+            'symbol-spacing': 110,
+            'icon-image': arrowId,
+            'icon-size': 1.0,
+            'icon-rotation-alignment': 'map',
+            'icon-pitch-alignment': 'map',
+            'icon-keep-upright': false,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
+        });
+      }
+    } catch (_) {}
+
+    // Alle 6 Overlays nativ über dieselbe bestehende MapLibre-Logik anwenden!
+    update3DOverlayLayers(
+      map,
+      slopeActive,
+      cyclingActive,
+      winterActive,
+      snowActive,
+      avalancheActive,
+      (currentBaseKey === 'bergfex' || currentBaseKey === 'sat') ? contoursActive : undefined
+    );
+    if (currentBaseKey === 'bergfex' && typeof applyBergfexContoursVisibilityToMapLibre === 'function') {
+      applyBergfexContoursVisibilityToMapLibre(map, contoursActive);
+    }
+
+    update3DStartFinishMarkers(map, lngLatCoords);
+    update3DKmMarkers(map, showKmMarkers, current3DKmPoints);
+    renderTourPhotoMarkersMapLibre(map, tour);
+  };
+
+  map.on('style.load', applyOverlaysAndTrack);
+  map.on('load', applyOverlaysAndTrack);
+
+  // Controls: Zoom (+ / -) + vollständiger Sportdex Karten-/Overlay-Switcher
+  const uniqueId = 'detail_gl_' + Math.floor(Math.random() * 100000);
+  const ctrlWrap = document.createElement('div');
+  ctrlWrap.className = 'detail-gl-controls gpx-fix-gl-controls';
+  ctrlWrap.innerHTML = `
+    <div class="gpx-fix-gl-zoom leaflet-bar">
+      <a href="#" role="button" class="detail-gl-zoom-in" title="Hineinzoomen">+</a>
+      <a href="#" role="button" class="detail-gl-zoom-out" title="Herauszoomen">&minus;</a>
+    </div>
+    <div class="gpx-fix-gl-layers-wrap sportdex-map-switcher-container" id="${uniqueId}_container">
+      <button type="button" class="sportdex-map-switcher-ctrl gpx-fix-gl-layers-btn" id="${uniqueId}_toggle" title="Karte & Overlays wechseln" aria-label="Karte & Overlays wechseln">
+        <i data-lucide="layers" style="width: 17px; height: 17px;"></i>
+      </button>
+      <div class="sportdex-map-switcher-popover" id="${uniqueId}_popover" style="display: none;">
+        <div class="sportdex-popover-header"><span class="sportdex-popover-title">Karten</span></div>
+        <div class="sportdex-card-grid">
+          <button type="button" class="sportdex-card sportdex-base-card active" data-key="bergfex"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-bergfex"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">bergfex OSM</span><span class="sportdex-card-sub">weltweit</span></button>
+          <button type="button" class="sportdex-card sportdex-base-card" data-key="openTopo"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-opentopo"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">OpenTopo</span><span class="sportdex-card-sub">weltweit</span></button>
+          <button type="button" class="sportdex-card sportdex-base-card" data-key="sat"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-sat"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Stadia Sat</span><span class="sportdex-card-sub">weltweit</span></button>
+        </div>
+        <div class="sportdex-overlays-header"><span class="sportdex-overlays-title">Overlays</span></div>
+        <div class="sportdex-slider-row">
+          <button type="button" class="sportdex-slider-nav-btn prev hidden" id="${uniqueId}_overlay_prev" title="Vorherige Overlays"><i data-lucide="chevron-left" style="width: 15px; height: 15px;"></i></button>
+          <div class="sportdex-slider" id="${uniqueId}_overlay_slider">
+            <button type="button" class="sportdex-card sportdex-overlay-card active" id="${uniqueId}_contours_card" data-overlay="contours"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-contours"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Höhenlinien</span><span class="sportdex-card-sub">weltweit</span></button>
+            <button type="button" class="sportdex-card sportdex-overlay-card" data-overlay="slope"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-slope"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Hangneigung</span><div class="sportdex-slope-bar-wrap"><div class="sportdex-slope-labels"><span>30°</span><span>35°</span><span>40°</span><span>45°</span></div><div class="sportdex-slope-gradient-bar"><span style="background:#facc15;"></span><span style="background:#fb923c;"></span><span style="background:#ef4444;"></span><span style="background:#8b5cf6;"></span></div></div></button>
+            <button type="button" class="sportdex-card sportdex-overlay-card" data-overlay="3d"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-3d"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">3D-Gelände</span><span class="sportdex-card-sub">weltweit</span></button>
+            <button type="button" class="sportdex-card sportdex-overlay-card" data-overlay="snow"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-snow"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Schneehöhe</span><div class="sportdex-slope-bar-wrap"><div class="sportdex-slope-labels"><span>2cm</span><span>25cm</span><span>1m</span><span>2m+</span></div><div class="sportdex-slope-gradient-bar"><span style="background:#14b8a6;"></span><span style="background:#6366f1;"></span><span style="background:#a855f7;"></span><span style="background:#ec4899;"></span></div></div></button>
+            <button type="button" class="sportdex-card sportdex-overlay-card" data-overlay="avalanche"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-avalanche"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Lawinengefahr</span><div class="sportdex-slope-bar-wrap"><div class="sportdex-slope-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div><div class="sportdex-slope-gradient-bar"><span style="background:#a3e635;"></span><span style="background:#facc15;"></span><span style="background:#fb923c;"></span><span style="background:#ef4444;"></span><span style="background:#9333ea;"></span></div></div></button>
+            <button type="button" class="sportdex-card sportdex-overlay-card" data-overlay="cycling"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-cycling"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Radrouten</span><span class="sportdex-card-sub">Bergfex Cycling</span></button>
+            <button type="button" class="sportdex-card sportdex-overlay-card" data-overlay="winter"><div class="sportdex-thumb-wrap"><div class="sportdex-thumb-winter"></div><span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span></div><span class="sportdex-card-title">Wintersport</span><span class="sportdex-card-sub">weltweit</span></button>
+          </div>
+          <button type="button" class="sportdex-slider-nav-btn next" id="${uniqueId}_overlay_next" title="Weitere Overlays"><i data-lucide="chevron-right" style="width: 15px; height: 15px;"></i></button>
+        </div>
+      </div>
+    </div>
+  `;
+  mapEl.appendChild(ctrlWrap);
+
+  const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  ctrlWrap.querySelector('.detail-gl-zoom-in')?.addEventListener('click', (e) => { stop(e); map.zoomIn({ duration: 180 }); });
+  ctrlWrap.querySelector('.detail-gl-zoom-out')?.addEventListener('click', (e) => { stop(e); map.zoomOut({ duration: 180 }); });
+
+  const toggleBtn = ctrlWrap.querySelector(`#${uniqueId}_toggle`);
+  const popover = ctrlWrap.querySelector(`#${uniqueId}_popover`);
+  const overlaySlider = ctrlWrap.querySelector(`#${uniqueId}_overlay_slider`);
+  const overlayPrev = ctrlWrap.querySelector(`#${uniqueId}_overlay_prev`);
+  const overlayNext = ctrlWrap.querySelector(`#${uniqueId}_overlay_next`);
+  const contoursCard = ctrlWrap.querySelector(`#${uniqueId}_contours_card`);
+
+  const updateNav = () => {
+    if (!overlaySlider) return;
+    const maxS = overlaySlider.scrollWidth - overlaySlider.clientWidth;
+    if (overlayPrev) overlayPrev.classList.toggle('hidden', overlaySlider.scrollLeft <= 2);
+    if (overlayNext) overlayNext.classList.toggle('hidden', maxS <= 2 || overlaySlider.scrollLeft >= maxS - 2);
+  };
+  const getStep = () => {
+    const cards = overlaySlider ? Array.from(overlaySlider.querySelectorAll('.sportdex-card')) : [];
+    const vis = cards.find(c => c.offsetWidth > 0);
+    return vis ? (vis.offsetWidth + 6) : 82;
+  };
+  overlaySlider?.addEventListener('scroll', updateNav, { passive: true });
+  overlayPrev?.addEventListener('click', (e) => { stop(e); overlaySlider.scrollTo({ left: Math.max(0, overlaySlider.scrollLeft - getStep() * 2), behavior: 'smooth' }); });
+  overlayNext?.addEventListener('click', (e) => { stop(e); overlaySlider.scrollTo({ left: Math.min(Math.max(0, overlaySlider.scrollWidth - overlaySlider.clientWidth), overlaySlider.scrollLeft + getStep() * 2), behavior: 'smooth' }); });
+
+  toggleBtn?.addEventListener('click', (e) => {
+    stop(e);
+    const open = popover.style.display === 'none';
+    popover.style.display = open ? 'flex' : 'none';
+    if (open) { refreshIcons(); setTimeout(updateNav, 40); }
+  });
+  const onDocClick = (e) => {
+    if (!ctrlWrap.contains(e.target) && popover) popover.style.display = 'none';
+  };
+  document.addEventListener('click', onDocClick);
+
+  const syncContoursCard = () => {
+    if (!contoursCard) return;
+    const show = (currentBaseKey === 'bergfex' || currentBaseKey === 'sat');
+    contoursCard.style.display = show ? '' : 'none';
+    contoursCard.classList.toggle('active', contoursActive);
+    updateNav();
+  };
+
+  ctrlWrap.querySelectorAll('.sportdex-base-card').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.key;
+      if (!key || key === currentBaseKey) return;
+      ctrlWrap.querySelectorAll('.sportdex-base-card').forEach(b => b.classList.toggle('active', b.dataset.key === key));
+      currentBaseKey = key;
+      map._sportdexMeta = { baseType: currentBaseKey };
+      syncContoursCard();
+      map.setStyle(buildDetailGlStyle(currentBaseKey, is3DActive));
+    });
+  });
+
+  ctrlWrap.querySelectorAll('.sportdex-overlay-card').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const ov = btn.dataset.overlay;
+      if (ov === 'contours') {
+        contoursActive = !contoursActive;
+        btn.classList.toggle('active', contoursActive);
+        if (currentBaseKey === 'bergfex' && typeof applyBergfexContoursVisibilityToMapLibre === 'function') {
+          applyBergfexContoursVisibilityToMapLibre(map, contoursActive);
+        } else if (currentBaseKey === 'sat') {
+          update3DSatContoursLayers(map, currentBaseKey, contoursActive);
+        }
+      } else if (ov === '3d') {
+        is3DActive = !is3DActive;
+        btn.classList.toggle('active', is3DActive);
+        map.setMaxPitch(is3DActive ? 55 : 0);
+        if (is3DActive) {
+          map.setStyle(buildDetailGlStyle(currentBaseKey, true));
+          map.easeTo({ pitch: 45, duration: 350 });
+        } else {
+          try { map.setTerrain(null); } catch (_) {}
+          map.setStyle(buildDetailGlStyle(currentBaseKey, false));
+          map.easeTo({ pitch: 0, bearing: 0, duration: 280 });
+        }
+      } else {
+        if (ov === 'slope') slopeActive = !slopeActive;
+        else if (ov === 'snow') snowActive = !snowActive;
+        else if (ov === 'avalanche') avalancheActive = !avalancheActive;
+        else if (ov === 'cycling') cyclingActive = !cyclingActive;
+        else if (ov === 'winter') winterActive = !winterActive;
+        btn.classList.toggle('active');
+        update3DOverlayLayers(map, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive);
+      }
+    });
+  });
+
+  showKmMarkers = false;
+  const toggleKmBtn = document.getElementById('btn-toggle-km-markers');
+  if (toggleKmBtn) toggleKmBtn.classList.remove('active');
+
+  detailNativeGlCleanup = () => {
+    if (cleanupWheel) cleanupWheel();
+    stage.removeEventListener('mousedown', onOrbitDown, true);
+    stage.removeEventListener('contextmenu', onContext);
+    window.removeEventListener('mousemove', onOrbitMove);
+    window.removeEventListener('mouseup', onOrbitUp);
+    document.removeEventListener('click', onDocClick);
+  };
+  refreshIcons();
+}
+
 function renderInteractiveMap(trackData, elevationProfile, tour) {
   const mapWrapper = document.getElementById('map-container-wrapper');
   const elevationBox = document.getElementById('elevation-profile-box');
@@ -28506,128 +28978,139 @@ function renderInteractiveMap(trackData, elevationProfile, tour) {
   mapWrapper.style.display = 'block';
   elevationBox.style.display = 'block';
   exitSportdex3D('modal-map-view');
+  destroyDetailNativeGlMap();
 
   setTimeout(async () => {
     exitSportdex3D('modal-map-view');
+    destroyDetailNativeGlMap();
     if (mapInstance) {
       try { mapInstance.remove(); } catch(e){}
       mapInstance = null;
     }
 
     const latLngs = trackData.map(p => Array.isArray(p) ? [p[0], p[1]] : [p.lat, p.lon]);
-    const trackBounds = (latLngs && latLngs.length > 0) ? L.latLngBounds(latLngs) : null;
-    mapInstance = L.map('modal-map-view', {
-      maxZoom: 22,
-      minZoom: 2,
-      maxBounds: [[-85, -180], [85, 180]],
-      maxBoundsViscosity: 1.0,
-      worldCopyJump: false,
-      preferCanvas: true
-    });
-    if (trackBounds && trackBounds.isValid()) {
-      mapInstance.fitBounds(trackBounds, { padding: [35, 35], animate: false });
-    } else if (latLngs.length > 0) {
-      mapInstance.setView(latLngs[0], 13);
-    }
-
-    // Detailansicht einer Tour: gewohntes, beliebtes Sportdex-Blau (#38bdf8) in 2D und 3D
     const tourColor = '#38bdf8';
+    const mapEl = document.getElementById('modal-map-view');
 
-    addSportdexLayerControl(mapInstance, { 
-      supports3D: true, 
-      mapContainerId: 'modal-map-view', 
-      tourColor: tourColor,
-      getTrackPoints: () => ({
-        color: tourColor,
-        latLngs: latLngs
-      }),
-      defaultLayer: 'bergfex' 
-    });
-
-    const isMobileDetailView = window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen');
-    if (isMobileDetailView) {
+    if (mapEl && typeof maplibregl !== 'undefined' && typeof maplibregl.Map === 'function') {
       try {
-        const toolsOverlay = document.querySelector('#detail-modal #map-container-wrapper .map-tools-overlay');
-        const switcher = document.querySelector('#detail-modal .sportdex-map-switcher-ctrl');
-        if (toolsOverlay && switcher && switcher.parentElement !== toolsOverlay) {
-          safeInsertBefore(toolsOverlay, switcher, toolsOverlay.firstChild);
-        }
-      } catch (_) {}
+        mapEl._leaflet_id = null;
+        mountDetailModalNativeMapLibreMap(mapEl, latLngs, tour, tourColor);
+      } catch (glErr) {
+        console.warn('Detail-Karte MapLibre Init fehlgeschlagen, falle auf Leaflet zurück:', glErr);
+        destroyDetailNativeGlMap();
+      }
     }
 
-    L.control.scale({ metric: currentUnitSystem === 'metric', imperial: currentUnitSystem === 'imperial' }).addTo(mapInstance);
-
-    L.polyline(latLngs, { color: '#ffffff', weight: 8, opacity: 0.95, smoothFactor: 0 }).addTo(mapInstance);
-    activeTrackPolyline = L.polyline(latLngs, { color: tourColor, weight: 5, opacity: 1.0, smoothFactor: 0 }).addTo(mapInstance);
-
-    if (typeof L.polylineDecorator === 'function') {
-      // Pfeile direkt auf activeTrackPolyline setzen, damit sie exakt auf dem Weg bleiben
-      const detailDecorator = L.polylineDecorator(activeTrackPolyline, {
-        patterns: [{
-          offset: 25,
-          repeat: 110,
-          symbol: L.Symbol.arrowHead({
-            pixelSize: 4.5,
-            headAngle: 40,
-            polygon: false,
-            pathOptions: { stroke: true, color: '#bae6fd', weight: 1.5, opacity: 0.95 }
-          })
-        }]
+    if (!detailNativeGlMap) {
+      const trackBounds = (latLngs && latLngs.length > 0) ? L.latLngBounds(latLngs) : null;
+      mapInstance = L.map('modal-map-view', {
+        maxZoom: 22,
+        minZoom: 2,
+        maxBounds: [[-85, -180], [85, 180]],
+        maxBoundsViscosity: 1.0,
+        worldCopyJump: false,
+        preferCanvas: true
       });
-      const syncDetailArrows = () => {
-        if (!mapInstance) return;
-        if (mapInstance.getZoom() >= 12.0) {
-          if (!mapInstance.hasLayer(detailDecorator)) mapInstance.addLayer(detailDecorator);
-          if (typeof detailDecorator.redraw === 'function') detailDecorator.redraw();
-        } else {
-          if (mapInstance.hasLayer(detailDecorator)) mapInstance.removeLayer(detailDecorator);
-        }
-      };
-      mapInstance.on('zoomend', syncDetailArrows);
-      mapInstance.on('moveend', syncDetailArrows);
-      syncDetailArrows();
-    }
-
-    const startIcon = L.divIcon({ className: 'clean-dot-wrap', html: `<div class="clean-circle-dot start"></div>`, iconAnchor: [7, 7] });
-    L.marker(latLngs[0], { icon: startIcon }).addTo(mapInstance);
-
-    const finishIcon = L.divIcon({ className: 'clean-dot-wrap', html: `<div class="clean-circle-dot finish"></div>`, iconAnchor: [7, 7] });
-    L.marker(latLngs[latLngs.length - 1], { icon: finishIcon }).addTo(mapInstance);
-
-    // Geotagging: Fotos direkt auf dem GPX-Track der Tourenkarte einblenden
-    renderTourPhotoMarkers(mapInstance, tour);
-
-    kmMarkersLayerGroup = L.layerGroup();
-    let runningUnit = 1, cumulative = 0;
-    const intervalDist = currentUnitSystem === 'imperial' ? 1.60934 : 1.0;
-
-    for (let i = 1; i < latLngs.length; i++) {
-      cumulative += calculateDistance(latLngs[i-1][0], latLngs[i-1][1], latLngs[i][0], latLngs[i][1]);
-      if (cumulative >= runningUnit * intervalDist) {
-        L.marker(latLngs[i], {
-          icon: L.divIcon({ className: 'custom-map-icon', html: `<div class="km-marker-pin">${runningUnit}</div>`, iconAnchor: [10, 10] })
-        }).addTo(kmMarkersLayerGroup);
-        runningUnit++;
+      if (trackBounds && trackBounds.isValid()) {
+        mapInstance.fitBounds(trackBounds, { padding: [35, 35], animate: false });
+      } else if (latLngs.length > 0) {
+        mapInstance.setView(latLngs[0], 13);
       }
-    }
 
-    showKmMarkers = false;
-    const toggleKmMarkerBtn = document.getElementById('btn-toggle-km-markers');
-    if (toggleKmMarkerBtn) toggleKmMarkerBtn.classList.remove('active');
-    
-    // Automatisch perfekt zentrieren auf den Tour-Track (mit unterem Padding für das mobile Bottom-Sheet)
-    if (activeTrackPolyline) {
-      if (typeof fitMapToMobileVisibleTrack === 'function') {
-        fitMapToMobileVisibleTrack();
-      }
-      setTimeout(() => {
-        if (mapInstance) {
-          mapInstance.invalidateSize({ pan: false, debounceMoveend: true });
-          if (typeof fitMapToMobileVisibleTrack === 'function') {
-            fitMapToMobileVisibleTrack();
+      addSportdexLayerControl(mapInstance, {
+        supports3D: true,
+        mapContainerId: 'modal-map-view',
+        tourColor: tourColor,
+        getTrackPoints: () => ({
+          color: tourColor,
+          latLngs: latLngs
+        }),
+        defaultLayer: 'bergfex'
+      });
+
+      const isMobileDetailView = window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen');
+      if (isMobileDetailView) {
+        try {
+          const toolsOverlay = document.querySelector('#detail-modal #map-container-wrapper .map-tools-overlay');
+          const switcher = document.querySelector('#detail-modal .sportdex-map-switcher-ctrl');
+          if (toolsOverlay && switcher && switcher.parentElement !== toolsOverlay) {
+            safeInsertBefore(toolsOverlay, switcher, toolsOverlay.firstChild);
           }
+        } catch (_) {}
+      }
+
+      L.control.scale({ metric: currentUnitSystem === 'metric', imperial: currentUnitSystem === 'imperial' }).addTo(mapInstance);
+
+      L.polyline(latLngs, { color: '#ffffff', weight: 8, opacity: 0.95, smoothFactor: 0 }).addTo(mapInstance);
+      activeTrackPolyline = L.polyline(latLngs, { color: tourColor, weight: 5, opacity: 1.0, smoothFactor: 0 }).addTo(mapInstance);
+
+      if (typeof L.polylineDecorator === 'function') {
+        const detailDecorator = L.polylineDecorator(activeTrackPolyline, {
+          patterns: [{
+            offset: 25,
+            repeat: 110,
+            symbol: L.Symbol.arrowHead({
+              pixelSize: 4.5,
+              headAngle: 40,
+              polygon: false,
+              pathOptions: { stroke: true, color: '#bae6fd', weight: 1.5, opacity: 0.95 }
+            })
+          }]
+        });
+        const syncDetailArrows = () => {
+          if (!mapInstance) return;
+          if (mapInstance.getZoom() >= 12.0) {
+            if (!mapInstance.hasLayer(detailDecorator)) mapInstance.addLayer(detailDecorator);
+            if (typeof detailDecorator.redraw === 'function') detailDecorator.redraw();
+          } else {
+            if (mapInstance.hasLayer(detailDecorator)) mapInstance.removeLayer(detailDecorator);
+          }
+        };
+        mapInstance.on('zoomend', syncDetailArrows);
+        mapInstance.on('moveend', syncDetailArrows);
+        syncDetailArrows();
+      }
+
+      const startIcon = L.divIcon({ className: 'clean-dot-wrap', html: `<div class="clean-circle-dot start"></div>`, iconAnchor: [7, 7] });
+      L.marker(latLngs[0], { icon: startIcon }).addTo(mapInstance);
+
+      const finishIcon = L.divIcon({ className: 'clean-dot-wrap', html: `<div class="clean-circle-dot finish"></div>`, iconAnchor: [7, 7] });
+      L.marker(latLngs[latLngs.length - 1], { icon: finishIcon }).addTo(mapInstance);
+
+      renderTourPhotoMarkers(mapInstance, tour);
+
+      kmMarkersLayerGroup = L.layerGroup();
+      let runningUnit = 1, cumulative = 0;
+      const intervalDist = currentUnitSystem === 'imperial' ? 1.60934 : 1.0;
+
+      for (let i = 1; i < latLngs.length; i++) {
+        cumulative += calculateDistance(latLngs[i-1][0], latLngs[i-1][1], latLngs[i][0], latLngs[i][1]);
+        if (cumulative >= runningUnit * intervalDist) {
+          L.marker(latLngs[i], {
+            icon: L.divIcon({ className: 'custom-map-icon', html: `<div class="km-marker-pin">${runningUnit}</div>`, iconAnchor: [10, 10] })
+          }).addTo(kmMarkersLayerGroup);
+          runningUnit++;
         }
-      }, 250);
+      }
+
+      showKmMarkers = false;
+      const toggleKmMarkerBtn = document.getElementById('btn-toggle-km-markers');
+      if (toggleKmMarkerBtn) toggleKmMarkerBtn.classList.remove('active');
+
+      if (activeTrackPolyline) {
+        if (typeof fitMapToMobileVisibleTrack === 'function') {
+          fitMapToMobileVisibleTrack();
+        }
+        setTimeout(() => {
+          if (mapInstance) {
+            mapInstance.invalidateSize({ pan: false, debounceMoveend: true });
+            if (typeof fitMapToMobileVisibleTrack === 'function') {
+              fitMapToMobileVisibleTrack();
+            }
+          }
+        }, 250);
+      }
     }
 
     let safeProfile = elevationProfile;
@@ -29022,8 +29505,9 @@ function initElevationProfile(elevationProfile, sportart, fallbackLatLngs = null
           try { hoverMarker.bringToFront(); } catch (_) {}
         }
 
-        // 3D Map Marker (falls 3D aktiv ist)
-        if (typeof active3DMapLibreInstance !== 'undefined' && active3DMapLibreInstance) {
+        // 2D/3D MapLibre Hover-Marker (natives Detail-MapLibre oder 3D-Ansicht)
+        const hoverGlMap = detailNativeGlMap || (typeof active3DMapLibreInstance !== 'undefined' ? active3DMapLibreInstance : null);
+        if (hoverGlMap) {
           if (!active3DHoverMarker && typeof maplibregl !== 'undefined') {
             const markerEl = document.createElement('div');
             markerEl.className = 'hover-marker-3d';
@@ -29035,7 +29519,7 @@ function initElevationProfile(elevationProfile, sportart, fallbackLatLngs = null
             markerEl.style.boxShadow = '0 0 8px rgba(56,189,248,0.85)';
             active3DHoverMarker = new maplibregl.Marker({ element: markerEl })
               .setLngLat([markerLon, markerLat])
-              .addTo(active3DMapLibreInstance);
+              .addTo(hoverGlMap);
           } else if (active3DHoverMarker) {
             active3DHoverMarker.setLngLat([markerLon, markerLat]);
           }
@@ -31930,6 +32414,7 @@ function closeModal() {
   }
 
   exitSportdex3D('modal-map-view');
+  destroyDetailNativeGlMap();
   if (mapInstance) {
     try { mapInstance.remove(); } catch(e){}
     mapInstance = null;
@@ -32925,6 +33410,52 @@ function toggleGpxFixFullscreen() {
 // --------------------------------------------------------------------------
 // 28.4 Natives 2D-MapLibre GL im GPX-Editor (0 Drift, ~6-8× schneller als Raster!) + Leaflet-Fallback
 // --------------------------------------------------------------------------
+function attachFastMapLibreMouseWheel(stage, map) {
+  if (!stage || !map || typeof stage.addEventListener !== 'function') return () => {};
+  let wheelTargetZoom = null;
+  let wheelResetTimer = null;
+  const onGlFastMouseWheel = (e) => {
+    // Trackpad-Pinch (ctrlKey) und sanftes Trackpad-Scrollen (<40px) nativ an MapLibre durchreichen
+    if (e.ctrlKey || (e.deltaMode === 0 && Math.abs(e.deltaY) < 40)) return;
+    if (!e.deltaY) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const rect = stage.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const around = map.unproject([px, py]);
+    const sign = e.deltaY > 0 ? 1 : -1;
+    const zoomStep = e.shiftKey ? 0.25 : 0.85;
+    const baseZoom = (wheelTargetZoom !== null) ? wheelTargetZoom : map.getZoom();
+    const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), baseZoom - sign * zoomStep));
+    if (Math.abs(nextZoom - map.getZoom()) < 0.001 && nextZoom === wheelTargetZoom) return;
+    wheelTargetZoom = nextZoom;
+
+    if (wheelResetTimer) clearTimeout(wheelResetTimer);
+    wheelResetTimer = setTimeout(() => {
+      wheelResetTimer = null;
+      wheelTargetZoom = null;
+    }, 160);
+
+    map.easeTo({
+      zoom: nextZoom,
+      around,
+      duration: 95,
+      easing: (t) => t * (2 - t)
+    });
+  };
+  stage.addEventListener('wheel', onGlFastMouseWheel, { capture: true, passive: false });
+  return () => {
+    stage.removeEventListener('wheel', onGlFastMouseWheel, { capture: true });
+    if (wheelResetTimer) {
+      clearTimeout(wheelResetTimer);
+      wheelResetTimer = null;
+    }
+    wheelTargetZoom = null;
+  };
+}
+
 function buildGpxFix2DMapLibreStyle(baseKey = 'bergfex') {
   const useEdge = (typeof sportdexEdgeProxyOrigin !== 'undefined' && !!sportdexEdgeProxyOrigin);
   if (baseKey === 'openTopo' || baseKey === 'sat') {
@@ -33250,7 +33781,7 @@ function initGpxFixMap() {
 
       const map = new maplibregl.Map(mapOpts);
       gpxFixMapInstance = map;
-      // Direkter, verzögerungsfreier Mausrad-Zoom (umgeht MapLibres 40ms-Delay & Sigmoid-Dämpfung für echte Mausräder)
+      // Direkter, verzögerungsfreier Mausrad-Zoom (gemeinsamer Helper für GPX-Editor & Detailkarte)
       if (map.scrollZoom) {
         map.scrollZoom.enable();
         if (typeof map.scrollZoom.setZoomRate === 'function') {
@@ -33260,50 +33791,7 @@ function initGpxFixMap() {
           map.scrollZoom.setWheelZoomRate(1 / 30);
         }
       }
-      {
-        let wheelTargetZoom = null;
-        let wheelResetTimer = null;
-        const onGlFastMouseWheel = (e) => {
-          // Trackpad-Pinch (ctrlKey) und sanftes Trackpad-Scrollen (<40px) nativ an MapLibre durchreichen
-          if (e.ctrlKey || (e.deltaMode === 0 && Math.abs(e.deltaY) < 40)) return;
-          if (!e.deltaY) return;
-          e.preventDefault();
-          e.stopPropagation();
-
-          const rect = stage.getBoundingClientRect();
-          const px = e.clientX - rect.left;
-          const py = e.clientY - rect.top;
-          const around = map.unproject([px, py]);
-          const sign = e.deltaY > 0 ? 1 : -1;
-          const zoomStep = e.shiftKey ? 0.25 : 0.85;
-          const baseZoom = (wheelTargetZoom !== null) ? wheelTargetZoom : map.getZoom();
-          const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), baseZoom - sign * zoomStep));
-          if (Math.abs(nextZoom - map.getZoom()) < 0.001 && nextZoom === wheelTargetZoom) return;
-          wheelTargetZoom = nextZoom;
-
-          if (wheelResetTimer) clearTimeout(wheelResetTimer);
-          wheelResetTimer = setTimeout(() => {
-            wheelResetTimer = null;
-            wheelTargetZoom = null;
-          }, 160);
-
-          map.easeTo({
-            zoom: nextZoom,
-            around,
-            duration: 95,
-            easing: (t) => t * (2 - t)
-          });
-        };
-        stage.addEventListener('wheel', onGlFastMouseWheel, { capture: true, passive: false });
-        gpxFixGlWheelCleanup = () => {
-          stage.removeEventListener('wheel', onGlFastMouseWheel, { capture: true });
-          if (wheelResetTimer) {
-            clearTimeout(wheelResetTimer);
-            wheelResetTimer = null;
-          }
-          wheelTargetZoom = null;
-        };
-      }
+      gpxFixGlWheelCleanup = attachFastMapLibreMouseWheel(stage, map);
       if (map.touchZoomRotate && typeof map.touchZoomRotate.disableRotation === 'function') {
         map.touchZoomRotate.disableRotation();
       }
