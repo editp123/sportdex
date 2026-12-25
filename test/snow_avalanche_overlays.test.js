@@ -213,6 +213,10 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(styleCss).toContain('.sportdex-thumb-contours');
     expect(styleCss).toContain("url('thumb_contours.jpg')");
     expect(fs.existsSync(path.resolve(__dirname, '../thumb_contours.jpg'))).toBe(true);
+    // Overlay slider prev/next arrows ignore hidden cards (e.g. Höhenlinien on OpenTopo)
+    expect(appJs).toContain('cards.find(c => c.offsetWidth > 0)');
+    // 3D mouse wheel zoom matches trackpad zoom rate
+    expect(appJs).toContain('map3d.scrollZoom.setWheelZoomRate(1 / 120);');
 
     const contourEnv = vm.runInNewContext(`
       ${extractJsFunction(appJs, 'isBergfexContourLayer')}

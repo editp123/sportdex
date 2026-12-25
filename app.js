@@ -13497,12 +13497,17 @@ function addSportdexLayerControl(map, options = {}) {
       if (overlaySlider) {
         overlaySlider.addEventListener('scroll', updateOverlayNav, { passive: true });
 
+        const getOverlayScrollStep = () => {
+          const cards = Array.from(overlaySlider.querySelectorAll('.sportdex-card'));
+          const visibleCard = cards.find(c => c.offsetWidth > 0);
+          return visibleCard ? (visibleCard.offsetWidth + 6) : 82;
+        };
+
         if (overlayPrevBtn) {
           overlayPrevBtn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const firstCard = overlaySlider.querySelector('.sportdex-card');
-            const step = firstCard ? (firstCard.offsetWidth + 6) : 82;
+            const step = getOverlayScrollStep();
             const target = Math.max(0, overlaySlider.scrollLeft - step * 2);
             overlaySlider.scrollTo({ left: target, behavior: 'smooth' });
           });
@@ -13512,8 +13517,7 @@ function addSportdexLayerControl(map, options = {}) {
           overlayNextBtn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const firstCard = overlaySlider.querySelector('.sportdex-card');
-            const step = firstCard ? (firstCard.offsetWidth + 6) : 82;
+            const step = getOverlayScrollStep();
             const maxScroll = Math.max(0, overlaySlider.scrollWidth - overlaySlider.clientWidth);
             const target = Math.min(maxScroll, overlaySlider.scrollLeft + step * 2);
             overlaySlider.scrollTo({ left: target, behavior: 'smooth' });
@@ -14492,14 +14496,14 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     });
     map3d._sportdexCreatedAt = Date.now();
 
-    // Native, hardwarebeschleunigte Mausrad- & Trackpad-Zoomsteuerung aktivieren (gedämpft für flüssige Übergänge)
+    // Native, hardwarebeschleunigte Mausrad- & Trackpad-Zoomsteuerung (identische Geschwindigkeit für Mausrad und Laptop-Pad)
     if (map3d.scrollZoom) {
       map3d.scrollZoom.enable();
       if (typeof map3d.scrollZoom.setZoomRate === 'function') {
         map3d.scrollZoom.setZoomRate(1 / 120);
       }
       if (typeof map3d.scrollZoom.setWheelZoomRate === 'function') {
-        map3d.scrollZoom.setWheelZoomRate(1 / 350);
+        map3d.scrollZoom.setWheelZoomRate(1 / 120);
       }
     }
 
