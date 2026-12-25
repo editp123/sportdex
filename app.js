@@ -27518,6 +27518,20 @@ function openDetailModal(item, type, isReadOnly = false) {
   const hasTrack = (type === 'tour') && item.track && item.track.length > 0;
   setupMobileTourDetailView(isMobile && hasTrack, item);
 
+  // Kletterei-Bottom-Sheet (Mobil & iPad): Drag-Pill zum Auf-/Zuklappen aktivieren
+  if (type === 'klettern') {
+    const handleBar = document.getElementById('mobile-sheet-drag-handle');
+    if (handleBar && !handleBar.dataset.climbSheetBound) {
+      handleBar.dataset.climbSheetBound = '1';
+      handleBar.addEventListener('click', (e) => {
+        const dm = document.getElementById('detail-modal');
+        if (!dm || !dm.classList.contains('is-climbing-modal') || dm.classList.contains('mobile-tour-active')) return;
+        e.stopPropagation();
+        dm.classList.toggle('mobile-sheet-expanded');
+      });
+    }
+  }
+
   const splitsCard = document.getElementById('detail-splits-card');
   if (splitsCard) {
     splitsCard.classList.add('is-collapsed');
