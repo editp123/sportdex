@@ -2671,13 +2671,17 @@ function openClimbFilterModal() {
   filterRangeSliders['climb-grade']?.setValues(climbFilters.gradeMin || '', climbFilters.gradeMax || '');
 
   modal.classList.add('active');
+  try { modal.querySelector('.modal-close')?.blur(); } catch (_) {}
   refreshIcons();
 }
 
 function closeClimbFilterModal(e) {
   if (e && e.target && (e.target.id === 'climb-filter-modal' || e.target.classList.contains('modal-overlay'))) return;
   const modal = document.getElementById('climb-filter-modal');
-  if (modal) modal.classList.remove('active');
+  if (modal) {
+    try { modal.querySelector('.modal-close')?.blur(); } catch (_) {}
+    modal.classList.remove('active');
+  }
 }
 
 function applyClimbFilter() {
