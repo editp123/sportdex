@@ -26774,6 +26774,13 @@ function initEventListeners() {
       const detailModal = document.getElementById('detail-modal');
       if (detailModal && detailModal.classList.contains('mobile-tour-active')) {
         expandMobileDetailsSheet();
+      } else if (detailModal && detailModal.classList.contains('is-climbing-modal')) {
+        detailModal.classList.add('mobile-sheet-expanded');
+        const mc = detailModal.querySelector('.modal-content');
+        if (mc) {
+          mc.style.transform = '';
+          mc.style.transition = '';
+        }
       }
       setupEditForm(currentModalItem, currentModalType);
     }
@@ -27399,6 +27406,124 @@ function setupMobileTourSwipeListener() {
   }, { passive: true, capture: true });
 }
 
+let mobileClimbSwipeAttached = false;
+function setupMobileClimbSwipeListener() {
+  if (mobileClimbSwipeAttached) return;
+  mobileClimbSwipeAttached = true;
+
+  let startY = 0;
+  let startX = 0;
+  let lastDeltaY = 0;
+  let isDragging = false;
+  let startIsExpanded = false;
+  let startScrollTop = 0;
+  let activeSheet = null;
+
+  const isClimbBottomSheetActive = (dm) => {
+    if (!dm || !dm.classList.contains('active') || !dm.classList.contains('is-climbing-modal')) return false;
+    if (dm.classList.contains('mobile-tour-active')) return false;
+    if (dm.querySelector('#edit-form.active')) return false;
+    const isMob = window.innerWidth <= 768 || document.body.classList.contains('is-mobile-screen');
+    const isIpad = document.body.classList.contains('is-ipad-screen');
+    return isMob || isIpad;
+  };
+
+  const expandClimbSheet = (dm, sheet) => {
+    dm.classList.add('mobile-sheet-expanded');
+    sheet.style.transform = 'translateY(0)';
+    sheet.style.transition = 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)';
+  };
+
+  const collapseClimbSheet = (dm, sheet) => {
+    dm.classList.remove('mobile-sheet-expanded');
+    sheet.style.transform = 'translateY(44dvh)';
+    sheet.style.transition = 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)';
+  };
+
+  window.addEventListener('touchstart', (e) => {
+    const dm = document.getElementById('detail-modal');
+    if (!isClimbBottomSheetActive(dm)) return;
+    if (e.target && e.target.closest('input, textarea, select, button, .modal-close, .detail-more-dropdown-menu, .custom-stepper-btn')) return;
+    const sheet = e.target ? e.target.closest('#detail-modal.is-climbing-modal .modal-content') : null;
+    if (!sheet || !e.touches || e.touches.length !== 1) return;
+
+    activeSheet = sheet;
+    startY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+    lastDeltaY = 0;
+    isDragging = false;
+    startIsExpanded = dm.classList.contains('mobile-sheet-expanded');
+    const body = sheet.querySelector('.modal-body');
+    startScrollTop = body ? body.scrollTop : 0;
+  }, { passive: true, capture: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!startY || !activeSheet || !e.touches || e.touches.length !== 1) return;
+    const dm = document.getElementById('detail-modal');
+    if (!isClimbBottomSheetActive(dm)) return;
+    const deltaY = e.touches[0].clientY - startY;
+    const deltaX = Math.abs(e.touches[0].clientX - startX);
+    if (Math.abs(deltaY) < 6 || Math.abs(deltaY) < deltaX) return;
+
+    const peekY = window.innerHeight * 0.44;
+    if (!startIsExpanded) {
+      isDragging = true;
+      lastDeltaY = deltaY;
+      const pos = deltaY < 0
+        ? Math.max(0, peekY + deltaY)
+        : Math.min(window.innerHeight * 0.62, peekY + deltaY * 0.25);
+      activeSheet.style.transform = `translateY(${pos}px)`;
+      activeSheet.style.transition = 'none';
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    } else if (startScrollTop <= 2 && deltaY > 0) {
+      isDragging = true;
+      lastDeltaY = deltaY;
+      const pos = Math.max(0, Math.min(peekY, deltaY));
+      activeSheet.style.transform = `translateY(${pos}px)`;
+      activeSheet.style.transition = 'none';
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    } else {
+      isDragging = false;
+    }
+  }, { passive: false, capture: true });
+
+  const onClimbTouchEnd = (e) => {
+    if (!startY || !activeSheet) {
+      startY = 0;
+      activeSheet = null;
+      isDragging = false;
+      lastDeltaY = 0;
+      return;
+    }
+    const dm = document.getElementById('detail-modal');
+    const sheet = activeSheet;
+    const wasDragging = isDragging;
+    const totalDeltaY = lastDeltaY;
+    activeSheet = null;
+    startY = 0;
+    startX = 0;
+    isDragging = false;
+    lastDeltaY = 0;
+
+    if (wasDragging && dm && sheet) {
+      if (!startIsExpanded) {
+        if (totalDeltaY < -40) expandClimbSheet(dm, sheet);
+        else collapseClimbSheet(dm, sheet);
+      } else {
+        if (totalDeltaY > 50) collapseClimbSheet(dm, sheet);
+        else expandClimbSheet(dm, sheet);
+      }
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  window.addEventListener('touchend', onClimbTouchEnd, { passive: false, capture: true });
+  window.addEventListener('touchcancel', onClimbTouchEnd, { passive: false, capture: true });
+}
+
 function toggleSplitsCollapse() {
   const card = document.getElementById('detail-splits-card');
   if (!card) return;
@@ -27518,18 +27643,14 @@ function openDetailModal(item, type, isReadOnly = false) {
   const hasTrack = (type === 'tour') && item.track && item.track.length > 0;
   setupMobileTourDetailView(isMobile && hasTrack, item);
 
-  // Kletterei-Bottom-Sheet (Mobil & iPad): Drag-Pill zum Auf-/Zuklappen aktivieren
+  // Kletterei-Bottom-Sheet (Mobil & iPad): 1:1 Wischen exakt wie bei Touren
   if (type === 'klettern') {
-    const handleBar = document.getElementById('mobile-sheet-drag-handle');
-    if (handleBar && !handleBar.dataset.climbSheetBound) {
-      handleBar.dataset.climbSheetBound = '1';
-      handleBar.addEventListener('click', (e) => {
-        const dm = document.getElementById('detail-modal');
-        if (!dm || !dm.classList.contains('is-climbing-modal') || dm.classList.contains('mobile-tour-active')) return;
-        e.stopPropagation();
-        dm.classList.toggle('mobile-sheet-expanded');
-      });
+    const mc = detailModal ? detailModal.querySelector('.modal-content') : null;
+    if (mc) {
+      mc.style.transform = '';
+      mc.style.transition = '';
     }
+    setupMobileClimbSwipeListener();
   }
 
   const splitsCard = document.getElementById('detail-splits-card');
@@ -31955,8 +32076,18 @@ function closeModal() {
   currentEditTourTrim = null;
 
   try {
-    document.getElementById('detail-modal')?.classList.remove('active');
-    document.getElementById('detail-modal')?.classList.remove('is-readonly');
+    const dm = document.getElementById('detail-modal');
+    if (dm) {
+      dm.classList.remove('active');
+      dm.classList.remove('is-readonly');
+      dm.classList.remove('is-climbing-modal');
+      dm.classList.remove('mobile-sheet-expanded');
+      const mc = dm.querySelector('.modal-content');
+      if (mc) {
+        mc.style.transform = '';
+        mc.style.transition = '';
+      }
+    }
   } catch (_) {}
 
   try {

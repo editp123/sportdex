@@ -19176,19 +19176,8 @@ body.is-ipad-screen *::-webkit-scrollbar-track {
 /* ==========================================================================
    MOBILE & IPAD: KLETTEREI ALS BOTTOM-SHEET (WIE TOUR), OBEN GEBLURRTER HINTERGRUND
    ========================================================================== */
-@keyframes climbSheetSlideUp {
-  from {
-    transform: translateY(28px);
-    opacity: 0.92;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-body.is-mobile-screen #detail-modal.is-climbing-modal.modal-overlay,
-body.is-ipad-screen #detail-modal.is-climbing-modal.modal-overlay {
+body.is-mobile-screen #detail-modal.is-climbing-modal.modal-overlay.active,
+body.is-ipad-screen #detail-modal.is-climbing-modal.modal-overlay.active {
   display: flex !important;
   flex-direction: column !important;
   justify-content: flex-end !important;
@@ -19205,22 +19194,22 @@ body.is-ipad-screen #detail-modal.is-climbing-modal.modal-overlay {
   -webkit-backdrop-filter: blur(12px) !important;
 }
 
-body.light-theme.is-mobile-screen #detail-modal.is-climbing-modal.modal-overlay,
-body.light-theme.is-ipad-screen #detail-modal.is-climbing-modal.modal-overlay {
+body.light-theme.is-mobile-screen #detail-modal.is-climbing-modal.modal-overlay.active,
+body.light-theme.is-ipad-screen #detail-modal.is-climbing-modal.modal-overlay.active {
   background: rgba(15, 23, 42, 0.28) !important;
 }
 
-body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content,
-body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content.detail-modal-modern,
-body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content,
-body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content.detail-modal-modern {
+body.is-mobile-screen #detail-modal.is-climbing-modal.active .modal-content,
+body.is-mobile-screen #detail-modal.is-climbing-modal.active .modal-content.detail-modal-modern,
+body.is-ipad-screen #detail-modal.is-climbing-modal.active .modal-content,
+body.is-ipad-screen #detail-modal.is-climbing-modal.active .modal-content.detail-modal-modern {
   position: relative !important;
   width: 100% !important;
   max-width: 100% !important;
   min-width: 100% !important;
-  height: 56dvh !important;
-  min-height: 56dvh !important;
-  max-height: 56dvh !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  max-height: 100dvh !important;
   margin: 0 !important;
   padding: 0 !important;
   border-radius: 20px 20px 0 0 !important;
@@ -19230,24 +19219,31 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content.detail-modal-
   display: flex !important;
   flex-direction: column !important;
   box-sizing: border-box !important;
-  animation: climbSheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  transition: height 0.28s cubic-bezier(0.16, 1, 0.3, 1), min-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.28s ease !important;
+  transform: translateY(44dvh);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.28s ease !important;
+  will-change: transform;
+  overscroll-behavior: contain !important;
+  touch-action: pan-y !important;
+  animation: none !important;
 }
 
-body.light-theme.is-mobile-screen #detail-modal.is-climbing-modal .modal-content,
-body.light-theme.is-ipad-screen #detail-modal.is-climbing-modal .modal-content {
+body.light-theme.is-mobile-screen #detail-modal.is-climbing-modal.active .modal-content,
+body.light-theme.is-ipad-screen #detail-modal.is-climbing-modal.active .modal-content {
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15) !important;
 }
 
-body.is-mobile-screen #detail-modal.is-climbing-modal.mobile-sheet-expanded .modal-content,
-body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active),
-body.is-ipad-screen #detail-modal.is-climbing-modal.mobile-sheet-expanded .modal-content,
-body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active) {
-  height: 100dvh !important;
-  min-height: 100dvh !important;
-  max-height: 100dvh !important;
+body.is-mobile-screen #detail-modal.is-climbing-modal.active.mobile-sheet-expanded .modal-content,
+body.is-mobile-screen #detail-modal.is-climbing-modal.active .modal-content:has(#edit-form.active),
+body.is-ipad-screen #detail-modal.is-climbing-modal.active.mobile-sheet-expanded .modal-content,
+body.is-ipad-screen #detail-modal.is-climbing-modal.active .modal-content:has(#edit-form.active) {
+  transform: translateY(0);
   border-radius: 0 !important;
   box-shadow: none !important;
+}
+
+body.is-mobile-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-bar,
+body.is-ipad-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-bar {
+  display: none !important;
 }
 
 body.is-mobile-screen #detail-modal.is-climbing-modal .modal-header,
@@ -19260,8 +19256,7 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-header-clean {
   flex-direction: column !important;
   align-items: stretch !important;
   justify-content: flex-start !important;
-  padding-top: 12px !important;
-  padding-bottom: 10px !important;
+  padding: 14px 16px 12px !important;
   border-radius: 20px 20px 0 0 !important;
   flex: 0 0 auto !important;
 }
@@ -19289,42 +19284,28 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-for
   padding-top: max(40px, calc(16px + env(safe-area-inset-top, 0px))) !important;
 }
 
-body.is-mobile-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-bar,
-body.is-ipad-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-bar {
-  display: flex !important;
-  width: 100% !important;
-  height: 16px !important;
-  align-items: center !important;
-  justify-content: center !important;
-  margin-bottom: 8px !important;
-  cursor: pointer !important;
-}
-
-body.is-mobile-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-pill,
-body.is-ipad-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-pill {
-  display: block !important;
-  width: 36px !important;
-  height: 4px !important;
-  border-radius: 2px !important;
-  background: rgba(255, 255, 255, 0.28) !important;
-}
-
-body.light-theme.is-mobile-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-pill,
-body.light-theme.is-ipad-screen #detail-modal.is-climbing-modal .mobile-sheet-drag-pill {
-  background: rgba(0, 0, 0, 0.28) !important;
-}
-
 body.is-mobile-screen #detail-modal.is-climbing-modal .modal-body,
 body.is-ipad-screen #detail-modal.is-climbing-modal .modal-body {
   flex: 1 1 auto !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
   overscroll-behavior: contain !important;
+  touch-action: pan-y !important;
   padding-bottom: max(28px, env(safe-area-inset-bottom, 16px)) !important;
 }
 
+body.is-mobile-screen #detail-modal.is-climbing-modal:not(.mobile-sheet-expanded) .modal-body,
+body.is-ipad-screen #detail-modal.is-climbing-modal:not(.mobile-sheet-expanded) .modal-body {
+  overflow-y: hidden !important;
+}
+
+body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active) .modal-body,
+body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active) .modal-body {
+  overflow-y: auto !important;
+}
+
 @media (max-width: 768px) {
-  #detail-modal.is-climbing-modal.modal-overlay {
+  #detail-modal.is-climbing-modal.modal-overlay.active {
     display: flex !important;
     flex-direction: column !important;
     justify-content: flex-end !important;
@@ -19335,34 +19316,40 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-body {
     -webkit-backdrop-filter: blur(12px) !important;
   }
 
-  body.light-theme #detail-modal.is-climbing-modal.modal-overlay {
+  body.light-theme #detail-modal.is-climbing-modal.modal-overlay.active {
     background: rgba(15, 23, 42, 0.28) !important;
   }
 
-  #detail-modal.is-climbing-modal .modal-content,
-  #detail-modal.is-climbing-modal .modal-content.detail-modal-modern {
-    height: 56dvh !important;
-    min-height: 56dvh !important;
-    max-height: 56dvh !important;
-    margin: 0 !important;
-    border-radius: 20px 20px 0 0 !important;
-    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5) !important;
-    animation: climbSheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    transition: height 0.28s cubic-bezier(0.16, 1, 0.3, 1), min-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.28s ease !important;
-  }
-
-  body.light-theme #detail-modal.is-climbing-modal .modal-content,
-  body.light-theme #detail-modal.is-climbing-modal .modal-content.detail-modal-modern {
-    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15) !important;
-  }
-
-  #detail-modal.is-climbing-modal.mobile-sheet-expanded .modal-content,
-  #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active) {
+  #detail-modal.is-climbing-modal.active .modal-content,
+  #detail-modal.is-climbing-modal.active .modal-content.detail-modal-modern {
     height: 100dvh !important;
     min-height: 100dvh !important;
     max-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 20px 20px 0 0 !important;
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5) !important;
+    transform: translateY(44dvh);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.28s ease !important;
+    will-change: transform;
+    overscroll-behavior: contain !important;
+    touch-action: pan-y !important;
+    animation: none !important;
+  }
+
+  body.light-theme #detail-modal.is-climbing-modal.active .modal-content,
+  body.light-theme #detail-modal.is-climbing-modal.active .modal-content.detail-modal-modern {
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15) !important;
+  }
+
+  #detail-modal.is-climbing-modal.active.mobile-sheet-expanded .modal-content,
+  #detail-modal.is-climbing-modal.active .modal-content:has(#edit-form.active) {
+    transform: translateY(0);
     border-radius: 0 !important;
     box-shadow: none !important;
+  }
+
+  #detail-modal.is-climbing-modal .mobile-sheet-drag-bar {
+    display: none !important;
   }
 
   #detail-modal.is-climbing-modal .modal-header,
@@ -19372,8 +19359,7 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-body {
     flex-direction: column !important;
     align-items: stretch !important;
     justify-content: flex-start !important;
-    padding-top: 12px !important;
-    padding-bottom: 10px !important;
+    padding: 14px 16px 12px !important;
     border-radius: 20px 20px 0 0 !important;
   }
 
@@ -19392,21 +19378,20 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-body {
     border-radius: 0 !important;
   }
 
-  #detail-modal.is-climbing-modal .mobile-sheet-drag-bar {
-    display: flex !important;
-    width: 100% !important;
-    height: 16px !important;
-    align-items: center !important;
-    justify-content: center !important;
-    margin-bottom: 8px !important;
-    cursor: pointer !important;
-  }
-
   #detail-modal.is-climbing-modal .modal-body {
     flex: 1 1 auto !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     overscroll-behavior: contain !important;
+    touch-action: pan-y !important;
     padding-bottom: max(28px, env(safe-area-inset-bottom, 16px)) !important;
+  }
+
+  #detail-modal.is-climbing-modal:not(.mobile-sheet-expanded) .modal-body {
+    overflow-y: hidden !important;
+  }
+
+  #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active) .modal-body {
+    overflow-y: auto !important;
   }
 }
