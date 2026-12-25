@@ -188,15 +188,67 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     // Seamless pan: larger overscan + live RAM redraw on move + cleanup on remove
     expect(createSnowLayerFn).toContain("map.on('move', this._onMove)");
     expect(createSnowLayerFn).toContain("map.off('move', this._onMove)");
-    expect(createSnowLayerFn).toContain('padFrac = skipNetwork ? 0.35 : (z <= 7 ? 0.40 : 0.45)');
+    expect(createSnowLayerFn).toContain('padFrac = skipNetwork ? 0.40 : (z <= 7 ? 0.40 : 0.45)');
     expect(createSnowLayerFn).toContain('if (skipNetwork) return;');
     // Faster avalanche & tile overlay panning buffers
     expect(avalancheLayerFn).toContain('setTimeout(() => syncBulletins(m), 60)');
     expect(avalancheLayerFn).toContain('const padLat = (n - s) * 0.25;');
     expect(appJs).toContain('updateInterval: 50,');
-    expect(appJs).toMatch(/cycling-overlay[\s\S]{0,300}keepBuffer:\s*4/);
-    expect(appJs).toMatch(/europe-slope-11-15[\s\S]{0,300}keepBuffer:\s*4/);
-    expect(appJs).toMatch(/waymarkedtrails\.org\/slopes[\s\S]{0,300}keepBuffer:\s*4/);
+    expect(createTileFn).toMatch(/cycling-overlay[\s\S]{0,450}keepBuffer:\s*4/);
+    expect(createTileFn).toMatch(/europe-slope-11-15[\s\S]{0,450}keepBuffer:\s*4/);
+    expect(createTileFn).toMatch(/waymarkedtrails\.org\/slopes[\s\S]{0,450}keepBuffer:\s*4/);
+    // Seamless zoom: throttled RAM redraw during zoom + updateWhenZooming on sparse tile overlays
+    expect(createSnowLayerFn).toContain('needsZoomPaint');
+    expect(createTileFn).toMatch(/cycling-overlay[\s\S]{0,450}updateWhenZooming:\s*true/);
+    expect(createTileFn).toMatch(/europe-slope-11-15[\s\S]{0,450}updateWhenZooming:\s*true/);
+    expect(createTileFn).toMatch(/waymarkedtrails\.org\/slopes[\s\S]{0,450}updateWhenZooming:\s*true/);
+    // Bergfex-only Beschriftung overlay: default ON, symbol layers only (never Sportdex 3D track arrows)
+    expect(appJs).toContain('let bergfexLabelsActive = true;');
+    expect(appJs).toContain('data-overlay="bergfex-labels"');
+    expect(appJs).toContain('supportsBergfexLabels = !preferRaster && !!(layers.bergfex && layers.bergfex.isVector)');
+    expect(styleCss).toContain('.sportdex-thumb-bergfex-labels');
+
+    const labelEnv = vm.runInNewContext(`
+      ${extractJsFunction(appJs, 'isBergfexOverlayLabelLayer')}
+      ${extractJsFunction(appJs, 'applyBergfexLabelsVisibilityToMapLibre')}
+      ({ isBergfexOverlayLabelLayer, applyBergfexLabelsVisibilityToMapLibre });
+    `, { Array, String });
+
+    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles' })).toBe(true);
+    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'alpine_huts', type: 'symbol', source: 'vector_tiles' })).toBe(true);
+    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'track-3d-arrows', type: 'symbol', source: 'track-3d-source' })).toBe(false);
+    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'buildings', type: 'fill-extrusion', source: 'vector_tiles' })).toBe(false);
+    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'landuse-base', type: 'fill', source: 'vector_tiles' })).toBe(false);
+
+    const setCalls = [];
+    const visState = new Map([['peaks-icon-high', 'visible'], ['label-city-language', 'visible'], ['track-3d-arrows', 'visible']]);
+    const handlers = {};
+    const fakeGl = {
+      getStyle: () => ({
+        layers: [
+          { id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles' },
+          { id: 'label-city-language', type: 'symbol', source: 'vector_tiles' },
+          { id: 'track-3d-arrows', type: 'symbol', source: 'track-3d-source' },
+          { id: 'buildings', type: 'fill-extrusion', source: 'vector_tiles' }
+        ]
+      }),
+      getLayoutProperty: (id) => visState.get(id),
+      setLayoutProperty: (id, prop, val) => { setCalls.push({ id, prop, val }); visState.set(id, val); },
+      on: (ev, cb) => { handlers[ev] = cb; }
+    };
+    labelEnv.applyBergfexLabelsVisibilityToMapLibre(fakeGl, false);
+    expect(setCalls).toEqual([
+      { id: 'peaks-icon-high', prop: 'visibility', val: 'none' },
+      { id: 'label-city-language', prop: 'visibility', val: 'none' }
+    ]);
+    // Re-running styledata when already 'none' performs zero redundant setLayoutProperty calls (prevents loops)
+    handlers.styledata();
+    expect(setCalls.length).toBe(2);
+    // Turning back ON restores only Bergfex symbol layers
+    labelEnv.applyBergfexLabelsVisibilityToMapLibre(fakeGl, true);
+    expect(visState.get('peaks-icon-high')).toBe('visible');
+    expect(visState.get('label-city-language')).toBe('visible');
+    expect(visState.get('track-3d-arrows')).toBe('visible');
     expect(appJs).toContain('data-overlay="snow"');
     expect(appJs).toContain('data-overlay="avalanche"');
     expect(styleCss).toContain('.sportdex-thumb-snow');
