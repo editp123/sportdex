@@ -15027,6 +15027,47 @@ body.light-theme .btn-auth-offline:hover {
   background: var(--card-bg, #0b0f19);
 }
 
+#gpx-fix-preview-map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  background: linear-gradient(
+    90deg,
+    rgba(30, 41, 59, 0.25) 0%,
+    rgba(71, 85, 105, 0.35) 50%,
+    rgba(30, 41, 59, 0.25) 100%
+  );
+  background-size: 200% 100%;
+}
+
+body.light-theme #gpx-fix-preview-map::after {
+  background: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0.45) 0%,
+    rgba(248, 250, 252, 0.65) 50%,
+    rgba(226, 232, 240, 0.45) 100%
+  );
+  background-size: 200% 100%;
+}
+
+#gpx-fix-preview-map.is-loading::after {
+  opacity: 1;
+  animation: gpxPreviewShimmer 1.15s ease-in-out infinite;
+}
+
+#gpx-fix-preview-map .leaflet-tile-pane {
+  transition: opacity 0.16s ease;
+}
+
+@keyframes gpxPreviewShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
 /* ==========================================================================
    UNIFIED DARK-BLUE LEAFLET CONTROLS (Zoom, Layer-Switcher, Scale "Schild")
    ========================================================================== */

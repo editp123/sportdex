@@ -172,4 +172,32 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     expect(appCode).toContain('maxZoom: 12,');
     expect(appCode).toContain('L.circleMarker([pt.lat, pt.lon]');
   });
+
+  it('optimizes GPX editor inline preview map with fast GPS check, decimation, warm reuse, single tile layer, and loading shimmer', () => {
+    expect(ctx.hasQuickGpsTrack({ track: [[47.1, 13.1], [47.2, 13.2]] })).toBe(true);
+    expect(ctx.hasQuickGpsTrack({ track: [[47.1, 13.1]] })).toBe(false);
+    expect(ctx.hasQuickGpsTrack({ elevationProfile: [{ lat: 47.1, lon: 13.1 }, { lat: 47.2, lon: 13.2 }] })).toBe(true);
+    expect(ctx.hasQuickGpsTrack({})).toBe(false);
+
+    const dense = Array.from({ length: 1000 }, (_, i) => [47 + i * 0.0001, 13 + i * 0.0001]);
+    const thinned = ctx.decimatePreviewLatLngs(dense, 320);
+    expect(thinned.length).toBe(320);
+    expect(thinned[0]).toEqual(dense[0]);
+    expect(thinned[thinned.length - 1]).toEqual(dense[dense.length - 1]);
+    expect(ctx.decimatePreviewLatLngs(dense.slice(0, 10), 320).length).toBe(10);
+
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf-8');
+    const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf-8');
+    const fnStart = appCode.indexOf('function renderGpxFixInlinePreviewMap(');
+    const fnEnd = appCode.indexOf('function onGpxFixTourSelected(');
+    const previewFn = appCode.slice(fnStart, fnEnd);
+
+    expect(previewFn).toContain('preferCanvas: true');
+    expect(previewFn).toContain('createGpxFixInlineBergfexLayer()');
+    expect(previewFn).not.toContain('createSportdexTileLayers(');
+    expect(previewFn).toContain('gpxFixInlineOverlayGroup.clearLayers()');
+    expect(previewFn).toContain('decimatePreviewLatLngs(rawLatLngs, 320)');
+    expect(css).toContain('#gpx-fix-preview-map.is-loading::after');
+    expect(css).toContain('body.light-theme #gpx-fix-preview-map::after');
+  });
 });
