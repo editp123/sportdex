@@ -206,10 +206,13 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(appJs).toContain('let contoursActive = true;');
     expect(appJs).toContain('data-overlay="contours"');
     expect(appJs).toContain('Höhenlinien');
+    expect(appJs).toMatch(/Höhenlinien<\/span>\s*<span class="sportdex-card-sub">weltweit<\/span>/);
     expect(appJs).not.toContain('data-overlay="bergfex-labels"');
     expect(appJs).toContain('buildSportdexSatContoursStyle()');
     expect(appJs).toContain('3d-sat-contours-source');
     expect(styleCss).toContain('.sportdex-thumb-contours');
+    expect(styleCss).toContain("url('thumb_contours.jpg')");
+    expect(fs.existsSync(path.resolve(__dirname, '../thumb_contours.jpg'))).toBe(true);
 
     const contourEnv = vm.runInNewContext(`
       ${extractJsFunction(appJs, 'isBergfexContourLayer')}

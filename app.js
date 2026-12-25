@@ -13364,7 +13364,7 @@ function addSportdexLayerControl(map, options = {}) {
                   <span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span>
                 </div>
                 <span class="sportdex-card-title">Höhenlinien</span>
-                <span class="sportdex-card-sub">20m / 100m</span>
+                <span class="sportdex-card-sub">weltweit</span>
               </button>
               ` : ''}
 
