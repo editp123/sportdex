@@ -230,7 +230,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(appCode).toContain('tiles-preview.bergfex.at/data/europe-hillshading_and_landuse-12-15');
     expect(appCode).toContain('cachedBergfex3DVectorStyle');
     expect(appCode).toContain('warm3DCache');
-    expect(appCode).toContain('maxTileCacheSize: 96');
+    expect(appCode).toContain('maxTileCacheSize: isMobile3D ? 64 : 96');
     expect(appCode).toContain('pauseHidden2DVectorLayers');
     expect(appCode).toContain('preserveDrawingBuffer: true');
     expect(appCode).toContain('is3DMapHealthy');
@@ -315,7 +315,7 @@ describe('Bergfex 3D Vector Style & Fullscreen Button Tests', () => {
     expect(htmlCode).toContain('maplibre-gl@4.7.1');
     expect(htmlCode).toContain('maplibre-gl-leaflet@0.0.22');
     expect(appCode).toContain('dragRotate: false');
-    expect(appCode).toContain('cancelPendingTileRequestsWhileZooming: false');
+    expect(appCode).toContain('cancelPendingTileRequestsWhileZooming: isMobile3D');
     expect(appCode).toContain('webglcontextlost');
 
     // 5. 3D recenter resets pitch & bearing to 0 (2D orientation) and matches 2D center/zoom when supplied

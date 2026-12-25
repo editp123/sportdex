@@ -196,4 +196,34 @@ describe('Performance optimizations (Chunked DOM, Zero-Reflow Sticky Headers, La
     expect(renderedDeep.length).toBe(150);
     expect(container.querySelector('.list-load-sentinel')).toBeNull();
   });
+
+  it('reduces 3D DEM maxzoom on mobile, sharpens pixelRatio, and viewport-culls 3D peak markers', () => {
+    expect(appJs).toContain('function isCompactMobile3DViewport()');
+    expect(appJs).toContain('const terrainMaxZoom = isMobileDem ? 12 : 14;');
+    expect(appJs).toContain('antialias: !isMobile3D');
+    expect(appJs).toContain('cancelPendingTileRequestsWhileZooming: isMobile3D');
+    expect(appJs).toContain('Math.min(dpr, isMobile3D ? 1.5 : 1.75)');
+    expect(appJs).toContain('pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75)');
+    expect(appJs).toContain('preserveDrawingBuffer: true');
+
+    // Mobile returns true & lowers DEM; desktop returns false
+    const mobileEnv = vm.runInNewContext(`
+      ${extractJsFunction(appJs, 'isCompactMobile3DViewport')}
+      isCompactMobile3DViewport();
+    `, { window: { innerWidth: 390, innerHeight: 844 }, document: { body: { classList: { contains: () => true } } } });
+    expect(mobileEnv).toBe(true);
+
+    const desktopEnv = vm.runInNewContext(`
+      ${extractJsFunction(appJs, 'isCompactMobile3DViewport')}
+      isCompactMobile3DViewport();
+    `, { window: { innerWidth: 1440, innerHeight: 900 }, document: { body: { classList: { contains: () => false } } } });
+    expect(desktopEnv).toBe(false);
+
+    // 3D peak marker viewport culling only mounts peaks inside visible bounds (+12% margin)
+    const peakFn = extractJsFunction(appJs, 'update3DPeakMarkers');
+    expect(peakFn).toContain('map3d.getBounds()');
+    expect(peakFn).toContain('st.marker.remove()');
+    expect(peakFn).toContain('st._lastStyleSig !== styleSig');
+    expect(peakFn).not.toMatch(/\.setLngLat\(\[item\.lon,\s*item\.lat\]\)\s*\.addTo\(map3d\)/);
+  });
 });

@@ -9619,10 +9619,24 @@ function applyBergfexMinZoomPruning(style) {
   return style;
 }
 
+function isCompactMobile3DViewport() {
+  if (typeof window === 'undefined') return false;
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  const hasMobileClass = typeof document !== 'undefined' && document.body && document.body.classList && typeof document.body.classList.contains === 'function' && document.body.classList.contains('is-mobile-screen');
+  return !!hasMobileClass || (w > 0 && w <= 768) || (h > 0 && h <= 550 && w <= 1024);
+}
+
 function getBergfex3DVectorStyle(overrideStyle = null) {
+  const isMobileDem = (typeof isCompactMobile3DViewport === 'function' ? isCompactMobile3DViewport() : false);
+  const terrainMaxZoom = isMobileDem ? 12 : 14;
   if (!overrideStyle && cachedBergfex3DVectorStyle) {
     try {
-      return JSON.parse(JSON.stringify(cachedBergfex3DVectorStyle));
+      const cloned = JSON.parse(JSON.stringify(cachedBergfex3DVectorStyle));
+      if (cloned && cloned.sources && cloned.sources['global-terrain']) {
+        cloned.sources['global-terrain'].maxzoom = terrainMaxZoom;
+      }
+      return cloned;
     } catch (_) {
       return cachedBergfex3DVectorStyle;
     }
@@ -9648,7 +9662,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           encoding: 'terrarium',
           tileSize: 512,
           minzoom: 5,
-          maxzoom: 14
+          maxzoom: terrainMaxZoom
         }
       },
       layers: [
@@ -9681,14 +9695,14 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   pruneUnusedBergfexStyleEntries(style3d);
   applyEdgeProxyToBergfexStyle(style3d);
 
-  // 3D DEM Terrain-Quelle direkt im MapLibre-Worker laden & dekodieren (kein Main-Thread-Flaschenhals via addProtocol)
+  // 3D DEM Terrain-Quelle direkt im MapLibre-Worker laden & dekodieren (Handy: maxzoom 12 für glatteres & deutlich schnelleres Gelände)
   style3d.sources['global-terrain'] = {
     type: 'raster-dem',
     tiles: [rewriteTileUrlForEdgeProxy('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp')],
     encoding: 'terrarium',
     tileSize: 512,
     minzoom: 5,
-    maxzoom: 14
+    maxzoom: terrainMaxZoom
   };
   style3d.terrain = {
     source: 'global-terrain',
@@ -9834,7 +9848,11 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           l.paint['text-halo-blur'] = 0.5;
         }
         if (microSymbolIds.has(id)) {
-          l.minzoom = Math.max(l.minzoom || 0, 14);
+          l.minzoom = Math.max(l.minzoom || 0, isMobileDem ? 14.5 : 14);
+        }
+        // Auf Mobilgeräten dichte untergeordnete Gipfel-/Sattel-Labels erst näher heranzoomen (weniger Horizon-Symbolkollisionen)
+        if (isMobileDem && (id === 'peaks-icon-low' || id === 'peaks-unnamed' || id === 'saddles')) {
+          l.minzoom = Math.max(l.minzoom || 0, 12);
         }
       }
     });
@@ -12040,7 +12058,7 @@ function createSportdexTileLayers(overrides = {}) {
         refreshExpiredTiles: false,
         collectResourceTiming: false,
         maxTileCacheSize: 48,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 1.25)
+        pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75)
       };
       bergfex = (typeof L.maplibreGL === 'function')
         ? L.maplibreGL(maplibreOptions)
@@ -12194,7 +12212,7 @@ function createSportdexTileLayers(overrides = {}) {
             refreshExpiredTiles: false,
             collectResourceTiming: false,
             maxTileCacheSize: 48,
-            pixelRatio: Math.min(window.devicePixelRatio || 1, 1.25)
+            pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75)
           };
           const cLayer = (typeof L.maplibreGL === 'function')
             ? L.maplibreGL(satContoursOpts)
@@ -12353,12 +12371,11 @@ function update3DPeakMarkers(map3d, peaksData) {
         opacity: '1',
         opacityWhenCovered: '0.55'
       })
-        .setLngLat([item.lon, item.lat])
-        .addTo(map3d);
+        .setLngLat([item.lon, item.lat]);
 
       attach3DMarkerEdgeFix(marker, true);
 
-      const entryState = { marker, rootEl, stemEl, stageEl, interactivePinEl, item, hoverPx: 14 };
+      const entryState = { marker, rootEl, stemEl, stageEl, interactivePinEl, item, hoverPx: 14, mounted: false, _lastStyleSig: '' };
       interactivePinEl?.addEventListener('click', (e) => {
         e.stopPropagation();
         if (active3DPeakPopup) {
@@ -12401,15 +12418,53 @@ function update3DPeakMarkers(map3d, peaksData) {
     const b = typeof map3d.getBearing === 'function' ? map3d.getBearing() : 0;
     const z = typeof map3d.getZoom === 'function' ? map3d.getZoom() : 10;
     const { hoverPx, tiltX, zoomScale, shadowX, shadowY } = compute3DPeakPerspectiveState(p, b, z);
+    const styleSig = `${hoverPx}|${tiltX}|${zoomScale}|${shadowX}|${shadowY}`;
+
+    // Viewport-Culling: nur Gipfel-Marker innerhalb des sichtbaren Bildschirmausschnitts (+12 % Puffer) mounten & berechnen
+    let hasBounds = false;
+    let minLat = -90, maxLat = 90, minLon = -180, maxLon = 180;
+    if (typeof map3d.getBounds === 'function') {
+      try {
+        const bounds = map3d.getBounds();
+        if (bounds && typeof bounds.getSouth === 'function') {
+          const s = bounds.getSouth(), n = bounds.getNorth();
+          const w = bounds.getWest(), e = bounds.getEast();
+          const padLat = Math.max(0.02, (n - s) * 0.12);
+          const padLon = Math.max(0.02, (e - w) * 0.12);
+          minLat = s - padLat;
+          maxLat = n + padLat;
+          minLon = w - padLon;
+          maxLon = e + padLon;
+          hasBounds = true;
+        }
+      } catch (_) {}
+    }
+
     for (let i = 0; i < states.length; i++) {
       const st = states[i];
-      st.hoverPx = hoverPx;
-      if (st.stemEl) st.stemEl.style.height = `${hoverPx}px`;
-      if (st.stageEl) {
-        st.stageEl.style.transform = `translate3d(0, ${-hoverPx}px, 0) perspective(280px) rotateX(${tiltX}deg) scale(${zoomScale})`;
+      const lat = st.item.lat;
+      const lon = st.item.lon;
+      const inView = !hasBounds || (lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon);
+      if (!inView) {
+        if (st.mounted) {
+          try { st.marker.remove(); } catch (_) {}
+          st.mounted = false;
+        }
+        continue;
       }
-      if (st.interactivePinEl) {
-        st.interactivePinEl.style.filter = `drop-shadow(${shadowX}px ${shadowY}px 6px rgba(0, 0, 0, 0.45))`;
+      if (!st.mounted) {
+        try { st.marker.addTo(map3d); st.mounted = true; } catch (_) {}
+      }
+      st.hoverPx = hoverPx;
+      if (st._lastStyleSig !== styleSig) {
+        st._lastStyleSig = styleSig;
+        if (st.stemEl) st.stemEl.style.height = `${hoverPx}px`;
+        if (st.stageEl) {
+          st.stageEl.style.transform = `translate3d(0, ${-hoverPx}px, 0) perspective(280px) rotateX(${tiltX}deg) scale(${zoomScale})`;
+        }
+        if (st.interactivePinEl) {
+          st.interactivePinEl.style.filter = `drop-shadow(${shadowX}px ${shadowY}px 6px rgba(0, 0, 0, 0.45))`;
+        }
       }
       try { if (st.marker && typeof st.marker._updateOpacity === 'function') st.marker._updateOpacity(); } catch (_) {}
     }
@@ -14260,6 +14315,9 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       maplibregl.workerCount = Math.max(2, Math.min(4, Math.floor(cores / 2) || 2));
     }
 
+    const isMobile3D = isCompactMobile3DViewport();
+    const terrainMaxZoom = isMobile3D ? 12 : 14;
+
     const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
       version: 8,
       sources: {
@@ -14276,7 +14334,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
           encoding: 'terrarium',
           tileSize: 512,
           minzoom: 5,
-          maxzoom: 14
+          maxzoom: terrainMaxZoom
         }
       },
       terrain: {
@@ -14305,24 +14363,23 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
 
     const map3d = new maplibregl.Map({
       container: view3DWrap,
-      antialias: true, // Hardware-MSAA verhindert Kanten- & Linienflimmern an 3D-Gebäuden und Gelände
-      preserveDrawingBuffer: true, // Verhindert leeres/transparentes Canvas beim Compositing im Vollbild- oder Mobilbetrieb
-      fadeDuration: 120, // Sanfte Symbol-Überblendung statt hartem Flackern bei Kamerabewegung (Raster-Kacheln bleiben instant per raster-fade-duration: 0)
+      antialias: !isMobile3D, // Desktop: Hardware-MSAA; Handy: aus (spart massiv Tile-GPU-Fillrate bei höherer pixelRatio-Schärfe)
+      preserveDrawingBuffer: true, // Erforderlich für is3DCanvasBlank()-Schutz gegen leeres Canvas
+      fadeDuration: isMobile3D ? 0 : 120,
       attributionControl: false,
       boxZoom: false,
       touchPitch: true,
       dragRotate: false, // Konsistente eigene Rechtsklick-/Shift-Drehung ohne Umkehr in der oberen Bildschirmhälfte
       renderWorldCopies: false,
       crossSourceCollisions: false,
-      cancelPendingTileRequestsWhileZooming: false, // Laufende Tiles fertig laden (SW-Cache!) statt Lücken beim Zoomen/Drehen
+      cancelPendingTileRequestsWhileZooming: isMobile3D, // Handy: veraltete Zoom-Tiles sofort abbrechen
       refreshExpiredTiles: false,
       collectResourceTiming: false,
-      maxParallelImageRequests: 12,
-      maxTileCacheSize: 96,
+      maxParallelImageRequests: isMobile3D ? 8 : 12,
+      maxTileCacheSize: isMobile3D ? 64 : 96,
       pixelRatio: (() => {
         const dpr = (typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
-        const isSmallViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
-        return Math.min(dpr, isSmallViewport ? 1.0 : 1.15);
+        return Math.min(dpr, isMobile3D ? 1.5 : 1.75); // Höhere native Schärfe (vorher 1.0 / 1.15 zu weich)
       })(),
       powerPreference: 'high-performance',
       style: map3dStyle,
@@ -14360,7 +14417,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
             encoding: 'terrarium',
             tileSize: 512,
             minzoom: 5,
-            maxzoom: 14
+            maxzoom: terrainMaxZoom
           });
         }
         if (typeof map3d.getTerrain !== 'function' || !map3d.getTerrain()) {
