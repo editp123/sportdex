@@ -32955,7 +32955,7 @@ function ensureGpxFixGlOverlays(map) {
       map.addSource('gpx-fix-track-src', {
         type: 'geojson',
         data: getGpxFixTrackGeoJson(),
-        tolerance: 0.375
+        tolerance: 0 // Exakte Punktlage im starken Nahzoom beim Auswählen/Bearbeiten
       });
     }
     if (!map.getSource('gpx-fix-range-src')) {
@@ -33187,7 +33187,7 @@ function initGpxFixMap() {
         pitch: 0,
         maxPitch: 0,
         minZoom: 1,
-        maxZoom: 20,
+        maxZoom: 23, // Sehr naher Detailzoom (entspricht Leaflet Zoom 24), damit alle eng liegenden Punkte auswählbar sind
         renderWorldCopies: false,
         crossSourceCollisions: false,
         refreshExpiredTiles: false,
@@ -33207,6 +33207,16 @@ function initGpxFixMap() {
 
       const map = new maplibregl.Map(mapOpts);
       gpxFixMapInstance = map;
+      // Mausrad-Zoom exakt so schnell wie Trackpad/Laptop-Pad (MapLibre-Standard 1/450 ist 4,5x langsamer)
+      if (map.scrollZoom) {
+        map.scrollZoom.enable();
+        if (typeof map.scrollZoom.setZoomRate === 'function') {
+          map.scrollZoom.setZoomRate(1 / 120);
+        }
+        if (typeof map.scrollZoom.setWheelZoomRate === 'function') {
+          map.scrollZoom.setWheelZoomRate(1 / 120);
+        }
+      }
       if (map.touchZoomRotate && typeof map.touchZoomRotate.disableRotation === 'function') {
         map.touchZoomRotate.disableRotation();
       }
@@ -33547,7 +33557,10 @@ function updateVisibleGpxFixMarkers(force = false) {
   // MapLibre nutzt 512px-Kacheln (Zoom ist 1 Stufe niedriger als Leaflet-256px)
   const currentZoom = gpxFixIsMapLibre ? (rawZoom + 1) : rawZoom;
   let indicesToRender = [];
-  if (currentZoom >= 16) {
+  if (currentZoom >= 19) {
+    // Sehr starker Nahzoom: alle sichtbaren Punkte ohne Ausdünnung einzeln auswähl- und bearbeitbar (Sicherheitsdeckel 400)
+    indicesToRender = visibleIndices.length > 400 ? visibleIndices.slice(0, 400) : visibleIndices;
+  } else if (currentZoom >= 16) {
     // Nahaufnahme: Detail-Bearbeitung mit hoher Punktdichte (max. 90 Marker für flüssiges Pan/Zoom)
     const maxRenderable = 90;
     if (visibleIndices.length > maxRenderable) {

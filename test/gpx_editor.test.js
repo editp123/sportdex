@@ -212,6 +212,10 @@ describe('GPX Editor Functions & Decoupled Elevation Calculations', () => {
     expect(appCode).toContain('function ensureGpxFixGlOverlays(');
     expect(appCode).toContain("id: 'gpx-fix-dots-layer'");
     expect(appCode).toContain('dragRotate: false');
+    expect(appCode).toContain('map.scrollZoom.setWheelZoomRate(1 / 120);');
+    expect(appCode).toContain('maxZoom: 23,');
+    expect(appCode).toContain('tolerance: 0');
+    expect(appCode).toContain('if (currentZoom >= 19)');
     expect(css).toContain('.gpx-fix-gl-layers-btn');
     expect(css).toContain('body.light-theme .gpx-fix-gl-layers-btn');
   });
