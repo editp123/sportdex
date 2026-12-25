@@ -1,8 +1,19 @@
-const CACHE_NAME = 'sportdex-v116';
+const CACHE_NAME = 'sportdex-v117';
 const TILE_CACHE_NAME = 'sportdex-tiles-v2';
 const TILE_META_CACHE = 'sportdex-tile-meta-v1';
 const TILE_META_KEY = '/__sportdex_tile_lru_v1.json';
 const MAX_TILE_CACHE_ENTRIES = 1200;
+
+let tileCacheHandlePromise = null;
+function getTileCacheHandle() {
+  if (!tileCacheHandlePromise) {
+    tileCacheHandlePromise = caches.open(TILE_CACHE_NAME).catch((err) => {
+      tileCacheHandlePromise = null;
+      throw err;
+    });
+  }
+  return tileCacheHandlePromise;
+}
 
 let tileCacheWriteCounter = 0;
 let tileLruDirty = false;
@@ -161,6 +172,7 @@ self.addEventListener('message', (event) => {
       event.ports[0].postMessage({ count: keys.length, max: MAX_TILE_CACHE_ENTRIES });
     }).catch(() => event.ports[0].postMessage({ count: 0, max: MAX_TILE_CACHE_ENTRIES }));
   } else if (data.type === 'CLEAR_TILE_CACHE') {
+    tileCacheHandlePromise = null;
     Promise.all([caches.delete(TILE_CACHE_NAME), caches.delete(TILE_META_CACHE)]).then(() => {
       tileLruMap.clear();
       tileLruDirty = false;
@@ -184,7 +196,7 @@ self.addEventListener('fetch', (event) => {
   if ((isMapTileHostname(url.hostname) || isProxiedTile) && event.request.mode !== 'no-cors') {
     const shouldRevalidate = isRevalidatableTileJson(event.request.url);
     event.respondWith(
-      caches.open(TILE_CACHE_NAME).then(async (cache) => {
+      getTileCacheHandle().then(async (cache) => {
         await ensureTileLruLoaded();
         const cached = await cache.match(event.request);
         const fetchAndStore = () => fetch(event.request).then((networkResponse) => {

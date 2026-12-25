@@ -12141,7 +12141,8 @@ function createSportdexTileLayers(overrides = {}) {
     }
   }
 
-  // Hochauflösende Bergfex-Rasterkarte (4× schärfere 512×512 @2x.webp, 100% über gecachtes tiles.bergfex.at ohne langsames tiles-preview MISS)
+  // Hochauflösende Bergfex-Rasterkarte (4× schärfere 512×512 @2x.webp, 100% über gecachtes tiles.bergfex.at,
+  // crossOrigin:'anonymous' aktiviert den persistenten SW-LRU-Cache für sofortiges Nachladen!)
   if (!bergfex) {
     const bergfexRasterUrl = sportdexEdgeProxyOrigin
       ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}@2x.webp`
@@ -12151,7 +12152,8 @@ function createSportdexTileLayers(overrides = {}) {
       {
         ...defaultOpts,
         subdomains: [],
-        keepBuffer: preferRaster && overrides.keepBuffer === undefined ? 3 : defaultOpts.keepBuffer,
+        crossOrigin: 'anonymous',
+        keepBuffer: preferRaster && overrides.keepBuffer === undefined ? 2 : defaultOpts.keepBuffer,
         updateInterval: preferRaster ? 40 : defaultOpts.updateInterval,
         maxNativeZoom: 19,
         maxZoom: 22,
@@ -12160,6 +12162,7 @@ function createSportdexTileLayers(overrides = {}) {
         attribution: 'Map &copy; <a href="https://www.bergfex.at" target="_blank">Bergfex</a> / OpenStreetMap'
       }
     );
+    applyAsyncTileDecoding(bergfex);
     bergfex.isVector = false;
   }
 
@@ -12171,6 +12174,7 @@ function createSportdexTileLayers(overrides = {}) {
     {
       ...defaultOpts,
       subdomains: [],
+      crossOrigin: 'anonymous',
       maxNativeZoom: 11,
       maxZoom: 12,
       minZoom: 0,
@@ -12182,6 +12186,7 @@ function createSportdexTileLayers(overrides = {}) {
       attribution: ''
     }
   );
+  if (bergfexOverview) applyAsyncTileDecoding(bergfexOverview);
 
   const openTopo = new LayerClass(
     sportdexEdgeProxyOrigin
@@ -32302,18 +32307,33 @@ function decimatePreviewLatLngs(latLngs, maxPts = 320) {
   return out;
 }
 
+function applyAsyncTileDecoding(tileLayer) {
+  if (!tileLayer || typeof tileLayer.createTile !== 'function' || tileLayer._sportdexAsyncDecodePatched) return tileLayer;
+  tileLayer._sportdexAsyncDecodePatched = true;
+  const origCreateTile = tileLayer.createTile;
+  tileLayer.createTile = function(coords, done) {
+    const img = origCreateTile.call(this, coords, done);
+    if (img && img.tagName === 'IMG') {
+      img.decoding = 'async';
+    }
+    return img;
+  };
+  return tileLayer;
+}
+
 function createGpxFixInlineBergfexLayer() {
   const LayerClass = (typeof getSportdexCachedTileLayerClass === 'function' ? getSportdexCachedTileLayerClass() : null)
     || (typeof L !== 'undefined' ? L.TileLayer : null);
   if (!LayerClass) return null;
   const useEdge = (typeof sportdexEdgeProxyOrigin !== 'undefined' && !!sportdexEdgeProxyOrigin);
-  // Identische @2x.webp-URL auf tiles.bergfex.at wie im GPX-Editor: 4× schärfer & teilt sich den warmen Tile-Cache
-  return new LayerClass(
+  // Identische @2x.webp-URL auf tiles.bergfex.at + crossOrigin:'anonymous' -> teilt sich persistenten SW-LRU-Cache mit dem GPX-Editor!
+  const layer = new LayerClass(
     useEdge
       ? `${sportdexEdgeProxyOrigin}/bfx/styles/bergfex-osm/{z}/{x}/{y}@2x.webp`
       : 'https://tiles.bergfex.at/styles/bergfex-osm/{z}/{x}/{y}@2x.webp',
     {
       subdomains: [],
+      crossOrigin: 'anonymous',
       keepBuffer: 1,
       updateWhenIdle: false,
       updateWhenZooming: false,
@@ -32325,6 +32345,7 @@ function createGpxFixInlineBergfexLayer() {
       attribution: 'Map &copy; <a href="https://www.bergfex.at" target="_blank">Bergfex</a> / OpenStreetMap'
     }
   );
+  return applyAsyncTileDecoding(layer);
 }
 
 // --------------------------------------------------------------------------
@@ -32726,6 +32747,8 @@ function initGpxFixMap() {
   gpxFixPolylineShadow = null;
   gpxFixRangePolyline = null;
   gpxFixMarkersLayer = null;
+  gpxFixLastMarkerSig = null;
+  gpxFixMarkerByKey.clear();
 
   const startPt = (gpxFixPoints && gpxFixPoints.length > 0) ? gpxFixPoints[0] : { lat: 47.5, lon: 14.5 };
 
@@ -32828,6 +32851,7 @@ function renderGpxFixTrack(fitBounds = false) {
       opacity: 0.85,
       lineCap: 'round',
       lineJoin: 'round',
+      smoothFactor: 1.5,
       interactive: false
     }).addTo(gpxFixMapInstance);
   }
@@ -32840,7 +32864,8 @@ function renderGpxFixTrack(fitBounds = false) {
       weight: 4,
       opacity: 1.0,
       lineCap: 'round',
-      lineJoin: 'round'
+      lineJoin: 'round',
+      smoothFactor: 1.5
     }).addTo(gpxFixMapInstance);
 
     gpxFixPolyline.on('click', (e) => {
@@ -32938,7 +32963,10 @@ const gpxFixCachedIconRange = L.divIcon({
   iconAnchor: [6, 6]
 });
 
-function updateVisibleGpxFixMarkers() {
+let gpxFixLastMarkerSig = null;
+const gpxFixMarkerByKey = new Map();
+
+function updateVisibleGpxFixMarkers(force = false) {
   if (!gpxFixMapInstance || !gpxFixMarkersLayer || !gpxFixPoints || gpxFixPoints.length === 0) return;
 
   if (gpxFixMarkerDebounceTimer) {
@@ -32975,8 +33003,8 @@ function updateVisibleGpxFixMarkers() {
   const currentZoom = (gpxFixMapInstance && gpxFixMapInstance.getZoom) ? gpxFixMapInstance.getZoom() : 14;
   let indicesToRender = [];
   if (currentZoom >= 16) {
-    // Nahaufnahme: Detail-Bearbeitung mit hoher Punktdichte (maximal 160 DOM-Marker für 60fps)
-    const maxRenderable = 160;
+    // Nahaufnahme: Detail-Bearbeitung mit hoher Punktdichte (max. 90 Marker für flüssiges Pan/Zoom)
+    const maxRenderable = 90;
     if (visibleIndices.length > maxRenderable) {
       const step = Math.ceil(visibleIndices.length / maxRenderable);
       indicesToRender = visibleIndices.filter((_, idx) => idx % step === 0);
@@ -32985,7 +33013,7 @@ function updateVisibleGpxFixMarkers() {
     }
   } else if (currentZoom >= 14) {
     // Mittlerer Zoom: dezente Stützpunkte anzeigen
-    const maxRenderable = 60;
+    const maxRenderable = 45;
     if (visibleIndices.length > maxRenderable) {
       const step = Math.ceil(visibleIndices.length / maxRenderable);
       indicesToRender = visibleIndices.filter((_, idx) => idx % step === 0);
@@ -33010,18 +33038,36 @@ function updateVisibleGpxFixMarkers() {
 
   const rangeMin = Math.min(gpxFixRangeStartIdx, gpxFixRangeEndIdx);
   const rangeMax = Math.max(gpxFixRangeStartIdx, gpxFixRangeEndIdx);
-
-  gpxFixMarkersLayer.clearLayers();
-
   const isMoveMode = (gpxFixActiveMode === 'move');
 
-  indicesToRender.forEach(idx => {
+  const sig = `${Math.round(currentZoom * 2)}|${gpxFixActiveMode}|${gpxFixSelectedIdx}|${rangeMin}|${rangeMax}|${total}|${indicesToRender.join(',')}`;
+  if (!force && sig === gpxFixLastMarkerSig) {
+    return;
+  }
+  gpxFixLastMarkerSig = sig;
+
+  // Inkrementelles Diff statt vollständigem clearLayers() + 300-500 Listener-Neuerstellungen pro Move
+  const nextKeys = new Set();
+  for (let i = 0; i < indicesToRender.length; i++) {
+    const idx = indicesToRender[i];
     const pt = gpxFixPoints[idx];
-    if (!pt) return;
+    if (!pt) continue;
     const isSelected = (idx === gpxFixSelectedIdx);
     const isStart = (idx === 0);
     const isFinish = (idx === total - 1);
     const inRange = (gpxFixActiveMode === 'range' && idx >= rangeMin && idx <= rangeMax);
+    const isDraggable = isMoveMode && (isSelected || currentZoom >= 17);
+    const key = `${idx}|${isSelected ? 1 : 0}|${isStart ? 1 : 0}|${isFinish ? 1 : 0}|${inRange ? 1 : 0}|${isDraggable ? 1 : 0}`;
+    nextKeys.add(key);
+
+    const existing = gpxFixMarkerByKey.get(key);
+    if (existing) {
+      const ll = existing.getLatLng ? existing.getLatLng() : null;
+      if (!ll || ll.lat !== pt.lat || ll.lng !== pt.lon) {
+        try { existing.setLatLng([pt.lat, pt.lon]); } catch (_) {}
+      }
+      continue;
+    }
 
     let icon = gpxFixCachedIconNormal;
     if (isSelected) icon = gpxFixCachedIconSelected;
@@ -33029,7 +33075,6 @@ function updateVisibleGpxFixMarkers() {
     else if (isFinish) icon = gpxFixCachedIconFinish;
     else if (inRange) icon = gpxFixCachedIconRange;
 
-    const isDraggable = isMoveMode && (isSelected || currentZoom >= 17);
     const useCanvasDot = !isDraggable && !isSelected && !isStart && !isFinish && !inRange && typeof L.circleMarker === 'function';
     const marker = useCanvasDot
       ? L.circleMarker([pt.lat, pt.lon], {
@@ -33134,7 +33179,15 @@ function updateVisibleGpxFixMarkers() {
     });
 
     marker.addTo(gpxFixMarkersLayer);
-  });
+    gpxFixMarkerByKey.set(key, marker);
+  }
+
+  for (const [key, m] of gpxFixMarkerByKey.entries()) {
+    if (!nextKeys.has(key)) {
+      try { gpxFixMarkersLayer.removeLayer(m); } catch (_) {}
+      gpxFixMarkerByKey.delete(key);
+    }
+  }
 }
 
 function handleGpxMarkerClick(idx) {
