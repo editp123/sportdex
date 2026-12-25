@@ -9416,6 +9416,7 @@ function prefetchTourMapTiles(tour) {
 
 let cachedBergfexVectorStyle = null;
 let cachedBergfex3DVectorStyle = null;
+let cachedBergfex3DVectorStyleMobile = null;
 let sportdexEdgeProxyOrigin = '';
 let sportdexEdgeProxyProbeDone = false;
 
@@ -9458,6 +9459,7 @@ function probeSportdexEdgeTileProxy() {
       if (res && res.ok && res.headers && res.headers.get('X-Sportdex-Tile-Proxy') === '1') {
         sportdexEdgeProxyOrigin = `${location.origin}/tiles`;
         cachedBergfex3DVectorStyle = null;
+        cachedBergfex3DVectorStyleMobile = null;
         if (cachedBergfexVectorStyle) {
           applyEdgeProxyToBergfexStyle(cachedBergfexVectorStyle);
         }
@@ -9569,6 +9571,7 @@ function initBergfexVectorStyle() {
       applyEdgeProxyToBergfexStyle(style);
       cachedBergfexVectorStyle = style;
       cachedBergfex3DVectorStyle = null;
+      cachedBergfex3DVectorStyleMobile = null;
       return style;
     })
     .catch(err => {
@@ -9629,10 +9632,11 @@ function isCompactMobile3DViewport() {
 
 function getBergfex3DVectorStyle(overrideStyle = null) {
   const isMobileDem = (typeof isCompactMobile3DViewport === 'function' ? isCompactMobile3DViewport() : false);
-  const terrainMaxZoom = isMobileDem ? 12 : 14;
-  if (!overrideStyle && cachedBergfex3DVectorStyle) {
+  const terrainMaxZoom = isMobileDem ? 11 : 14;
+  const cachedTarget = isMobileDem ? cachedBergfex3DVectorStyleMobile : cachedBergfex3DVectorStyle;
+  if (!overrideStyle && cachedTarget) {
     try {
-      const cloned = JSON.parse(JSON.stringify(cachedBergfex3DVectorStyle));
+      const cloned = JSON.parse(JSON.stringify(cachedTarget));
       if (cloned && cloned.sources && cloned.sources['global-terrain']) {
         cloned.sources['global-terrain'].maxzoom = terrainMaxZoom;
       }
@@ -9653,7 +9657,7 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
       }
       return cloned;
     } catch (_) {
-      return cachedBergfex3DVectorStyle;
+      return cachedTarget;
     }
   }
   const baseStyle = overrideStyle || cachedBergfexVectorStyle;
@@ -9859,7 +9863,11 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
           l.paint = l.paint || {};
           l.paint['text-halo-color'] = '#ffffff';
           l.paint['text-halo-width'] = 2.0;
-          l.paint['text-halo-blur'] = 0.5;
+          if (isMobileDem) {
+            delete l.paint['text-halo-blur'];
+          } else {
+            l.paint['text-halo-blur'] = 0.5;
+          }
         }
         if (microSymbolIds.has(id)) {
           l.minzoom = Math.max(l.minzoom || 0, isMobileDem ? 14.5 : 14);
@@ -9870,6 +9878,43 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
         }
       }
     });
+
+    // Mobil-3D-Diät: ~100 redundante Mikro-Fills, Pattern-Flächen (bereits im Hillshade-JPEG),
+    // Straßen-Außenränder (*-case), line-dasharray und Mikro-POIs/Line-Labels entfernen (spart im Nahzoom massiv RTT-/Symbol-Zeit)
+    if (isMobileDem) {
+      const mobile3DDropIds = new Set([
+        'landuse-base', 'landuse-patterns', 'wetland-overlay', 'military-fill', 'military-outline',
+        'parking', 'sport', 'sport-running', 'sport-pitch', 'sport-tennis', 'sport-soccer', 'sport-golf',
+        'sport-volleyball', 'sport-horses', 'sport-swimming', 'pier-poly', 'bridge-manmade',
+        'buildings-construction', 'aeroway-buildings', 'aeroway', 'aeroway-taxiway polygon', 'aeroway-runway',
+        'landuse-border', 'dam', 'pier-case', 'pier', 'steps', 'track-grid', 'rail-grid', 'summer toboggan',
+        'barriers', 'tree_row', 'tree_row_case', 'power-line', 'roads-private', 'sport-track',
+        'roads-small-case', 'pedestrian-case', 'track-case', 'roads-service-case', 'rail-case',
+        'via_ferrata case', 'secondary-bridge-case', 'primary-bridge-case', 'motorway-bridge-case',
+        'admin-state-case', 'admin-country-case', 'national-park-case',
+        'aeroway-taxiway', 'aeroway-runway-extension', 'water-sea-extension',
+        'road-oneway-arrow', 'roads-private icon', 'bench', 'toilet', 'playground', 'gate_stile',
+        'hunting_stand', 'drinking_water', 'spring', 'bus_stop', 'pharmacy', 'fuel_charging',
+        'communication', 'ford', 'icon-atm', 'icon-parking', 'icon-camp_site', 'icon-restaurant',
+        'icon-wayside_shrine', 'icon-wind-turbine', 'icon-chapel', 'icon-church', 'buildings name',
+        'poi', 'icons-sports', 'attraction', 'sport labels', 'label_aeroway', 'railway_station',
+        'icon-castle', 'icon-tower', 'label-waterway-language', 'label-cycleway',
+        'CYCLING_label-route_bicycle', 'label-smaller-roads', 'label-ferry', 'label-piste',
+        'primary reference', 'motorway reference', 'hiking_sac-scale_short', 'label-lines-valley-language',
+        'label-lines-language', 'place-locality-language', 'place-hamlet-language', 'text-waterfall',
+        'waterfall', 'cave', 'shelter', 'guidepost'
+      ]);
+      style3d.layers = style3d.layers.filter(l => l && !mobile3DDropIds.has(l.id));
+      style3d.layers.forEach(l => {
+        if (!l || !l.paint) return;
+        if (l.type === 'line' && l.paint['line-dasharray']) {
+          delete l.paint['line-dasharray'];
+        }
+        if (l.type === 'symbol' && l.paint['text-halo-blur']) {
+          delete l.paint['text-halo-blur'];
+        }
+      });
+    }
 
     // Unsichtbare Zoom-Bereiche automatisch per minzoom abschneiden (spart CPU/GPU pro Frame)
     applyBergfexMinZoomPruning(style3d);
@@ -9897,9 +9942,13 @@ function getBergfex3DVectorStyle(overrideStyle = null) {
   }
 
   if (!overrideStyle && cachedBergfexVectorStyle) {
-    cachedBergfex3DVectorStyle = style3d;
+    if (isMobileDem) {
+      cachedBergfex3DVectorStyleMobile = style3d;
+    } else {
+      cachedBergfex3DVectorStyle = style3d;
+    }
     try {
-      return JSON.parse(JSON.stringify(cachedBergfex3DVectorStyle));
+      return JSON.parse(JSON.stringify(style3d));
     } catch (_) {}
   }
   return style3d;
@@ -14367,7 +14416,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
     }
 
     const isMobile3D = isCompactMobile3DViewport();
-    const terrainMaxZoom = isMobile3D ? 12 : 14;
+    const terrainMaxZoom = isMobile3D ? 11 : 14;
 
     const map3dStyle = (baseType === 'bergfex') ? getBergfex3DVectorStyle() : {
       version: 8,
@@ -14430,10 +14479,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       maxTileCacheSize: isMobile3D ? 64 : 96,
       pixelRatio: (() => {
         const dpr = (typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
-        const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) ? navigator.deviceMemory : 0;
-        const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 0;
-        const isLowPowerMobile = isMobile3D && ((mem > 0 && mem <= 4) || (cores > 0 && cores <= 4));
-        return Math.min(dpr, isMobile3D ? (isLowPowerMobile ? 1.25 : 1.5) : 1.75); // Scharf & abgestuft nach Geräteklasse ohne Resize-Flackern
+        return Math.min(dpr, isMobile3D ? 1.25 : 1.75); // Handy: schärfer als 1.0, aber ~30% weniger GPU-Last als 1.5 beim Nahzoom
       })(),
       powerPreference: 'high-performance',
       style: map3dStyle,
