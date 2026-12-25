@@ -27659,6 +27659,7 @@ function openDetailModal(item, type, isReadOnly = false) {
   }
 
   document.getElementById('detail-modal').classList.add('active');
+  try { document.getElementById('modal-close')?.blur(); } catch (_) {}
   refreshIcons();
 }
 
@@ -27971,15 +27972,17 @@ function renderKletternDetail(entry, isReadOnly = false) {
                     <i data-lucide="chevron-down" class="alpine-pitch-note-chevron" id="detail-pitch-note-chevron-${idx}" style="width: 14px; height: 14px;"></i>
                   </button>
                 </div>
-                <div class="alpine-pitch-note-collapsible" id="detail-pitch-note-collapsible-${idx}">
-                  <div class="alpine-pitch-note-inner">
-                    <div class="alpine-pitch-note-detail-content">${escapeHtml(p.note)}</div>
-                  </div>
-                </div>
                 ` : ''}
               </div>
               <div class="alpine-pitch-col-grade">${displayGrade}</div>
               <div class="alpine-pitch-col-len">${lenText}</div>
+              ${hasNote ? `
+              <div class="alpine-pitch-note-collapsible" id="detail-pitch-note-collapsible-${idx}">
+                <div class="alpine-pitch-note-inner">
+                  <div class="alpine-pitch-note-detail-content">${escapeHtml(p.note)}</div>
+                </div>
+              </div>
+              ` : ''}
             </div>
           </div>
         `;
@@ -28493,15 +28496,17 @@ function renderTourDetail(tour, isReadOnly = false) {
                     <i data-lucide="chevron-down" class="alpine-pitch-note-chevron" id="detail-pitch-note-chevron-${idx}" style="width: 14px; height: 14px;"></i>
                   </button>
                 </div>
-                <div class="alpine-pitch-note-collapsible" id="detail-pitch-note-collapsible-${idx}">
-                  <div class="alpine-pitch-note-inner">
-                    <div class="alpine-pitch-note-detail-content">${escapeHtml(p.note)}</div>
-                  </div>
-                </div>
                 ` : ''}
               </div>
               <div class="alpine-pitch-col-grade">${displayGrade}</div>
               <div class="alpine-pitch-col-len">${lenText}</div>
+              ${hasNote ? `
+              <div class="alpine-pitch-note-collapsible" id="detail-pitch-note-collapsible-${idx}">
+                <div class="alpine-pitch-note-inner">
+                  <div class="alpine-pitch-note-detail-content">${escapeHtml(p.note)}</div>
+                </div>
+              </div>
+              ` : ''}
             </div>
           </div>
         `;
@@ -32076,6 +32081,7 @@ function closeModal() {
   currentEditTourTrim = null;
 
   try {
+    document.getElementById('modal-close')?.blur();
     const dm = document.getElementById('detail-modal');
     if (dm) {
       dm.classList.remove('active');
