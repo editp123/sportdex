@@ -12175,10 +12175,43 @@ function createSportdexTileLayers(overrides = {}) {
     attribution: 'Pisten &copy; <a href="https://slopes.waymarkedtrails.org" target="_blank">Waymarked Trails</a> / OpenStreetMap'
   });
 
+  const contoursSat = (!preferRaster && typeof L !== 'undefined' && (typeof L.maplibreGL === 'function' || typeof L.MaplibreGL === 'function'))
+    ? (() => {
+        try {
+          const satContoursOpts = {
+            style: buildSportdexSatContoursStyle(),
+            interactive: false,
+            pane: 'tilePane',
+            maxZoom: 22,
+            minZoom: 1,
+            padding: 0.1,
+            updateInterval: 0,
+            fadeDuration: 0,
+            antialias: false,
+            preserveDrawingBuffer: true,
+            renderWorldCopies: true,
+            crossSourceCollisions: false,
+            refreshExpiredTiles: false,
+            collectResourceTiming: false,
+            maxTileCacheSize: 48,
+            pixelRatio: Math.min(window.devicePixelRatio || 1, 1.25)
+          };
+          const cLayer = (typeof L.maplibreGL === 'function')
+            ? L.maplibreGL(satContoursOpts)
+            : new L.MaplibreGL(satContoursOpts);
+          cLayer.options = cLayer.options || {};
+          cLayer.options.zIndex = 390;
+          return cLayer;
+        } catch (_) {
+          return null;
+        }
+      })()
+    : null;
+
   const snow = createSportdexSnowTileLayer(defaultOpts);
   const avalanche = createSportdexAvalancheLayer(defaultOpts);
 
-  return { bergfex, bergfexOverview, openTopo, sat, cycling, slope, snow, avalanche, winter };
+  return { bergfex, bergfexOverview, openTopo, sat, cycling, slope, snow, avalanche, winter, contoursSat };
 }
 
 let active3DMapLibreInstance = null;
@@ -12615,27 +12648,102 @@ function get3DNonDrapedAnchorLayerId(map3d) {
   }
 }
 
-function isBergfexOverlayLabelLayer(layer) {
-  if (!layer || layer.type !== 'symbol') return false;
+function isBergfexContourLayer(layer) {
+  if (!layer) return false;
   const id = String(layer.id || '');
   const src = String(layer.source || '');
-  if (src === 'track-3d-source' || id.startsWith('track-3d') || id.startsWith('3d-')) return false;
-  return true;
+  return src === 'contours' || id === 'contour' || id === 'contour100' || id === 'contour-labels';
 }
 
-function applyBergfexLabelsVisibilityToMapLibre(glMap, visible) {
+function buildSportdexSatContoursStyle() {
+  const contourTiles = [
+    rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf'),
+    rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/contours/{z}/{x}/{y}.pbf')
+  ];
+  const glyphsUrl = rewriteTileUrlForEdgeProxy(
+    (cachedBergfexVectorStyle && cachedBergfexVectorStyle.glyphs) || 'https://tiles.bergfex.at/fonts/{fontstack}/{range}.pbf'
+  );
+  return {
+    version: 8,
+    glyphs: glyphsUrl,
+    sources: {
+      contours: {
+        type: 'vector',
+        tiles: contourTiles,
+        minzoom: 11,
+        maxzoom: 12
+      }
+    },
+    layers: [
+      {
+        id: 'contour',
+        type: 'line',
+        source: 'contours',
+        'source-layer': 'contours',
+        minzoom: 12.5,
+        filter: ['==', ['get', 'is_100'], false],
+        paint: {
+          'line-color': 'rgba(255, 248, 232, 0.72)',
+          'line-width': 0.65,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13, 0.42, 15, 0.56]
+        }
+      },
+      {
+        id: 'contour100',
+        type: 'line',
+        source: 'contours',
+        'source-layer': 'contours',
+        minzoom: 12.5,
+        filter: ['==', ['get', 'is_100'], true],
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': 'rgba(255, 248, 232, 0.9)',
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13, 0.62, 16, 0.78],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.1, 16, 1.4, 22, 1.8]
+        }
+      },
+      {
+        id: 'contour-labels',
+        type: 'symbol',
+        source: 'contours',
+        'source-layer': 'contours',
+        minzoom: 13,
+        filter: ['==', ['get', 'is_100'], true],
+        layout: {
+          'text-line-height': 1,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 9, 18, 15],
+          'text-max-angle': 75,
+          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 13, 180, 18, 150],
+          'text-font': ['BergfexMap Regular', 'Open Sans Regular'],
+          'symbol-placement': 'line',
+          'text-padding': 0,
+          'text-offset': [0, 0],
+          'text-field': ['to-string', ['get', 'height']]
+        },
+        paint: {
+          'text-color': '#fff8e8',
+          'text-halo-width': 1.25,
+          'text-halo-color': 'rgba(15, 23, 42, 0.85)',
+          'text-opacity': ['step', ['zoom'], 0, 13, 1]
+        }
+      }
+    ]
+  };
+}
+
+function applyBergfexContoursVisibilityToMapLibre(glMap, visible) {
   if (!glMap || typeof glMap.getStyle !== 'function' || typeof glMap.setLayoutProperty !== 'function') return;
   const targetVis = visible ? 'visible' : 'none';
-  glMap._bergfexLabelsTargetVisible = !!visible;
+  glMap._bergfexContoursTargetVisible = !!visible;
 
   const applyNow = () => {
     try {
       const layers = glMap.getStyle()?.layers;
       if (!Array.isArray(layers)) return;
-      const desired = glMap._bergfexLabelsTargetVisible ? 'visible' : 'none';
+      const desired = glMap._bergfexContoursTargetVisible ? 'visible' : 'none';
       for (let i = 0; i < layers.length; i++) {
         const l = layers[i];
-        if (!isBergfexOverlayLabelLayer(l)) continue;
+        if (!isBergfexContourLayer(l)) continue;
         const curVis = (typeof glMap.getLayoutProperty === 'function' ? glMap.getLayoutProperty(l.id, 'visibility') : l.layout?.visibility) || 'visible';
         if (curVis !== desired) {
           glMap.setLayoutProperty(l.id, 'visibility', desired);
@@ -12645,35 +12753,149 @@ function applyBergfexLabelsVisibilityToMapLibre(glMap, visible) {
   };
 
   applyNow();
-  if (!glMap._bergfexLabelsStyleBound && typeof glMap.on === 'function') {
-    glMap._bergfexLabelsStyleBound = true;
+  if (!glMap._bergfexContoursStyleBound && typeof glMap.on === 'function') {
+    glMap._bergfexContoursStyleBound = true;
     glMap.on('load', applyNow);
     glMap.on('styledata', applyNow);
   }
   return targetVis;
 }
 
-function applyBergfexLabelsToLeafletLayer(leafletLayer, visible) {
+function applyBergfexContoursToLeafletLayer(leafletLayer, visible) {
   if (!leafletLayer) return;
-  leafletLayer._bergfexLabelsVisible = !!visible;
+  leafletLayer._bergfexContoursVisible = !!visible;
   const getGl = () => (typeof leafletLayer.getMaplibreMap === 'function' ? leafletLayer.getMaplibreMap() : leafletLayer._glMap);
   const gl = getGl();
   if (gl) {
-    applyBergfexLabelsVisibilityToMapLibre(gl, visible);
+    applyBergfexContoursVisibilityToMapLibre(gl, visible);
   } else {
     setTimeout(() => {
       const delayedGl = getGl();
-      if (delayedGl) applyBergfexLabelsVisibilityToMapLibre(delayedGl, leafletLayer._bergfexLabelsVisible);
+      if (delayedGl) applyBergfexContoursVisibilityToMapLibre(delayedGl, leafletLayer._bergfexContoursVisible);
     }, 60);
   }
 }
 
-function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive = false, snowActive = false, avalancheActive = false, bergfexLabelsActive = undefined) {
+function syncSatContoursOverlay2D(map, layers, currentBaseKey, contoursActive) {
+  if (!map || !layers || !layers.contoursSat) return;
+  const shouldShow = currentBaseKey === 'sat' && !!contoursActive;
+  if (shouldShow) {
+    if (!map.hasLayer(layers.contoursSat)) {
+      layers.contoursSat.addTo(map);
+    }
+    try {
+      const c = typeof layers.contoursSat.getContainer === 'function' ? layers.contoursSat.getContainer() : layers.contoursSat._container;
+      if (c && c.style) {
+        c.style.zIndex = '390';
+        c.style.pointerEvents = 'none';
+      }
+    } catch (_) {}
+  } else if (map.hasLayer(layers.contoursSat)) {
+    map.removeLayer(layers.contoursSat);
+  }
+}
+
+function update3DSatContoursLayers(map3d, baseType, contoursActive) {
+  if (!map3d) return;
+  if (baseType === 'bergfex') {
+    if (typeof contoursActive === 'boolean') {
+      applyBergfexContoursVisibilityToMapLibre(map3d, contoursActive);
+    }
+    return;
+  }
+  if (baseType !== 'sat') {
+    try {
+      if (map3d.getLayer('3d-sat-contour-labels')) map3d.removeLayer('3d-sat-contour-labels');
+      if (map3d.getLayer('3d-sat-contour100')) map3d.removeLayer('3d-sat-contour100');
+      if (map3d.getLayer('3d-sat-contour')) map3d.removeLayer('3d-sat-contour');
+      if (map3d.getSource('3d-sat-contours-source')) map3d.removeSource('3d-sat-contours-source');
+    } catch (_) {}
+    return;
+  }
+
+  if (contoursActive) {
+    if (!map3d.getSource('3d-sat-contours-source')) {
+      try {
+        map3d.addSource('3d-sat-contours-source', {
+          type: 'vector',
+          tiles: [
+            rewriteTileUrlForEdgeProxy('https://tiles.bergfex.at/data/contours/{z}/{x}/{y}.pbf'),
+            rewriteTileUrlForEdgeProxy('https://tiles-preview.bergfex.at/data/contours/{z}/{x}/{y}.pbf')
+          ],
+          minzoom: 11,
+          maxzoom: 12
+        });
+        const beforeLayer = map3d.getLayer('track-3d-glow') ? 'track-3d-glow' : get3DNonDrapedAnchorLayerId(map3d);
+        map3d.addLayer({
+          id: '3d-sat-contour',
+          type: 'line',
+          source: '3d-sat-contours-source',
+          'source-layer': 'contours',
+          minzoom: 12.5,
+          filter: ['==', ['get', 'is_100'], false],
+          paint: {
+            'line-color': 'rgba(255, 248, 232, 0.72)',
+            'line-width': 0.65,
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13, 0.42, 15, 0.56]
+          }
+        }, beforeLayer);
+        map3d.addLayer({
+          id: '3d-sat-contour100',
+          type: 'line',
+          source: '3d-sat-contours-source',
+          'source-layer': 'contours',
+          minzoom: 12.5,
+          filter: ['==', ['get', 'is_100'], true],
+          layout: { 'line-join': 'round' },
+          paint: {
+            'line-color': 'rgba(255, 248, 232, 0.9)',
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13, 0.62, 16, 0.78],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.1, 16, 1.4, 22, 1.8]
+          }
+        }, beforeLayer);
+        map3d.addLayer({
+          id: '3d-sat-contour-labels',
+          type: 'symbol',
+          source: '3d-sat-contours-source',
+          'source-layer': 'contours',
+          minzoom: 13,
+          filter: ['==', ['get', 'is_100'], true],
+          layout: {
+            'text-line-height': 1,
+            'text-size': ['interpolate', ['linear'], ['zoom'], 14, 9, 18, 15],
+            'text-max-angle': 75,
+            'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 13, 180, 18, 150],
+            'text-font': ['BergfexMap Regular', 'Open Sans Regular'],
+            'symbol-placement': 'line',
+            'text-pitch-alignment': 'viewport',
+            'text-field': ['to-string', ['get', 'height']]
+          },
+          paint: {
+            'text-color': '#fff8e8',
+            'text-halo-width': 1.25,
+            'text-halo-color': 'rgba(15, 23, 42, 0.85)',
+            'text-opacity': ['step', ['zoom'], 0, 13, 1]
+          }
+        });
+      } catch (_) {}
+    }
+  } else {
+    try {
+      if (map3d.getLayer('3d-sat-contour-labels')) map3d.removeLayer('3d-sat-contour-labels');
+      if (map3d.getLayer('3d-sat-contour100')) map3d.removeLayer('3d-sat-contour100');
+      if (map3d.getLayer('3d-sat-contour')) map3d.removeLayer('3d-sat-contour');
+      if (map3d.getSource('3d-sat-contours-source')) map3d.removeSource('3d-sat-contours-source');
+    } catch (_) {}
+  }
+}
+
+function update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive = false, snowActive = false, avalancheActive = false, contoursActive = undefined) {
   if (!map3d) return;
   ensureSportdexMapLibreOverlayProtocols();
 
-  if (typeof bergfexLabelsActive === 'boolean') {
-    applyBergfexLabelsVisibilityToMapLibre(map3d, bergfexLabelsActive);
+  if (typeof contoursActive === 'boolean') {
+    const activeBaseType = map3d._sportdexMeta?.baseType || 'bergfex';
+    update3DSatContoursLayers(map3d, activeBaseType, contoursActive);
   }
 
   const getOverlayBeforeLayer = () => {
@@ -12905,8 +13127,16 @@ function addSportdexLayerControl(map, options = {}) {
   let snowActive = false;
   let avalancheActive = false;
   let winterActive = false;
-  let bergfexLabelsActive = true;
-  const supportsBergfexLabels = !preferRaster && !!(layers.bergfex && layers.bergfex.isVector);
+  let contoursActive = true;
+  const supportsContoursForBase = (key) => {
+    if (key === 'bergfex') return !preferRaster && !!(layers.bergfex && layers.bergfex.isVector);
+    if (key === 'sat') return !!layers.contoursSat;
+    return false;
+  };
+  const supportsContours = supportsContoursForBase('bergfex') || supportsContoursForBase('sat');
+  if (currentBaseKey === 'sat' && contoursActive) {
+    syncSatContoursOverlay2D(map, layers, currentBaseKey, contoursActive);
+  }
   let is3DActive = false;
 
   const CustomControl = L.Control.extend({
@@ -12971,17 +13201,15 @@ function addSportdexLayerControl(map, options = {}) {
             </button>
 
             <div class="sportdex-slider" id="${uniqueId}_overlay_slider">
-              ${supportsBergfexLabels ? `
-              <!-- Bergfex-Kartenlayer (Bergnamen, Gipfel, Hütten, POIs) - nur bei Bergfex OSM aktiv -->
-              <button type="button" class="sportdex-card sportdex-overlay-card ${bergfexLabelsActive ? 'active' : ''}" id="${uniqueId}_bergfex_labels_card" data-overlay="bergfex-labels" title="Bergnamen, Gipfel & POIs anzeigen" style="${currentBaseKey === 'bergfex' ? '' : 'display:none;'}">
+              ${supportsContours ? `
+              <!-- Höhenlinien (Bergfex OSM & Satellitenkarte) -->
+              <button type="button" class="sportdex-card sportdex-overlay-card ${contoursActive ? 'active' : ''}" id="${uniqueId}_contours_card" data-overlay="contours" title="Höhenlinien anzeigen" style="${supportsContoursForBase(currentBaseKey) ? '' : 'display:none;'}">
                 <div class="sportdex-thumb-wrap">
-                  <div class="sportdex-thumb-bergfex-labels">
-                    <span class="sportdex-thumb-label-chip">▲</span>
-                  </div>
+                  <div class="sportdex-thumb-contours"></div>
                   <span class="sportdex-active-check"><i data-lucide="check" style="width: 10px; height: 10px;"></i></span>
                 </div>
-                <span class="sportdex-card-title">Beschriftung</span>
-                <span class="sportdex-card-sub">Bergnamen & POIs</span>
+                <span class="sportdex-card-title">Höhenlinien</span>
+                <span class="sportdex-card-sub">20m / 100m</span>
               </button>
               ` : ''}
 
@@ -13163,12 +13391,13 @@ function addSportdexLayerControl(map, options = {}) {
       });
 
       // Basiskarten-Auswahl
-      const bergfexLabelsCard = container.querySelector(`#${uniqueId}_bergfex_labels_card`);
-      const syncBergfexLabelsCardVisibility = () => {
-        if (!bergfexLabelsCard) return;
-        bergfexLabelsCard.style.display = currentBaseKey === 'bergfex' ? '' : 'none';
-        if (currentBaseKey === 'bergfex') {
-          bergfexLabelsCard.classList.toggle('active', bergfexLabelsActive);
+      const contoursCard = container.querySelector(`#${uniqueId}_contours_card`);
+      const syncContoursCardVisibility = () => {
+        if (!contoursCard) return;
+        const showCard = supportsContoursForBase(currentBaseKey);
+        contoursCard.style.display = showCard ? '' : 'none';
+        if (showCard) {
+          contoursCard.classList.toggle('active', contoursActive);
         }
         if (overlaySlider) {
           overlaySlider.scrollLeft = Math.min(overlaySlider.scrollLeft, Math.max(0, overlaySlider.scrollWidth - overlaySlider.clientWidth));
@@ -13200,9 +13429,10 @@ function addSportdexLayerControl(map, options = {}) {
           activeBaseLayer = layers[currentBaseKey] || layers.bergfex;
           activeBaseLayer.addTo(map);
 
-          syncBergfexLabelsCardVisibility();
-          if (currentBaseKey === 'bergfex' && supportsBergfexLabels) {
-            applyBergfexLabelsToLeafletLayer(layers.bergfex, bergfexLabelsActive);
+          syncContoursCardVisibility();
+          syncSatContoursOverlay2D(map, layers, currentBaseKey, contoursActive);
+          if (currentBaseKey === 'bergfex' && supportsContoursForBase('bergfex')) {
+            applyBergfexContoursToLeafletLayer(layers.bergfex, contoursActive);
           }
 
           if (active3DMapLibreInstance) {
@@ -13217,7 +13447,7 @@ function addSportdexLayerControl(map, options = {}) {
               winterActive,
               snowActive,
               avalancheActive,
-              bergfexLabelsActive
+              contoursActive
             }, () => {
               is3DActive = false;
               if (card3D) card3D.classList.remove('active');
@@ -13242,16 +13472,19 @@ function addSportdexLayerControl(map, options = {}) {
         if (winterActive && layers.winter && map.hasLayer(layers.winter)) bringOverlayLayerToFront(layers.winter);
       };
 
-      // Bergfex-Beschriftungen (Bergnamen, Gipfel, Hütten, POIs) Toggle - nur bei Bergfex OSM sichtbar
-      if (bergfexLabelsCard && supportsBergfexLabels) {
-        bergfexLabelsCard.addEventListener('click', () => {
-          bergfexLabelsActive = !bergfexLabelsActive;
-          bergfexLabelsCard.classList.toggle('active', bergfexLabelsActive);
-          if (currentBaseKey === 'bergfex') {
-            applyBergfexLabelsToLeafletLayer(layers.bergfex, bergfexLabelsActive);
-            if (active3DMapLibreInstance) {
-              applyBergfexLabelsVisibilityToMapLibre(active3DMapLibreInstance, bergfexLabelsActive);
-            }
+      // Höhenlinien Toggle (Bergfex OSM & Stadia Sat)
+      if (contoursCard && supportsContours) {
+        contoursCard.addEventListener('click', () => {
+          contoursActive = !contoursActive;
+          contoursCard.classList.toggle('active', contoursActive);
+          if (currentBaseKey === 'bergfex' && supportsContoursForBase('bergfex')) {
+            applyBergfexContoursToLeafletLayer(layers.bergfex, contoursActive);
+          } else if (currentBaseKey === 'sat') {
+            syncSatContoursOverlay2D(map, layers, currentBaseKey, contoursActive);
+            syncAllOverlayOrder();
+          }
+          if (active3DMapLibreInstance && (currentBaseKey === 'bergfex' || currentBaseKey === 'sat')) {
+            update3DSatContoursLayers(active3DMapLibreInstance, currentBaseKey, contoursActive);
           }
         });
       }
@@ -13367,7 +13600,7 @@ function addSportdexLayerControl(map, options = {}) {
               winterActive,
               snowActive,
               avalancheActive,
-              bergfexLabelsActive
+              contoursActive
             }, () => {
               is3DActive = false;
               if (card3D) card3D.classList.remove('active');
@@ -13741,7 +13974,7 @@ function restorePaused2DVectorLayers(leafletMap) {
 }
 
 function handleSportdex3DMode(leafletMap, config, onExitCallback) {
-  const { active, mapContainerId, getTrackPoints, baseType = 'bergfex', slopeActive = false, cyclingActive = false, winterActive = false, snowActive = false, avalancheActive = false, bergfexLabelsActive = true } = config;
+  const { active, mapContainerId, getTrackPoints, baseType = 'bergfex', slopeActive = false, cyclingActive = false, winterActive = false, snowActive = false, avalancheActive = false, contoursActive = true } = config;
 
   const container = document.getElementById(mapContainerId) || (leafletMap ? leafletMap.getContainer() : null);
   if (!container) return;
@@ -13918,10 +14151,10 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       });
       warm.map3d.triggerRepaint();
       if (warm.map3d._sportdexLoaded) {
-        update3DOverlayLayers(warm.map3d, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive, baseType === 'bergfex' ? bergfexLabelsActive : undefined);
+        update3DOverlayLayers(warm.map3d, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive, (baseType === 'bergfex' || baseType === 'sat') ? contoursActive : undefined);
       } else {
         warm.map3d.once('load', () => {
-          update3DOverlayLayers(warm.map3d, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive, baseType === 'bergfex' ? bergfexLabelsActive : undefined);
+          update3DOverlayLayers(warm.map3d, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive, (baseType === 'bergfex' || baseType === 'sat') ? contoursActive : undefined);
         });
       }
 
@@ -14169,7 +14402,7 @@ function handleSportdex3DMode(leafletMap, config, onExitCallback) {
       }
 
       // 4. Overlays anwenden, falls bereits aktiviert
-      update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive, baseType === 'bergfex' ? bergfexLabelsActive : undefined);
+      update3DOverlayLayers(map3d, slopeActive, cyclingActive, winterActive, snowActive, avalancheActive, (baseType === 'bergfex' || baseType === 'sat') ? contoursActive : undefined);
 
       // 6. Track-Linie(n) auf 3D-Gelände projizieren (mit weißer Kontur & leuchtenden Farben)
       if (geojsonFeatures.length > 0) {

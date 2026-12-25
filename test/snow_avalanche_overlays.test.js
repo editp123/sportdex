@@ -202,53 +202,67 @@ describe('Snow depth & bulletin-based avalanche overlays', () => {
     expect(createTileFn).toMatch(/cycling-overlay[\s\S]{0,450}updateWhenZooming:\s*true/);
     expect(createTileFn).toMatch(/europe-slope-11-15[\s\S]{0,450}updateWhenZooming:\s*true/);
     expect(createTileFn).toMatch(/waymarkedtrails\.org\/slopes[\s\S]{0,450}updateWhenZooming:\s*true/);
-    // Bergfex-only Beschriftung overlay: default ON, symbol layers only (never Sportdex 3D track arrows)
-    expect(appJs).toContain('let bergfexLabelsActive = true;');
-    expect(appJs).toContain('data-overlay="bergfex-labels"');
-    expect(appJs).toContain('supportsBergfexLabels = !preferRaster && !!(layers.bergfex && layers.bergfex.isVector)');
-    expect(styleCss).toContain('.sportdex-thumb-bergfex-labels');
+    // Höhenlinien overlay: default ON, works on Bergfex OSM & Stadia Sat, controls ONLY contour layers
+    expect(appJs).toContain('let contoursActive = true;');
+    expect(appJs).toContain('data-overlay="contours"');
+    expect(appJs).toContain('Höhenlinien');
+    expect(appJs).not.toContain('data-overlay="bergfex-labels"');
+    expect(appJs).toContain('buildSportdexSatContoursStyle()');
+    expect(appJs).toContain('3d-sat-contours-source');
+    expect(styleCss).toContain('.sportdex-thumb-contours');
 
-    const labelEnv = vm.runInNewContext(`
-      ${extractJsFunction(appJs, 'isBergfexOverlayLabelLayer')}
-      ${extractJsFunction(appJs, 'applyBergfexLabelsVisibilityToMapLibre')}
-      ({ isBergfexOverlayLabelLayer, applyBergfexLabelsVisibilityToMapLibre });
+    const contourEnv = vm.runInNewContext(`
+      ${extractJsFunction(appJs, 'isBergfexContourLayer')}
+      ${extractJsFunction(appJs, 'applyBergfexContoursVisibilityToMapLibre')}
+      ({ isBergfexContourLayer, applyBergfexContoursVisibilityToMapLibre });
     `, { Array, String });
 
-    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles' })).toBe(true);
-    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'alpine_huts', type: 'symbol', source: 'vector_tiles' })).toBe(true);
-    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'track-3d-arrows', type: 'symbol', source: 'track-3d-source' })).toBe(false);
-    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'buildings', type: 'fill-extrusion', source: 'vector_tiles' })).toBe(false);
-    expect(labelEnv.isBergfexOverlayLabelLayer({ id: 'landuse-base', type: 'fill', source: 'vector_tiles' })).toBe(false);
+    expect(contourEnv.isBergfexContourLayer({ id: 'contour', type: 'line', source: 'contours' })).toBe(true);
+    expect(contourEnv.isBergfexContourLayer({ id: 'contour100', type: 'line', source: 'contours' })).toBe(true);
+    expect(contourEnv.isBergfexContourLayer({ id: 'contour-labels', type: 'symbol', source: 'contours' })).toBe(true);
+    expect(contourEnv.isBergfexContourLayer({ id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles' })).toBe(false);
+    expect(contourEnv.isBergfexContourLayer({ id: 'alpine_huts', type: 'symbol', source: 'vector_tiles' })).toBe(false);
+    expect(contourEnv.isBergfexContourLayer({ id: 'label-city-language', type: 'symbol', source: 'vector_tiles' })).toBe(false);
+    expect(contourEnv.isBergfexContourLayer({ id: 'track-3d-arrows', type: 'symbol', source: 'track-3d-source' })).toBe(false);
 
     const setCalls = [];
-    const visState = new Map([['peaks-icon-high', 'visible'], ['label-city-language', 'visible'], ['track-3d-arrows', 'visible']]);
+    const visState = new Map([
+      ['contour', 'visible'],
+      ['contour100', 'visible'],
+      ['contour-labels', 'visible'],
+      ['peaks-icon-high', 'visible']
+    ]);
     const handlers = {};
     const fakeGl = {
       getStyle: () => ({
         layers: [
-          { id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles' },
-          { id: 'label-city-language', type: 'symbol', source: 'vector_tiles' },
-          { id: 'track-3d-arrows', type: 'symbol', source: 'track-3d-source' },
-          { id: 'buildings', type: 'fill-extrusion', source: 'vector_tiles' }
+          { id: 'contour', type: 'line', source: 'contours' },
+          { id: 'contour100', type: 'line', source: 'contours' },
+          { id: 'contour-labels', type: 'symbol', source: 'contours' },
+          { id: 'peaks-icon-high', type: 'symbol', source: 'vector_tiles' }
         ]
       }),
       getLayoutProperty: (id) => visState.get(id),
       setLayoutProperty: (id, prop, val) => { setCalls.push({ id, prop, val }); visState.set(id, val); },
       on: (ev, cb) => { handlers[ev] = cb; }
     };
-    labelEnv.applyBergfexLabelsVisibilityToMapLibre(fakeGl, false);
+    contourEnv.applyBergfexContoursVisibilityToMapLibre(fakeGl, false);
     expect(setCalls).toEqual([
-      { id: 'peaks-icon-high', prop: 'visibility', val: 'none' },
-      { id: 'label-city-language', prop: 'visibility', val: 'none' }
+      { id: 'contour', prop: 'visibility', val: 'none' },
+      { id: 'contour100', prop: 'visibility', val: 'none' },
+      { id: 'contour-labels', prop: 'visibility', val: 'none' }
     ]);
+    // Mountain names & peaks remain untouched!
+    expect(visState.get('peaks-icon-high')).toBe('visible');
     // Re-running styledata when already 'none' performs zero redundant setLayoutProperty calls (prevents loops)
     handlers.styledata();
-    expect(setCalls.length).toBe(2);
-    // Turning back ON restores only Bergfex symbol layers
-    labelEnv.applyBergfexLabelsVisibilityToMapLibre(fakeGl, true);
+    expect(setCalls.length).toBe(3);
+    // Turning back ON restores ONLY contour layers
+    contourEnv.applyBergfexContoursVisibilityToMapLibre(fakeGl, true);
+    expect(visState.get('contour')).toBe('visible');
+    expect(visState.get('contour100')).toBe('visible');
+    expect(visState.get('contour-labels')).toBe('visible');
     expect(visState.get('peaks-icon-high')).toBe('visible');
-    expect(visState.get('label-city-language')).toBe('visible');
-    expect(visState.get('track-3d-arrows')).toBe('visible');
     expect(appJs).toContain('data-overlay="snow"');
     expect(appJs).toContain('data-overlay="avalanche"');
     expect(styleCss).toContain('.sportdex-thumb-snow');
