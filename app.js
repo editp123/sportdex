@@ -31232,10 +31232,6 @@ function setupEditForm(item, type) {
 
       <!-- Ausklappbarer Bereich: Erweitert bearbeiten -->
       <div id="advanced-tour-edit-section" class="advanced-tour-edit-section" style="display: none; margin-top: 18px; margin-bottom: 8px; border-top: 1px solid var(--card-border, rgba(255, 255, 255, 0.08)); padding-top: 18px;">
-        <div style="font-size: 13px; font-weight: 700; color: var(--hover-baby-blue, #0ea5e9); margin-bottom: 14px; display: flex; align-items: center; gap: 6px;">
-          <i data-lucide="sliders-horizontal" style="width: 15px; height: 15px;"></i>
-          <span>Erweiterte Daten</span>
-        </div>
 
         <!-- Zeile 1: Distanz & Dauer -->
         <div class="grid-2">

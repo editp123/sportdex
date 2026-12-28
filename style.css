@@ -19820,8 +19820,8 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 
 .advanced-tour-edit-section .grid-2,
 .advanced-tour-edit-section .edit-grid-3 {
-  gap: 24px 44px !important;
-  margin-bottom: 24px !important;
+  gap: 28px 72px !important;
+  margin-bottom: 28px !important;
 }
 
 .advanced-tour-edit-section .form-group {
@@ -20026,8 +20026,8 @@ body.is-mobile-screen .advanced-tour-edit-section .grid-2,
 body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3,
 body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .grid-2,
 body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3 {
-  gap: 22px 36px !important;
-  margin-bottom: 22px !important;
+  gap: 24px 56px !important;
+  margin-bottom: 24px !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .form-group,
@@ -20099,8 +20099,8 @@ body.is-mobile-screen .adv-reset-btn i {
   .advanced-tour-edit-section .edit-grid-3,
   #detail-modal .edit-form .advanced-tour-edit-section .grid-2,
   #detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3 {
-    gap: 22px 36px !important;
-    margin-bottom: 22px !important;
+    gap: 24px 56px !important;
+    margin-bottom: 24px !important;
   }
 
   .advanced-tour-edit-section .form-group,
