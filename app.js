@@ -31469,21 +31469,9 @@ function setupEditForm(item, type) {
           vo2max: item.vo2max ? String(item.vo2max) : ''
         };
 
-    // Einheiten-Suffix eng hinter der Zahl halten & Tap auf Box fokussiert das Input
+    // Tipp/Klick irgendwo in eine Box fokussiert direkt das Eingabefeld
     const advSec = document.getElementById('advanced-tour-edit-section');
     if (advSec) {
-      const resizeAdvInput = (inp) => {
-        if (!inp) return;
-        const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '0'));
-        const isDauer = inp.classList.contains('adv-dauer-input');
-        const minCh = isDauer ? 2 : 1.5;
-        const chars = Math.max(minCh, valStr.length + (isDauer ? 0.2 : 0.35));
-        inp.style.setProperty('--adv-ch', `${chars}ch`);
-      };
-      advSec.querySelectorAll('.adv-unit-input, .adv-dauer-input').forEach(inp => {
-        resizeAdvInput(inp);
-        inp.addEventListener('input', () => resizeAdvInput(inp));
-      });
       advSec.querySelectorAll('.adv-unit-wrap').forEach(wrap => {
         wrap.addEventListener('click', (e) => {
           if (e.target && e.target.closest('button, input')) return;
