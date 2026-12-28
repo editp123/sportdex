@@ -19841,69 +19841,70 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   -webkit-tap-highlight-color: transparent;
 }
 
-@keyframes advResetFlashSpin {
-  0% {
-    transform: scale(0.9) rotate(0deg);
+@keyframes advResetBgFlash {
+  0%, 60% {
     background-color: #1e293b;
-    color: var(--hover-baby-blue, #0ea5e9);
-  }
-  55% {
-    transform: scale(1.04) rotate(-260deg);
-    background-color: #1e293b;
-    color: var(--hover-baby-blue, #0ea5e9);
+    color: var(--text-heading, #f8fafc);
   }
   100% {
-    transform: scale(1) rotate(-360deg);
     background-color: transparent;
     color: var(--text-muted, #94a3b8);
   }
 }
 
-@keyframes advResetFlashSpinLight {
-  0% {
-    transform: scale(0.9) rotate(0deg);
+@keyframes advResetBgFlashLight {
+  0%, 60% {
     background-color: #f0f4f8;
-    color: var(--hover-baby-blue, #0ea5e9);
-  }
-  55% {
-    transform: scale(1.04) rotate(-260deg);
-    background-color: #f0f4f8;
-    color: var(--hover-baby-blue, #0ea5e9);
+    color: var(--text-heading, #0f172a);
   }
   100% {
-    transform: scale(1) rotate(-360deg);
     background-color: transparent;
-    color: var(--text-muted, #94a3b8);
+    color: #64748b;
+  }
+}
+
+@keyframes advResetIconSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-360deg);
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .adv-reset-btn:hover {
-    color: var(--hover-baby-blue, #0ea5e9);
+    color: var(--text-heading, #f8fafc);
     background: rgba(30, 41, 59, 0.5);
   }
 
   body.light-theme .adv-reset-btn:hover {
+    color: var(--text-heading, #0f172a);
     background: rgba(240, 244, 248, 0.7);
   }
 }
 
 .adv-reset-btn:active {
-  transform: scale(0.9);
-  color: var(--hover-baby-blue, #0ea5e9);
+  color: var(--text-heading, #f8fafc);
   background: #1e293b;
 }
 
 body.light-theme .adv-reset-btn:active {
+  color: var(--text-heading, #0f172a);
   background: #f0f4f8;
 }
 
 .adv-reset-btn.is-resetting {
-  animation: advResetFlashSpin 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: advResetBgFlash 0.42s ease;
 }
 
 body.light-theme .adv-reset-btn.is-resetting {
-  animation: advResetFlashSpinLight 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: advResetBgFlashLight 0.42s ease;
+}
+
+.adv-reset-btn.is-resetting svg,
+.adv-reset-btn.is-resetting i {
+  animation: advResetIconSpin 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .adv-reset-btn:focus:not(:focus-visible) {
