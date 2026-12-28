@@ -30479,7 +30479,6 @@ function setupEditForm(item, type) {
       <!-- Footer mit "Erweitert bearbeiten" ganz links unten und "Änderungen speichern" rechts -->
       <div class="edit-form-footer" style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px; gap: 12px; flex-wrap: wrap;">
         <button type="button" class="btn-tour-edit-advanced" id="btn-toggle-advanced-climb-edit" onclick="toggleAdvancedClimbEdit()" title="Erweiterte Daten ein-/ausklappen">
-          <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i>
           <span id="advanced-climb-edit-btn-label">Erweitert bearbeiten</span>
           <i data-lucide="chevron-down" id="advanced-climb-edit-chevron" style="width: 14px; height: 14px; transition: transform 0.2s;"></i>
         </button>
@@ -31445,7 +31444,6 @@ function setupEditForm(item, type) {
       <!-- Footer mit "Erweitert bearbeiten" ganz links unten und "Änderungen speichern" rechts -->
       <div class="edit-form-footer" style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px; gap: 12px; flex-wrap: wrap;">
         <button type="button" class="btn-tour-edit-advanced" id="btn-toggle-advanced-tour-edit" onclick="toggleAdvancedTourEdit()" title="Weitere Werte wie km, hm, Dauer bearbeiten">
-          <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i>
           <span id="advanced-tour-edit-btn-label">Erweitert bearbeiten</span>
           <i data-lucide="chevron-down" id="advanced-tour-edit-chevron" style="width: 14px; height: 14px; transition: transform 0.2s;"></i>
         </button>
@@ -31482,9 +31480,19 @@ function setupEditForm(item, type) {
         const chars = Math.max(1.8, valStr.length + 0.55);
         inp.style.setProperty('--adv-ch', `${chars}ch`);
       };
+      const syncAdvDauerWidth = (inp) => {
+        if (!inp) return;
+        const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '0'));
+        const chars = Math.max(1.25, valStr.length + 0.25);
+        inp.style.setProperty('--adv-dur-ch', `${chars}ch`);
+      };
       advSec.querySelectorAll('.adv-unit-input').forEach(inp => {
         syncAdvInputWidth(inp);
         inp.addEventListener('input', () => syncAdvInputWidth(inp));
+      });
+      advSec.querySelectorAll('.adv-dauer-input').forEach(inp => {
+        syncAdvDauerWidth(inp);
+        inp.addEventListener('input', () => syncAdvDauerWidth(inp));
       });
       advSec.querySelectorAll('.adv-unit-wrap').forEach(wrap => {
         wrap.addEventListener('click', (e) => {

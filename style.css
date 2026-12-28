@@ -19784,7 +19784,7 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 }
 
 .advanced-tour-edit-section .adv-dauer-group {
-  gap: 2px !important;
+  gap: 0 !important;
   justify-content: center !important;
 }
 
@@ -19795,17 +19795,24 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 
 .advanced-tour-edit-section .adv-dauer-group .custom-stepper-wrap {
   width: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
 }
 
-.advanced-tour-edit-section .adv-dauer-input {
+.advanced-tour-edit-section .adv-dauer-input,
+.edit-form .advanced-tour-edit-section .adv-dauer-input,
+#detail-modal .edit-form .advanced-tour-edit-section .adv-dauer-input,
+.edit-form .advanced-tour-edit-section input[type="number"].dauer-input.custom-stepper-input.adv-dauer-input {
   font-variant-numeric: tabular-nums !important;
   flex: 0 0 auto !important;
-  width: 2.8em !important;
-  min-width: 2.8em !important;
-  max-width: 3.4em !important;
+  width: var(--adv-dur-ch, 2.25ch) !important;
+  min-width: 1.25ch !important;
+  max-width: 3.6ch !important;
   height: 32px !important;
   min-height: 32px !important;
-  padding: 2px 1px !important;
+  padding: 2px 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
   margin: 0 !important;
   text-align: center !important;
   background: transparent !important;
@@ -19819,7 +19826,8 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   align-items: center;
   flex: 0 0 auto;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1;
   color: var(--text-muted, #94a3b8);
   padding: 0 1px;
   user-select: none;
@@ -19858,6 +19866,47 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   align-self: center !important;
   margin-top: 0 !important;
   margin-bottom: 0 !important;
+}
+
+/* „Erweitert bearbeiten / einklappen": ruhig & gedimmt ohne Slider-Icon, damit das blaue Speichern die Bühne hat */
+.edit-form-footer .btn-tour-edit-advanced,
+.edit-form-footer .btn-tour-edit-advanced.active,
+.edit-form-footer #btn-toggle-advanced-tour-edit,
+.edit-form-footer #btn-toggle-advanced-tour-edit.active,
+.edit-form-footer #btn-toggle-advanced-climb-edit,
+.edit-form-footer #btn-toggle-advanced-climb-edit.active {
+  color: rgba(148, 163, 184, 0.78) !important;
+  font-weight: 400 !important;
+  gap: 5px;
+}
+
+.edit-form-footer .btn-tour-edit-advanced i[data-lucide="sliders-horizontal"],
+.edit-form-footer .btn-tour-edit-advanced .lucide-sliders-horizontal {
+  display: none !important;
+}
+
+body.light-theme .edit-form-footer .btn-tour-edit-advanced,
+body.light-theme .edit-form-footer .btn-tour-edit-advanced.active,
+body.light-theme .edit-form-footer #btn-toggle-advanced-tour-edit,
+body.light-theme .edit-form-footer #btn-toggle-advanced-tour-edit.active,
+body.light-theme .edit-form-footer #btn-toggle-advanced-climb-edit,
+body.light-theme .edit-form-footer #btn-toggle-advanced-climb-edit.active {
+  color: rgba(100, 116, 139, 0.85) !important;
+  font-weight: 400 !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .edit-form-footer .btn-tour-edit-advanced:hover,
+  .edit-form-footer .btn-tour-edit-advanced.active:hover {
+    color: #cbd5e1 !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+  }
+
+  body.light-theme .edit-form-footer .btn-tour-edit-advanced:hover,
+  body.light-theme .edit-form-footer .btn-tour-edit-advanced.active:hover {
+    color: #334155 !important;
+    background: rgba(0, 0, 0, 0.04) !important;
+  }
 }
 
 /* „Änderungen speichern": dezent gedimmt ohne Änderungen, aktiv in Sportdex-Blau bei Änderungen */
