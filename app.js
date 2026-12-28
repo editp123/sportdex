@@ -31374,7 +31374,7 @@ function setupEditForm(item, type) {
         </div>
 
         <!-- Zeile 4: Max. Puls, Ø Puls, Max. Tempo -->
-        <div class="edit-grid-3">
+        <div class="edit-grid-3 adv-edit-grid-3">
           <div class="form-group">
             <label class="form-label">Max. Puls<span class="adv-label-unit"> (bpm)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
@@ -31420,6 +31420,11 @@ function setupEditForm(item, type) {
               </div>
             </div>
           </div>
+          <div class="form-group adv-reset-grid-cell">
+            <button type="button" class="adv-reset-btn" id="btn-reset-advanced-tour-data" onclick="resetAdvancedTourEditData()" title="Erweiterte Daten aufs Original zurücksetzen" aria-label="Erweiterte Daten aufs Original zurücksetzen">
+              <i data-lucide="rotate-ccw"></i>
+            </button>
+          </div>
         </div>
 
         <!-- Zeile 5: VO2max (nur für Trailrunning & Laufen) -->
@@ -31437,13 +31442,6 @@ function setupEditForm(item, type) {
               </button>
             </div>
           </div>
-        </div>
-
-        <!-- Zurücksetzen-Icon rechts unter den Werten (über „Änderungen speichern", alle Versionen) -->
-        <div class="adv-reset-row">
-          <button type="button" class="adv-reset-btn" id="btn-reset-advanced-tour-data" onclick="resetAdvancedTourEditData()" title="Erweiterte Daten aufs Original zurücksetzen" aria-label="Erweiterte Daten aufs Original zurücksetzen">
-            <i data-lucide="rotate-ccw" style="width: 15px; height: 15px;"></i>
-          </button>
         </div>
       </div>
 

@@ -19818,19 +19818,26 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   pointer-events: none;
 }
 
-.adv-reset-row {
+.advanced-tour-edit-section .grid-2,
+.advanced-tour-edit-section .edit-grid-3 {
+  gap: 14px 20px !important;
+  margin-bottom: 14px !important;
+}
+
+.adv-reset-grid-cell {
+  grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  margin-top: 8px;
+  margin-bottom: 0 !important;
 }
 
 .adv-reset-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 8px;
   border: none;
@@ -19839,6 +19846,12 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.18s ease, transform 0.12s ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+.adv-reset-btn svg,
+.adv-reset-btn i {
+  width: 17px !important;
+  height: 17px !important;
 }
 
 @keyframes advResetBgFlash {
@@ -19978,13 +19991,42 @@ body.is-mobile-screen .edit-form .edit-grid-3,
 body.is-mobile-screen #edit-form .edit-grid-3,
 body.is-mobile-screen #detail-modal .edit-form .edit-grid-3 {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 10px 12px !important;
+  gap: 14px 16px !important;
 }
 
-body.is-mobile-screen .edit-form .edit-grid-3 > .form-group:last-child,
-body.is-mobile-screen #edit-form .edit-grid-3 > .form-group:last-child,
-body.is-mobile-screen #detail-modal .edit-form .edit-grid-3 > .form-group:last-child {
+body.is-mobile-screen .edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child,
+body.is-mobile-screen #edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child,
+body.is-mobile-screen #detail-modal .edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child {
   grid-column: 1 / -1 !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .grid-2,
+body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 {
+  gap: 16px 16px !important;
+  margin-bottom: 14px !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .form-group:nth-child(3) {
+  grid-column: 1 / 2 !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid-cell {
+  grid-column: 2 / 3 !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  margin-bottom: 8px !important;
+}
+
+body.is-mobile-screen .adv-reset-btn {
+  width: 40px;
+  height: 40px;
+}
+
+body.is-mobile-screen .adv-reset-btn svg,
+body.is-mobile-screen .adv-reset-btn i {
+  width: 19px !important;
+  height: 19px !important;
 }
 
 @media (max-width: 768px) {
@@ -19992,12 +20034,41 @@ body.is-mobile-screen #detail-modal .edit-form .edit-grid-3 > .form-group:last-c
   #edit-form .edit-grid-3,
   #detail-modal .edit-form .edit-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px 12px !important;
+    gap: 14px 16px !important;
   }
 
-  .edit-form .edit-grid-3 > .form-group:last-child,
-  #edit-form .edit-grid-3 > .form-group:last-child,
-  #detail-modal .edit-form .edit-grid-3 > .form-group:last-child {
+  .edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child,
+  #edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child,
+  #detail-modal .edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child {
     grid-column: 1 / -1 !important;
+  }
+
+  .advanced-tour-edit-section .grid-2,
+  .advanced-tour-edit-section .edit-grid-3 {
+    gap: 16px 16px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .advanced-tour-edit-section .edit-grid-3 > .form-group:nth-child(3) {
+    grid-column: 1 / 2 !important;
+  }
+
+  .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid-cell {
+    grid-column: 2 / 3 !important;
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    margin-bottom: 8px !important;
+  }
+
+  .adv-reset-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .adv-reset-btn svg,
+  .adv-reset-btn i {
+    width: 19px !important;
+    height: 19px !important;
   }
 }
