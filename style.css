@@ -19698,10 +19698,11 @@ body.is-ipad-screen #climb-filter-modal .filter-modal-footer {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
+  gap: 5px !important;
   width: 100% !important;
   max-width: 100% !important;
-  min-height: 40px !important;
-  padding: 0 12px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
   box-sizing: border-box !important;
   border-radius: 10px !important;
   background: transparent !important;
@@ -19739,13 +19740,14 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 }
 
 .advanced-tour-edit-section .adv-unit-input {
-  flex: 1 1 auto !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  padding: 6px 40px !important;
+  font-variant-numeric: tabular-nums !important;
+  flex: 0 1 auto !important;
+  width: var(--adv-ch, 4.5ch) !important;
+  min-width: 1.8ch !important;
+  max-width: calc(100% - 42px) !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 0 !important;
   margin: 0 !important;
   text-align: center !important;
   background: transparent !important;
@@ -19755,18 +19757,18 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 }
 
 .advanced-tour-edit-section #edit-vo2max-group .adv-unit-input {
-  padding: 6px 76px !important;
+  max-width: calc(100% - 78px) !important;
 }
 
 .advanced-tour-edit-section #edit-tour-max-speed {
-  padding: 6px 48px !important;
+  padding: 2px 0 !important;
 }
 
 .advanced-tour-edit-section .adv-unit-suffix {
-  position: absolute !important;
-  right: 12px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  margin-left: 0 !important;
   display: inline-block !important;
   font-size: 13px;
   font-weight: 600;
@@ -19791,13 +19793,14 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 }
 
 .advanced-tour-edit-section .adv-dauer-input {
+  font-variant-numeric: tabular-nums !important;
   flex: 0 0 auto !important;
   width: 2.8em !important;
   min-width: 2.8em !important;
   max-width: 3.4em !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  padding: 6px 2px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 1px !important;
   margin: 0 !important;
   text-align: center !important;
   background: transparent !important;
@@ -19816,6 +19819,11 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   padding: 0 1px;
   user-select: none;
   pointer-events: none;
+}
+
+.advanced-tour-edit-section .form-label {
+  margin-bottom: 1px !important;
+  line-height: 1.15 !important;
 }
 
 .advanced-tour-edit-section .grid-2,
@@ -19838,12 +19846,41 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 }
 
 .edit-form-footer .btn-tour-edit-advanced,
-.edit-form-footer .btn-save-tour-edit {
+.edit-form-footer .btn-save-tour-edit,
+.edit-form-footer .filter-btn-apply {
   white-space: nowrap !important;
   flex-shrink: 0 !important;
   align-self: center !important;
   margin-top: 0 !important;
   margin-bottom: 0 !important;
+}
+
+/* „Änderungen speichern": dezent gedimmt ohne Änderungen, aktiv in Sportdex-Blau bei Änderungen */
+.edit-form-footer .btn-save-tour-edit,
+.edit-form-footer #btn-save-tour-edit,
+.edit-form-footer #btn-save-climb-edit {
+  opacity: 0.52 !important;
+  color: var(--text-muted, #94a3b8) !important;
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.12s ease !important;
+}
+
+body.light-theme .edit-form-footer .btn-save-tour-edit,
+body.light-theme .edit-form-footer #btn-save-tour-edit,
+body.light-theme .edit-form-footer #btn-save-climb-edit {
+  color: #64748b !important;
+}
+
+.edit-form-footer .btn-save-tour-edit.is-dirty,
+.edit-form-footer #btn-save-tour-edit.is-dirty,
+.edit-form-footer #btn-save-climb-edit.is-dirty {
+  opacity: 1 !important;
+  color: var(--hover-baby-blue, #0ea5e9) !important;
+}
+
+body.light-theme .edit-form-footer .btn-save-tour-edit.is-dirty,
+body.light-theme .edit-form-footer #btn-save-tour-edit.is-dirty,
+body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty {
+  color: #0284c7 !important;
 }
 
 .adv-reset-grid-cell {
@@ -20026,8 +20063,8 @@ body.is-mobile-screen .advanced-tour-edit-section .grid-2,
 body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3,
 body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .grid-2,
 body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3 {
-  gap: 24px 56px !important;
-  margin-bottom: 24px !important;
+  gap: 26px 56px !important;
+  margin-bottom: 26px !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .form-group,
@@ -20036,26 +20073,28 @@ body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .form
 }
 
 body.is-mobile-screen .edit-form-footer .btn-tour-edit-advanced,
-body.is-mobile-screen .edit-form-footer .btn-save-tour-edit {
+body.is-mobile-screen .edit-form-footer .btn-save-tour-edit,
+body.is-mobile-screen .edit-form-footer #btn-save-climb-edit {
   font-size: 13px !important;
   padding: 9px 12px !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .adv-unit-wrap,
 body.is-mobile-screen .advanced-tour-edit-section .adv-dauer-group {
-  padding: 0 8px !important;
+  padding: 0 6px !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .adv-unit-input {
-  padding: 6px 34px !important;
+  padding: 2px 0 !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section #edit-tour-max-speed {
-  padding: 6px 42px !important;
+  padding: 2px 0 !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .adv-unit-suffix {
-  right: 8px !important;
+  position: static !important;
+  margin-left: 0 !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .form-group:nth-child(3) {
@@ -20099,8 +20138,8 @@ body.is-mobile-screen .adv-reset-btn i {
   .advanced-tour-edit-section .edit-grid-3,
   #detail-modal .edit-form .advanced-tour-edit-section .grid-2,
   #detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3 {
-    gap: 24px 56px !important;
-    margin-bottom: 24px !important;
+    gap: 26px 56px !important;
+    margin-bottom: 26px !important;
   }
 
   .advanced-tour-edit-section .form-group,
@@ -20109,26 +20148,28 @@ body.is-mobile-screen .adv-reset-btn i {
   }
 
   .edit-form-footer .btn-tour-edit-advanced,
-  .edit-form-footer .btn-save-tour-edit {
+  .edit-form-footer .btn-save-tour-edit,
+  .edit-form-footer #btn-save-climb-edit {
     font-size: 13px !important;
     padding: 9px 12px !important;
   }
 
   .advanced-tour-edit-section .adv-unit-wrap,
   .advanced-tour-edit-section .adv-dauer-group {
-    padding: 0 8px !important;
+    padding: 0 6px !important;
   }
 
   .advanced-tour-edit-section .adv-unit-input {
-    padding: 6px 34px !important;
+    padding: 2px 0 !important;
   }
 
   .advanced-tour-edit-section #edit-tour-max-speed {
-    padding: 6px 42px !important;
+    padding: 2px 0 !important;
   }
 
   .advanced-tour-edit-section .adv-unit-suffix {
-    right: 8px !important;
+    position: static !important;
+    margin-left: 0 !important;
   }
 
   .advanced-tour-edit-section .edit-grid-3 > .form-group:nth-child(3) {

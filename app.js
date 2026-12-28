@@ -30483,11 +30483,12 @@ function setupEditForm(item, type) {
           <span id="advanced-climb-edit-btn-label">Erweitert bearbeiten</span>
           <i data-lucide="chevron-down" id="advanced-climb-edit-chevron" style="width: 14px; height: 14px; transition: transform 0.2s;"></i>
         </button>
-        <button type="button" class="filter-btn-apply" onclick="saveEdit('klettern')" style="margin-left: auto;">
+        <button type="button" class="filter-btn-apply" id="btn-save-climb-edit" onclick="saveEdit('klettern')" style="margin-left: auto;">
           <i data-lucide="check" style="width: 16px; height: 16px;"></i> Änderungen speichern
         </button>
       </div>
     `;
+    bindEditFormDirtyState(editForm);
 
     function updateGradeSlidersUI(targetIdx) {
       if (typeof Grades === 'undefined') return;
@@ -31238,7 +31239,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Distanz<span class="adv-label-unit"> (km)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-dist" class="input-box custom-stepper-input adv-unit-input" step="0.1" min="0" placeholder="0.0" value="${item.distanz !== undefined && item.distanz !== null ? item.distanz : ''}">
+              <input type="number" id="edit-tour-dist" inputmode="decimal" class="input-box custom-stepper-input adv-unit-input" step="0.1" min="0" placeholder="0.0" value="${item.distanz !== undefined && item.distanz !== null ? item.distanz : ''}">
               <span class="adv-unit-suffix">km</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-dist', 1)" tabindex="-1" title="Erhöhen">
@@ -31255,7 +31256,7 @@ function setupEditForm(item, type) {
             <div class="dauer-group adv-dauer-group">
               <div>
                 <div class="custom-stepper-wrap">
-                  <input type="number" id="edit-tour-dauer-h" class="dauer-input custom-stepper-input adv-dauer-input" step="1" min="0" placeholder="0" value="${dH}">
+                  <input type="number" id="edit-tour-dauer-h" inputmode="numeric" class="dauer-input custom-stepper-input adv-dauer-input" step="1" min="0" placeholder="0" value="${dH}">
                   <div class="custom-stepper-actions">
                     <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-dauer-h', 1)" tabindex="-1" title="Erhöhen">
                       <i data-lucide="chevron-up"></i>
@@ -31270,7 +31271,7 @@ function setupEditForm(item, type) {
               <span class="adv-dauer-colon" aria-hidden="true">:</span>
               <div>
                 <div class="custom-stepper-wrap">
-                  <input type="number" id="edit-tour-dauer-m" class="dauer-input custom-stepper-input adv-dauer-input" step="1" min="0" max="59" placeholder="00" value="${String(dM).padStart(2, '0')}">
+                  <input type="number" id="edit-tour-dauer-m" inputmode="numeric" class="dauer-input custom-stepper-input adv-dauer-input" step="1" min="0" max="59" placeholder="00" value="${String(dM).padStart(2, '0')}">
                   <div class="custom-stepper-actions">
                     <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-dauer-m', 1)" tabindex="-1" title="Erhöhen">
                       <i data-lucide="chevron-up"></i>
@@ -31285,7 +31286,7 @@ function setupEditForm(item, type) {
               <span class="adv-dauer-colon" aria-hidden="true">:</span>
               <div>
                 <div class="custom-stepper-wrap">
-                  <input type="number" id="edit-tour-dauer-s" class="dauer-input custom-stepper-input adv-dauer-input" step="1" min="0" max="59" placeholder="00" value="${String(dS).padStart(2, '0')}">
+                  <input type="number" id="edit-tour-dauer-s" inputmode="numeric" class="dauer-input custom-stepper-input adv-dauer-input" step="1" min="0" max="59" placeholder="00" value="${String(dS).padStart(2, '0')}">
                   <div class="custom-stepper-actions">
                     <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-dauer-s', 1)" tabindex="-1" title="Erhöhen">
                       <i data-lucide="chevron-up"></i>
@@ -31306,7 +31307,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Aufstieg<span class="adv-label-unit"> (hm)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-aufstieg" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.aufstieg !== undefined && item.aufstieg !== null ? item.aufstieg : ''}">
+              <input type="number" id="edit-tour-aufstieg" inputmode="numeric" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.aufstieg !== undefined && item.aufstieg !== null ? item.aufstieg : ''}">
               <span class="adv-unit-suffix">hm</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-aufstieg', 1)" tabindex="-1" title="Erhöhen">
@@ -31321,7 +31322,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Abstieg<span class="adv-label-unit"> (hm)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-abstieg" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.abstieg !== undefined && item.abstieg !== null ? item.abstieg : ''}">
+              <input type="number" id="edit-tour-abstieg" inputmode="numeric" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.abstieg !== undefined && item.abstieg !== null ? item.abstieg : ''}">
               <span class="adv-unit-suffix">hm</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-abstieg', 1)" tabindex="-1" title="Erhöhen">
@@ -31340,7 +31341,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Höchster Punkt<span class="adv-label-unit"> (m)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-hoechster" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.hoechster !== undefined && item.hoechster !== null ? item.hoechster : ''}">
+              <input type="number" id="edit-tour-hoechster" inputmode="numeric" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.hoechster !== undefined && item.hoechster !== null ? item.hoechster : ''}">
               <span class="adv-unit-suffix">m</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-hoechster', 1)" tabindex="-1" title="Erhöhen">
@@ -31355,7 +31356,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Tiefster Punkt<span class="adv-label-unit"> (m)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-niedrigster" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.niedrigster !== undefined && item.niedrigster !== null ? item.niedrigster : ''}">
+              <input type="number" id="edit-tour-niedrigster" inputmode="numeric" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.niedrigster !== undefined && item.niedrigster !== null ? item.niedrigster : ''}">
               <span class="adv-unit-suffix">m</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-niedrigster', 1)" tabindex="-1" title="Erhöhen">
@@ -31374,7 +31375,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Max. Puls<span class="adv-label-unit"> (bpm)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-puls" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.puls || ''}">
+              <input type="number" id="edit-tour-puls" inputmode="numeric" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.puls || ''}">
               <span class="adv-unit-suffix">bpm</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-puls', 1)" tabindex="-1" title="Erhöhen">
@@ -31389,7 +31390,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Ø Puls<span class="adv-label-unit"> (bpm)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-avg-puls" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.avgPuls || ''}">
+              <input type="number" id="edit-tour-avg-puls" inputmode="numeric" class="input-box custom-stepper-input adv-unit-input" step="1" min="0" placeholder="0" value="${item.avgPuls || ''}">
               <span class="adv-unit-suffix">bpm</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-avg-puls', 1)" tabindex="-1" title="Erhöhen">
@@ -31404,7 +31405,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Max. Tempo<span class="adv-label-unit"> (km/h)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-max-speed" class="input-box custom-stepper-input adv-unit-input" step="0.01" min="0" placeholder="0" value="${(item.maxSpeed !== undefined && item.maxSpeed !== null && item.maxSpeed !== '' && !isNaN(parseFloat(item.maxSpeed))) ? parseFloat(item.maxSpeed).toFixed(2) : ''}">
+              <input type="number" id="edit-tour-max-speed" inputmode="decimal" class="input-box custom-stepper-input adv-unit-input" step="0.01" min="0" placeholder="0" value="${(item.maxSpeed !== undefined && item.maxSpeed !== null && item.maxSpeed !== '' && !isNaN(parseFloat(item.maxSpeed))) ? parseFloat(item.maxSpeed).toFixed(2) : ''}">
               <span class="adv-unit-suffix">km/h</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-max-speed', 1)" tabindex="-1" title="Erhöhen">
@@ -31427,7 +31428,7 @@ function setupEditForm(item, type) {
         <div class="form-group conditional-group" id="edit-vo2max-group" style="${isVo2maxEligible(item.sportart) ? '' : 'display: none;'} margin-top: 14px;">
           <label class="form-label">VO2max<span class="adv-label-unit"> (ml/kg/min)</span></label>
           <div class="custom-stepper-wrap adv-unit-wrap">
-            <input type="number" id="edit-tour-vo2max" class="input-box custom-stepper-input adv-unit-input" step="0.5" min="10" max="100" placeholder="52.0" value="${item.vo2max || ''}">
+            <input type="number" id="edit-tour-vo2max" inputmode="decimal" class="input-box custom-stepper-input adv-unit-input" step="0.5" min="10" max="100" placeholder="52.0" value="${item.vo2max || ''}">
             <span class="adv-unit-suffix">ml/kg/min</span>
             <div class="custom-stepper-actions">
               <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-vo2max', 1)" tabindex="-1" title="Erhöhen">
@@ -31472,9 +31473,19 @@ function setupEditForm(item, type) {
           vo2max: item.vo2max ? String(item.vo2max) : ''
         };
 
-    // Tipp/Klick irgendwo in eine Box fokussiert direkt das Eingabefeld
+    // Einheiten-Suffix eng hinter der zentrierten Zahl halten (tabular-nums) & Tap auf Box fokussiert das Input
     const advSec = document.getElementById('advanced-tour-edit-section');
     if (advSec) {
+      const syncAdvInputWidth = (inp) => {
+        if (!inp) return;
+        const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '0'));
+        const chars = Math.max(1.8, valStr.length + 0.55);
+        inp.style.setProperty('--adv-ch', `${chars}ch`);
+      };
+      advSec.querySelectorAll('.adv-unit-input').forEach(inp => {
+        syncAdvInputWidth(inp);
+        inp.addEventListener('input', () => syncAdvInputWidth(inp));
+      });
       advSec.querySelectorAll('.adv-unit-wrap').forEach(wrap => {
         wrap.addEventListener('click', (e) => {
           if (e.target && e.target.closest('button, input')) return;
@@ -31489,6 +31500,9 @@ function setupEditForm(item, type) {
         });
       }
     }
+
+    // Aktiver „Änderungen speichern"-Zustand: erst bei tatsächlichen Änderungen farbig aktiv
+    bindEditFormDirtyState(editForm);
 
     const updateSportStepperUI = (idx) => {
       currentSportIdx = (idx + TOUR_EDIT_SPORTS.length) % TOUR_EDIT_SPORTS.length;
@@ -32125,6 +32139,31 @@ function toggleAdvancedClimbEdit() {
   toggleAdvancedCollapsibleSection(section, btn, chevron, label, 'Erweitert bearbeiten', 'Erweitert einklappen');
 }
 window.toggleAdvancedClimbEdit = toggleAdvancedClimbEdit;
+
+function bindEditFormDirtyState(editForm) {
+  if (!editForm) return;
+  const activeSaveInit = document.getElementById('btn-save-tour-edit') || document.getElementById('btn-save-climb-edit');
+  if (activeSaveInit) activeSaveInit.classList.remove('is-dirty');
+
+  const markDirty = () => {
+    const btn = document.getElementById('btn-save-tour-edit') || document.getElementById('btn-save-climb-edit');
+    if (btn) btn.classList.add('is-dirty');
+  };
+  window.markEditFormDirty = markDirty;
+
+  if (editForm.dataset.dirtyBound) return;
+  editForm.dataset.dirtyBound = '1';
+  editForm.addEventListener('input', (e) => {
+    if (e && e.target && e.target.matches('input, textarea, select')) markDirty();
+  });
+  editForm.addEventListener('change', (e) => {
+    if (e && e.target && e.target.matches('input, textarea, select')) markDirty();
+  });
+  editForm.addEventListener('click', (e) => {
+    const btn = e && e.target && e.target.closest ? e.target.closest('.filter-step-btn, .adv-reset-btn, .image-upload-wrapper, .same-day-photo-trigger-btn, .preview-remove-btn') : null;
+    if (btn) markDirty();
+  });
+}
 
 function resetAdvancedTourEditData() {
   const orig = window._editTourAdvOriginal;
