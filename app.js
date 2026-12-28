@@ -31399,7 +31399,7 @@ function setupEditForm(item, type) {
           <div class="form-group">
             <label class="form-label">Max. Tempo<span class="adv-label-unit"> (km/h)</span></label>
             <div class="custom-stepper-wrap adv-unit-wrap">
-              <input type="number" id="edit-tour-max-speed" class="input-box custom-stepper-input adv-unit-input" step="0.5" min="0" placeholder="0" value="${item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : ''}">
+              <input type="number" id="edit-tour-max-speed" class="input-box custom-stepper-input adv-unit-input" step="0.01" min="0" placeholder="0" value="${(item.maxSpeed !== undefined && item.maxSpeed !== null && item.maxSpeed !== '' && !isNaN(parseFloat(item.maxSpeed))) ? parseFloat(item.maxSpeed).toFixed(2) : ''}">
               <span class="adv-unit-suffix">km/h</span>
               <div class="custom-stepper-actions">
                 <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-max-speed', 1)" tabindex="-1" title="Erhöhen">
@@ -31465,7 +31465,7 @@ function setupEditForm(item, type) {
           niedrigster: item.niedrigster !== undefined && item.niedrigster !== null ? String(item.niedrigster) : '',
           puls: item.puls ? String(item.puls) : '',
           avgPuls: item.avgPuls ? String(item.avgPuls) : '',
-          maxSpeed: item.maxSpeed !== undefined && item.maxSpeed !== null ? String(item.maxSpeed) : '',
+          maxSpeed: (item.maxSpeed !== undefined && item.maxSpeed !== null && item.maxSpeed !== '' && !isNaN(parseFloat(item.maxSpeed))) ? parseFloat(item.maxSpeed).toFixed(2) : '',
           vo2max: item.vo2max ? String(item.vo2max) : ''
         };
 

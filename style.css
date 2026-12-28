@@ -19694,43 +19694,48 @@ body.is-ipad-screen #climb-filter-modal .filter-modal-footer {
 
 .advanced-tour-edit-section .adv-unit-wrap,
 .advanced-tour-edit-section .adv-dauer-group {
+  position: relative !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: flex-start !important;
+  justify-content: center !important;
   width: 100% !important;
   max-width: 100% !important;
   min-height: 40px !important;
-  padding: 0 10px !important;
+  padding: 0 12px !important;
   box-sizing: border-box !important;
   border-radius: 10px !important;
   background: transparent !important;
   border: 1px solid transparent !important;
-  transition: background-color 0.16s ease, border-color 0.16s ease !important;
+  transition: background-color 0.16s ease !important;
   cursor: text;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .advanced-tour-edit-section .adv-unit-wrap:hover:not(:focus-within),
   .advanced-tour-edit-section .adv-dauer-group:hover:not(:focus-within) {
-    background: rgba(255, 255, 255, 0.03) !important;
+    background: rgba(30, 41, 59, 0.5) !important;
+    border-color: transparent !important;
   }
 
   body.light-theme .advanced-tour-edit-section .adv-unit-wrap:hover:not(:focus-within),
   body.light-theme .advanced-tour-edit-section .adv-dauer-group:hover:not(:focus-within) {
-    background: rgba(15, 23, 42, 0.03) !important;
+    background: rgba(240, 244, 248, 0.7) !important;
+    border-color: transparent !important;
   }
 }
 
 .advanced-tour-edit-section .adv-unit-wrap:focus-within,
 .advanced-tour-edit-section .adv-dauer-group:focus-within {
-  background: rgba(14, 165, 233, 0.09) !important;
-  border-color: rgba(56, 189, 248, 0.30) !important;
+  background: #1e293b !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 body.light-theme .advanced-tour-edit-section .adv-unit-wrap:focus-within,
 body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
-  background: rgba(14, 165, 233, 0.07) !important;
-  border-color: rgba(2, 132, 199, 0.28) !important;
+  background: #f0f4f8 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 .advanced-tour-edit-section .adv-unit-input {
@@ -19740,19 +19745,25 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   max-width: none !important;
   height: 38px !important;
   min-height: 38px !important;
-  padding: 6px 8px 6px 0 !important;
+  padding: 6px 40px !important;
   margin: 0 !important;
-  text-align: left !important;
+  text-align: center !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   outline: none !important;
 }
 
+.advanced-tour-edit-section #edit-vo2max-group .adv-unit-input {
+  padding: 6px 76px !important;
+}
+
 .advanced-tour-edit-section .adv-unit-suffix {
+  position: absolute !important;
+  right: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
   display: inline-block !important;
-  flex: 0 0 auto !important;
-  margin-left: auto !important;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-muted, #94a3b8);
@@ -19763,6 +19774,7 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
 
 .advanced-tour-edit-section .adv-dauer-group {
   gap: 2px !important;
+  justify-content: center !important;
 }
 
 .advanced-tour-edit-section .adv-dauer-group > div {
