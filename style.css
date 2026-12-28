@@ -20001,9 +20001,28 @@ body.is-mobile-screen #detail-modal .edit-form .edit-grid-3:not(.adv-edit-grid-3
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .grid-2,
-body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 {
-  gap: 16px 16px !important;
+body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3,
+body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .grid-2,
+body.is-mobile-screen #detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3 {
+  gap: 16px 28px !important;
   margin-bottom: 14px !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .adv-unit-wrap,
+body.is-mobile-screen .advanced-tour-edit-section .adv-dauer-group {
+  padding: 0 8px !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .adv-unit-input {
+  padding: 6px 34px !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section #edit-tour-max-speed {
+  padding: 6px 42px !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .adv-unit-suffix {
+  right: 8px !important;
 }
 
 body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .form-group:nth-child(3) {
@@ -20014,7 +20033,7 @@ body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid
   grid-column: 2 / 3 !important;
   display: flex !important;
   align-items: flex-end !important;
-  justify-content: center !important;
+  justify-content: flex-end !important;
   margin-bottom: 8px !important;
 }
 
@@ -20044,9 +20063,28 @@ body.is-mobile-screen .adv-reset-btn i {
   }
 
   .advanced-tour-edit-section .grid-2,
-  .advanced-tour-edit-section .edit-grid-3 {
-    gap: 16px 16px !important;
+  .advanced-tour-edit-section .edit-grid-3,
+  #detail-modal .edit-form .advanced-tour-edit-section .grid-2,
+  #detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3 {
+    gap: 16px 28px !important;
     margin-bottom: 14px !important;
+  }
+
+  .advanced-tour-edit-section .adv-unit-wrap,
+  .advanced-tour-edit-section .adv-dauer-group {
+    padding: 0 8px !important;
+  }
+
+  .advanced-tour-edit-section .adv-unit-input {
+    padding: 6px 34px !important;
+  }
+
+  .advanced-tour-edit-section #edit-tour-max-speed {
+    padding: 6px 42px !important;
+  }
+
+  .advanced-tour-edit-section .adv-unit-suffix {
+    right: 8px !important;
   }
 
   .advanced-tour-edit-section .edit-grid-3 > .form-group:nth-child(3) {
@@ -20057,7 +20095,7 @@ body.is-mobile-screen .adv-reset-btn i {
     grid-column: 2 / 3 !important;
     display: flex !important;
     align-items: flex-end !important;
-    justify-content: center !important;
+    justify-content: flex-end !important;
     margin-bottom: 8px !important;
   }
 
