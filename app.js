@@ -21218,10 +21218,19 @@ function updateSuggestionsMenuPosition(input) {
   const openAbove = spaceBelow < 170 && spaceAbove > spaceBelow;
   const maxAvailable = Math.max(100, Math.min(230, (openAbove ? spaceAbove : spaceBelow) - 16));
 
-  suggestionsMenuEl.style.maxHeight = `${maxAvailable}px`;
-  suggestionsMenuEl.style.width = `${Math.min(rect.width, vWidth - 16)}px`;
+  const isCompactViewport = (typeof window !== 'undefined' && window.innerWidth <= 1024) ||
+    (typeof document !== 'undefined' && document.body && document.body.classList &&
+      (document.body.classList.contains('is-mobile-screen') || document.body.classList.contains('is-ipad-screen')));
+  const maxMenuWidth = Math.max(0, vWidth - 24);
+  const desiredWidth = isCompactViewport
+    ? Math.max(rect.width, Math.min(360, maxMenuWidth))
+    : Math.min(rect.width, vWidth - 16);
+  const menuWidth = Math.min(desiredWidth, maxMenuWidth);
 
-  const left = Math.max(8, Math.min(vLeft + vWidth - rect.width - 8, rect.left));
+  suggestionsMenuEl.style.maxHeight = `${maxAvailable}px`;
+  suggestionsMenuEl.style.width = `${menuWidth}px`;
+
+  const left = Math.max(vLeft + 12, Math.min(vLeft + vWidth - menuWidth - 12, rect.left));
   suggestionsMenuEl.style.left = `${left}px`;
 
   if (openAbove) {
