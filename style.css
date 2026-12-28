@@ -19739,15 +19739,20 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   box-shadow: none !important;
 }
 
-.advanced-tour-edit-section .adv-unit-input {
+.advanced-tour-edit-section .adv-unit-input,
+.edit-form .advanced-tour-edit-section .adv-unit-input,
+#detail-modal .edit-form .advanced-tour-edit-section .adv-unit-input,
+.edit-form .advanced-tour-edit-section .input-box.custom-stepper-input.adv-unit-input {
   font-variant-numeric: tabular-nums !important;
   flex: 0 1 auto !important;
-  width: var(--adv-ch, 4.5ch) !important;
+  width: var(--adv-ch, 4.8ch) !important;
   min-width: 1.8ch !important;
   max-width: calc(100% - 42px) !important;
   height: 32px !important;
   min-height: 32px !important;
   padding: 2px 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
   margin: 0 !important;
   text-align: center !important;
   background: transparent !important;
