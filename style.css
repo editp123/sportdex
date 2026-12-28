@@ -19680,3 +19680,37 @@ body.is-ipad-screen #climb-filter-modal .filter-modal-footer {
     flex: 0 0 auto !important;
   }
 }
+
+/* ==========================================================================
+   MOBILE & IPAD: STEPPER-PFEILE IN „ERWEITERTE DATEN" (BEARBEITEN) AUSBLENDEN
+   ========================================================================== */
+body.is-mobile-screen .advanced-tour-edit-section .custom-stepper-actions,
+body.is-ipad-screen .advanced-tour-edit-section .custom-stepper-actions {
+  display: none !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .custom-stepper-input,
+body.is-ipad-screen .advanced-tour-edit-section .custom-stepper-input {
+  padding-right: 12px !important;
+}
+
+body.is-mobile-screen .advanced-tour-edit-section .dauer-input.custom-stepper-input,
+body.is-ipad-screen .advanced-tour-edit-section .dauer-input.custom-stepper-input {
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+
+@media (max-width: 768px) {
+  .advanced-tour-edit-section .custom-stepper-actions {
+    display: none !important;
+  }
+
+  .advanced-tour-edit-section .custom-stepper-input {
+    padding-right: 12px !important;
+  }
+
+  .advanced-tour-edit-section .dauer-input.custom-stepper-input {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+}
