@@ -32146,6 +32146,13 @@ function resetAdvancedTourEditData() {
     el.value = (val !== undefined && val !== null) ? String(val) : '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  const resetBtn = document.getElementById('btn-reset-advanced-tour-data');
+  if (resetBtn) {
+    resetBtn.classList.remove('is-resetting');
+    void resetBtn.offsetWidth;
+    resetBtn.classList.add('is-resetting');
+    setTimeout(() => resetBtn.classList.remove('is-resetting'), 440);
+  }
   if (typeof showToast === 'function') {
     showToast('Erweiterte Daten zurückgesetzt', 'info');
   }
