@@ -8953,6 +8953,20 @@ function cycleGpxHikingScale(delta) {
 }
 window.cycleGpxHikingScale = cycleGpxHikingScale;
 
+function setGradeSliderDimmedProgress(sliderEl, idx, total) {
+  if (!sliderEl) return;
+  const maxIdx = Math.max(1, (parseInt(total, 10) || 1) - 1);
+  const clamped = Math.max(0, Math.min(maxIdx, Number(idx) || 0));
+  const pct = (clamped / maxIdx) * 100;
+  sliderEl.style.setProperty('--slider-pct', `${pct}%`);
+}
+
+function calcGradeSliderPct(idx, total) {
+  const maxIdx = Math.max(1, (parseInt(total, 10) || 1) - 1);
+  const clamped = Math.max(0, Math.min(maxIdx, Number(idx) || 0));
+  return (clamped / maxIdx) * 100;
+}
+
 function buildGradeSliderTicksHtml(count) {
   const n = parseInt(count, 10) || 0;
   if (n < 2) return '';
@@ -9062,7 +9076,8 @@ function updateEditHikingUI() {
     sliderEl.max = String(gradeList.length - 1);
     sliderEl.value = String(idx);
     sliderEl.style.setProperty('--thumb-color', activeGrade.thumbColor);
-    sliderEl.style.background = trackGradient;
+    sliderEl.style.setProperty('--grade-track-bg', trackGradient);
+    setGradeSliderDimmedProgress(sliderEl, idx, gradeList.length);
     syncGradeSliderTicks(sliderEl, gradeList.length);
   }
 }
@@ -9086,6 +9101,7 @@ function onEditHikingSliderInput(idx) {
   }
   if (sliderEl) {
     sliderEl.style.setProperty('--thumb-color', activeGrade.thumbColor);
+    setGradeSliderDimmedProgress(sliderEl, validIdx, gradeList.length);
   }
 }
 window.onEditHikingSliderInput = onEditHikingSliderInput;
@@ -9108,6 +9124,7 @@ function updateEditKlettersteigUI() {
   slider.max = String(KLETTERSTEIG_GRADES.length - 1);
   slider.value = String(idx);
   slider.style.setProperty('--thumb-color', item.thumbColor);
+  setGradeSliderDimmedProgress(slider, idx, KLETTERSTEIG_GRADES.length);
 }
 window.updateEditKlettersteigUI = updateEditKlettersteigUI;
 
@@ -9125,6 +9142,7 @@ function onEditKlettersteigSliderInput(idx) {
   if (slider) {
     slider.value = String(validIdx);
     slider.style.setProperty('--thumb-color', item.thumbColor);
+    setGradeSliderDimmedProgress(slider, validIdx, KLETTERSTEIG_GRADES.length);
   }
 }
 window.onEditKlettersteigSliderInput = onEditKlettersteigSliderInput;
@@ -9150,6 +9168,7 @@ function updateEditKlettersteigUiaaUI() {
     }
     slider.value = '0';
     slider.style.setProperty('--thumb-color', KLETTERSTEIG_UIAA_GRADES[0].thumbColor);
+    setGradeSliderDimmedProgress(slider, 0, KLETTERSTEIG_UIAA_GRADES.length);
     return;
   }
 
@@ -9162,6 +9181,7 @@ function updateEditKlettersteigUiaaUI() {
   }
   slider.value = String(idx);
   slider.style.setProperty('--thumb-color', item.thumbColor);
+  setGradeSliderDimmedProgress(slider, idx, KLETTERSTEIG_UIAA_GRADES.length);
 }
 window.updateEditKlettersteigUiaaUI = updateEditKlettersteigUiaaUI;
 
@@ -9179,6 +9199,7 @@ function onEditKlettersteigUiaaSliderInput(idx) {
   if (slider) {
     slider.value = String(validIdx);
     slider.style.setProperty('--thumb-color', item.thumbColor);
+    setGradeSliderDimmedProgress(slider, validIdx, KLETTERSTEIG_UIAA_GRADES.length);
   }
 }
 window.onEditKlettersteigUiaaSliderInput = onEditKlettersteigUiaaSliderInput;
@@ -9201,6 +9222,7 @@ function updateEditSkitourUI() {
   slider.max = String(SKITOUR_GRADES.length - 1);
   slider.value = String(idx);
   slider.style.setProperty('--thumb-color', item.thumbColor);
+  setGradeSliderDimmedProgress(slider, idx, SKITOUR_GRADES.length);
 }
 window.updateEditSkitourUI = updateEditSkitourUI;
 
@@ -9218,6 +9240,7 @@ function onEditSkitourSliderInput(idx) {
   if (slider) {
     slider.value = String(validIdx);
     slider.style.setProperty('--thumb-color', item.thumbColor);
+    setGradeSliderDimmedProgress(slider, validIdx, SKITOUR_GRADES.length);
   }
 }
 window.onEditSkitourSliderInput = onEditSkitourSliderInput;
@@ -9240,6 +9263,7 @@ function updateEditHochtourUI() {
   slider.max = String(HOCHTOUR_GRADES.length - 1);
   slider.value = String(idx);
   slider.style.setProperty('--thumb-color', item.thumbColor);
+  setGradeSliderDimmedProgress(slider, idx, HOCHTOUR_GRADES.length);
 }
 window.updateEditHochtourUI = updateEditHochtourUI;
 
@@ -9257,6 +9281,7 @@ function onEditHochtourSliderInput(idx) {
   if (slider) {
     slider.value = String(validIdx);
     slider.style.setProperty('--thumb-color', item.thumbColor);
+    setGradeSliderDimmedProgress(slider, validIdx, HOCHTOUR_GRADES.length);
   }
 }
 window.onEditHochtourSliderInput = onEditHochtourSliderInput;
@@ -29717,18 +29742,53 @@ function initEditTourTrimmer(item) {
   const speedRaw = rawProfile.map(p => (p.speed !== null && !isNaN(p.speed) && p.speed >= 0) ? p.speed : null);
   const hasSpeed = speedRaw.some(v => v !== null && v > 0);
 
+  const smoothTrimSeries = (arr, radius = 2) => {
+    const out = [];
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] === null || arr[i] === undefined) {
+        out.push(null);
+        continue;
+      }
+      let sum = 0, cnt = 0;
+      for (let j = Math.max(0, i - radius); j <= Math.min(arr.length - 1, i + radius); j++) {
+        if (arr[j] !== null && arr[j] !== undefined && !isNaN(arr[j])) {
+          sum += arr[j];
+          cnt++;
+        }
+      }
+      out.push(cnt > 0 ? sum / cnt : arr[i]);
+    }
+    return out;
+  };
+
   let speedPlot = [];
   if (hasSpeed) {
-    for (let i = 0; i < speedRaw.length; i++) {
-      if (speedRaw[i] === null) {
-        speedPlot.push(null);
-      } else {
-        const prev = (i > 0 && speedRaw[i - 1] !== null) ? speedRaw[i - 1] : speedRaw[i];
-        const curr = speedRaw[i];
-        const next = (i < speedRaw.length - 1 && speedRaw[i + 1] !== null) ? speedRaw[i + 1] : speedRaw[i];
-        speedPlot.push(parseFloat(((prev * 0.2) + (curr * 0.6) + (next * 0.2)).toFixed(1)));
+    speedPlot = smoothTrimSeries(speedRaw, 2).map(v => v === null ? null : parseFloat(v.toFixed(1)));
+  }
+
+  let hrPlot = [];
+  if (hasHr) {
+    hrPlot = smoothTrimSeries(hrValues, 2).map(v => v === null ? null : Math.round(v));
+  }
+
+  const rangesEl = document.getElementById('edit-trim-chart-ranges');
+  if (rangesEl) {
+    const chips = [];
+    if (hasHr) {
+      const validH = hrValues.filter(v => v !== null && v > 0);
+      if (validH.length > 0) {
+        chips.push(`<span class="trim-range-chip hr">Puls: ${Math.min(...validH)}–${Math.max(...validH)} bpm</span>`);
       }
     }
+    if (hasSpeed) {
+      const validS = speedRaw.filter(v => v !== null && v >= 0);
+      if (validS.length > 0) {
+        const minS = Math.min(...validS);
+        const maxS = Math.max(...validS);
+        chips.push(`<span class="trim-range-chip speed">Tempo: ${formatGermanTrimNum(minS, 1)}–${formatGermanTrimNum(maxS, 1)} km/h</span>`);
+      }
+    }
+    rangesEl.innerHTML = chips.join('');
   }
 
   const maxEle = eleValues.length > 0 ? Math.max(...eleValues) : 500;
@@ -29767,11 +29827,11 @@ function initEditTourTrimmer(item) {
     datasets.push({
       label: 'Tempo (km/h)',
       data: toPlotData(speedPlot),
-      borderColor: '#f97316',
+      borderColor: 'rgba(249, 115, 22, 0.58)',
       backgroundColor: 'transparent',
-      borderWidth: isMobileTrim ? 1.2 : 1.7,
+      borderWidth: isMobileTrim ? 1.0 : 1.3,
       pointRadius: 0,
-      tension: 0.12,
+      tension: 0.32,
       spanGaps: true,
       yAxisID: hasHr ? 'y2' : 'y1',
       order: 2
@@ -29781,12 +29841,12 @@ function initEditTourTrimmer(item) {
   if (hasHr) {
     datasets.push({
       label: 'Puls (bpm)',
-      data: toPlotData(hrValues),
-      borderColor: '#ef4444',
+      data: toPlotData(hrPlot),
+      borderColor: 'rgba(239, 68, 68, 0.68)',
       backgroundColor: 'transparent',
-      borderWidth: isMobileTrim ? 1.4 : 2.0,
+      borderWidth: isMobileTrim ? 1.2 : 1.6,
       pointRadius: 0,
-      tension: 0.25,
+      tension: 0.32,
       spanGaps: true,
       yAxisID: 'y1',
       order: 1
@@ -31207,7 +31267,7 @@ function setupEditForm(item, type) {
         </div>
         <div class="grade-slider-wrap">
           <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(KLETTERSTEIG_GRADES.length)}</div>
-          <input type="range" id="edit-tour-klettersteig-slider" class="grade-slider-input" min="0" max="${KLETTERSTEIG_GRADES.length - 1}" step="1" value="${initialKsIdx}" style="--thumb-color: ${initialKsThumb}; background: ${KLETTERSTEIG_TRACK_GRADIENT};" aria-label="Klettersteigschwierigkeit" oninput="onEditKlettersteigSliderInput(parseInt(this.value) || 0)" onchange="onEditKlettersteigSliderInput(parseInt(this.value) || 0)">
+          <input type="range" id="edit-tour-klettersteig-slider" class="grade-slider-input" min="0" max="${KLETTERSTEIG_GRADES.length - 1}" step="1" value="${initialKsIdx}" style="--thumb-color: ${initialKsThumb}; --grade-track-bg: ${KLETTERSTEIG_TRACK_GRADIENT}; --slider-pct: ${calcGradeSliderPct(initialKsIdx, KLETTERSTEIG_GRADES.length)}%;" aria-label="Klettersteigschwierigkeit" oninput="onEditKlettersteigSliderInput(parseInt(this.value) || 0)" onchange="onEditKlettersteigSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-klettersteig-grade" value="${initialKsVal}">
       </div>
@@ -31224,7 +31284,7 @@ function setupEditForm(item, type) {
         <div class="ks-uiaa-collapse-body" id="edit-tour-klettersteig-uiaa-collapse-body">
           <div class="grade-slider-wrap">
             <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(KLETTERSTEIG_UIAA_GRADES.length)}</div>
-            <input type="range" id="edit-tour-klettersteig-uiaa-slider" class="grade-slider-input" min="0" max="${KLETTERSTEIG_UIAA_GRADES.length - 1}" step="1" value="${initialKsUiaaIdx}" style="--thumb-color: ${initialKsUiaaThumb}; background: ${KLETTERSTEIG_UIAA_TRACK_GRADIENT};" aria-label="Klettersteig UIAA-Schwierigkeit" oninput="onEditKlettersteigUiaaSliderInput(parseInt(this.value) || 0)" onchange="onEditKlettersteigUiaaSliderInput(parseInt(this.value) || 0)">
+            <input type="range" id="edit-tour-klettersteig-uiaa-slider" class="grade-slider-input" min="0" max="${KLETTERSTEIG_UIAA_GRADES.length - 1}" step="1" value="${initialKsUiaaIdx}" style="--thumb-color: ${initialKsUiaaThumb}; --grade-track-bg: ${KLETTERSTEIG_UIAA_TRACK_GRADIENT}; --slider-pct: ${calcGradeSliderPct(initialKsUiaaIdx, KLETTERSTEIG_UIAA_GRADES.length)}%;" aria-label="Klettersteig UIAA-Schwierigkeit" oninput="onEditKlettersteigUiaaSliderInput(parseInt(this.value) || 0)" onchange="onEditKlettersteigUiaaSliderInput(parseInt(this.value) || 0)">
           </div>
         </div>
         <input type="hidden" id="edit-tour-klettersteig-uiaa-grade" value="${initialKsUiaaVal}">
@@ -31238,7 +31298,7 @@ function setupEditForm(item, type) {
         </div>
         <div class="grade-slider-wrap">
           <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(SKITOUR_GRADES.length)}</div>
-          <input type="range" id="edit-tour-skitour-slider" class="grade-slider-input" min="0" max="${SKITOUR_GRADES.length - 1}" step="1" value="${initialSkiIdx}" style="--thumb-color: ${initialSkiThumb}; background: ${SKITOUR_TRACK_GRADIENT};" aria-label="Skitourenschwierigkeit" oninput="onEditSkitourSliderInput(parseInt(this.value) || 0)" onchange="onEditSkitourSliderInput(parseInt(this.value) || 0)">
+          <input type="range" id="edit-tour-skitour-slider" class="grade-slider-input" min="0" max="${SKITOUR_GRADES.length - 1}" step="1" value="${initialSkiIdx}" style="--thumb-color: ${initialSkiThumb}; --grade-track-bg: ${SKITOUR_TRACK_GRADIENT}; --slider-pct: ${calcGradeSliderPct(initialSkiIdx, SKITOUR_GRADES.length)}%;" aria-label="Skitourenschwierigkeit" oninput="onEditSkitourSliderInput(parseInt(this.value) || 0)" onchange="onEditSkitourSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-skitour-grade" value="${initialSkiVal}">
       </div>
@@ -31251,7 +31311,7 @@ function setupEditForm(item, type) {
         </div>
         <div class="grade-slider-wrap">
           <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(HOCHTOUR_GRADES.length)}</div>
-          <input type="range" id="edit-tour-hochtour-slider" class="grade-slider-input" min="0" max="${HOCHTOUR_GRADES.length - 1}" step="1" value="${initialHtIdx}" style="--thumb-color: ${initialHtThumb}; background: ${HOCHTOUR_TRACK_GRADIENT};" aria-label="Hochtourenschwierigkeit" oninput="onEditHochtourSliderInput(parseInt(this.value) || 0)" onchange="onEditHochtourSliderInput(parseInt(this.value) || 0)">
+          <input type="range" id="edit-tour-hochtour-slider" class="grade-slider-input" min="0" max="${HOCHTOUR_GRADES.length - 1}" step="1" value="${initialHtIdx}" style="--thumb-color: ${initialHtThumb}; --grade-track-bg: ${HOCHTOUR_TRACK_GRADIENT}; --slider-pct: ${calcGradeSliderPct(initialHtIdx, HOCHTOUR_GRADES.length)}%;" aria-label="Hochtourenschwierigkeit" oninput="onEditHochtourSliderInput(parseInt(this.value) || 0)" onchange="onEditHochtourSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-hochtour-grade" value="${initialHtVal}">
       </div>
@@ -31281,7 +31341,7 @@ function setupEditForm(item, type) {
         </div>
         <div class="grade-slider-wrap">
           <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(gradeListInitial.length)}</div>
-          <input type="range" id="edit-tour-hiking-slider" class="grade-slider-input" min="0" max="${gradeListInitial.length - 1}" step="1" value="${initialGradeIdx}" style="--thumb-color: ${initialGradeThumb}; background: ${initialTrackGradient};" aria-label="Wander- und Bergsteigschwierigkeit" oninput="onEditHikingSliderInput(parseInt(this.value) || 0)" onchange="onEditHikingSliderInput(parseInt(this.value) || 0)">
+          <input type="range" id="edit-tour-hiking-slider" class="grade-slider-input" min="0" max="${gradeListInitial.length - 1}" step="1" value="${initialGradeIdx}" style="--thumb-color: ${initialGradeThumb}; --grade-track-bg: ${initialTrackGradient}; --slider-pct: ${calcGradeSliderPct(initialGradeIdx, gradeListInitial.length)}%;" aria-label="Wander- und Bergsteigschwierigkeit" oninput="onEditHikingSliderInput(parseInt(this.value) || 0)" onchange="onEditHikingSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-hiking-grade" value="${initialGradeVal}">
       </div>
@@ -31334,7 +31394,10 @@ function setupEditForm(item, type) {
       ${hasTrim ? `
       <!-- Track Trimmer (über Fotos verwalten) -->
       <div class="edit-trim-card" id="edit-trim-card">
-        <label class="form-label" style="margin-bottom: 8px;">Track zuschneiden</label>
+        <div class="trim-chart-header-row">
+          <label class="form-label" style="margin-bottom: 0;">Track zuschneiden</label>
+          <div class="trim-chart-ranges" id="edit-trim-chart-ranges"></div>
+        </div>
 
         <!-- Chart with Elevation, Speed and Heart Rate -->
         <div class="edit-trim-chart-container">

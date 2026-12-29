@@ -6059,41 +6059,46 @@ body.light-theme .edit-form .image-upload-wrapper:hover {
   position: absolute;
   left: 9px;
   right: 9px;
-  top: 50%;
-  height: 12px;
-  transform: translateY(-50%);
+  top: calc(50% + 7px);
+  height: 5px;
   pointer-events: none;
   z-index: 1;
 }
 
 .grade-slider-tick {
   position: absolute;
-  top: 50%;
+  top: 0;
   width: 2px;
-  height: 10px;
-  transform: translate(-50%, -50%);
+  height: 5px;
+  transform: translateX(-50%);
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.36);
 }
 
 body.light-theme .grade-slider-tick {
-  background: rgba(15, 23, 42, 0.24);
+  background: rgba(15, 23, 42, 0.28);
 }
 
 .grade-slider-input {
+  --grade-dim-color: rgba(15, 23, 42, 0.6);
+  --grade-track-bg: linear-gradient(to right, #22c55e 0%, #eab308 28%, #f97316 58%, #ef4444 82%, #ec4899 100%);
   position: relative;
   z-index: 2;
   width: 100%;
   height: 6px;
   -webkit-appearance: none;
   appearance: none;
-  background: linear-gradient(to right, #22c55e 0%, #eab308 28%, #f97316 58%, #ef4444 82%, #ec4899 100%);
+  background: linear-gradient(to right, transparent var(--slider-pct, 100%), var(--grade-dim-color) var(--slider-pct, 100%)), var(--grade-track-bg);
   border-radius: 3px;
   border: none !important;
   outline: none;
   cursor: pointer;
   margin: 0;
   padding: 0;
+}
+
+body.light-theme .grade-slider-input {
+  --grade-dim-color: rgba(255, 255, 255, 0.62);
 }
 
 .grade-slider-input::-webkit-slider-thumb {
@@ -14032,6 +14037,47 @@ body.light-theme .cpr-card:hover {
   padding: 0 !important;
 }
 
+.trim-chart-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.trim-chart-ranges {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.trim-range-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.trim-range-chip.hr {
+  color: rgba(248, 113, 113, 0.9);
+}
+
+.trim-range-chip.speed {
+  color: rgba(251, 146, 60, 0.9);
+}
+
+body.light-theme .trim-range-chip.hr {
+  color: rgba(220, 38, 38, 0.88);
+}
+
+body.light-theme .trim-range-chip.speed {
+  color: rgba(234, 88, 12, 0.88);
+}
+
 .edit-trim-legend {
   display: flex;
   align-items: center;
@@ -20062,6 +20108,7 @@ body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty {
   display: flex;
   justify-content: center;
   align-items: center;
+  width: 100%;
   margin-bottom: 0 !important;
 }
 
@@ -20070,10 +20117,12 @@ body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: auto;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 8px;
+  width: 100%;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--text-muted, #94a3b8);
@@ -20253,12 +20302,24 @@ body.light-theme .edit-form .textarea-box:focus {
   outline: none !important;
 }
 
+.edit-form .grid-2,
+#edit-form .grid-2,
+#detail-modal .edit-form .grid-2 {
+  column-gap: 72px !important;
+}
+
 /* Mobil: 3er-Zeilen im Bearbeiten-Formular sauber auf 2 Spalten umbrechen, damit nichts kollidiert */
+body.is-mobile-screen .edit-form .grid-2,
+body.is-mobile-screen #edit-form .grid-2,
+body.is-mobile-screen #detail-modal .edit-form .grid-2 {
+  column-gap: 56px !important;
+}
+
 body.is-mobile-screen .edit-form .edit-grid-3,
 body.is-mobile-screen #edit-form .edit-grid-3,
 body.is-mobile-screen #detail-modal .edit-form .edit-grid-3 {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 14px 16px !important;
+  gap: 14px 56px !important;
 }
 
 body.is-mobile-screen .edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child,
@@ -20318,15 +20379,18 @@ body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .form-group:nth
 body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid-cell {
   grid-column: 2 / 3 !important;
   display: flex !important;
-  align-items: flex-end !important;
+  align-items: center !important;
   justify-content: center !important;
+  width: 100% !important;
   margin-bottom: 0 !important;
 }
 
 body.is-mobile-screen .adv-reset-btn {
-  width: auto;
-  height: 38px;
-  padding: 0 10px;
+  width: 100% !important;
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 0 8px !important;
+  border-radius: 10px !important;
 }
 
 body.is-mobile-screen .adv-reset-btn svg,
@@ -20336,11 +20400,17 @@ body.is-mobile-screen .adv-reset-btn i {
 }
 
 @media (max-width: 768px) {
+  .edit-form .grid-2,
+  #edit-form .grid-2,
+  #detail-modal .edit-form .grid-2 {
+    column-gap: 56px !important;
+  }
+
   .edit-form .edit-grid-3,
   #edit-form .edit-grid-3,
   #detail-modal .edit-form .edit-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14px 16px !important;
+    gap: 14px 56px !important;
   }
 
   .edit-form .edit-grid-3:not(.adv-edit-grid-3) > .form-group:last-child,
@@ -20400,8 +20470,9 @@ body.is-mobile-screen .adv-reset-btn i {
   .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid-cell {
     grid-column: 2 / 3 !important;
     display: flex !important;
-    align-items: flex-end !important;
+    align-items: center !important;
     justify-content: center !important;
+    width: 100% !important;
     margin-bottom: 0 !important;
   }
 
