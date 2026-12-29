@@ -31629,28 +31629,26 @@ function setupEditForm(item, type) {
               </div>
             </div>
           </div>
+          <div class="form-group conditional-group" id="edit-vo2max-group" style="${isVo2maxEligible(item.sportart) ? '' : 'display: none;'}">
+            <label class="form-label">VO2max<span class="adv-label-unit"> (ml/kg/min)</span></label>
+            <div class="custom-stepper-wrap adv-unit-wrap">
+              <input type="number" id="edit-tour-vo2max" inputmode="decimal" class="input-box custom-stepper-input adv-unit-input" step="0.5" min="10" max="100" placeholder="52.0" value="${item.vo2max || ''}">
+              <span class="adv-unit-suffix">ml/kg/min</span>
+              <div class="custom-stepper-actions">
+                <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-vo2max', 1)" tabindex="-1" title="Erhöhen">
+                  <i data-lucide="chevron-up"></i>
+                </button>
+                <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('edit-tour-vo2max', -1)" tabindex="-1" title="Verringern">
+                  <i data-lucide="chevron-down"></i>
+                </button>
+              </div>
+            </div>
+          </div>
           <div class="form-group adv-reset-grid-cell">
             <button type="button" class="adv-reset-btn" id="btn-reset-advanced-tour-data" onclick="resetAdvancedTourEditData()" title="Erweiterte Daten aufs Original zurücksetzen" aria-label="Erweiterte Daten aufs Original zurücksetzen">
               <i data-lucide="rotate-ccw"></i>
               <span>Zurücksetzen</span>
             </button>
-          </div>
-        </div>
-
-        <!-- Zeile 5: VO2max (nur für Trailrunning & Laufen) -->
-        <div class="form-group conditional-group" id="edit-vo2max-group" style="${isVo2maxEligible(item.sportart) ? '' : 'display: none;'} margin-top: 14px;">
-          <label class="form-label">VO2max<span class="adv-label-unit"> (ml/kg/min)</span></label>
-          <div class="custom-stepper-wrap adv-unit-wrap">
-            <input type="number" id="edit-tour-vo2max" inputmode="decimal" class="input-box custom-stepper-input adv-unit-input" step="0.5" min="10" max="100" placeholder="52.0" value="${item.vo2max || ''}">
-            <span class="adv-unit-suffix">ml/kg/min</span>
-            <div class="custom-stepper-actions">
-              <button type="button" class="custom-stepper-btn up" onclick="stepNumberInput('edit-tour-vo2max', 1)" tabindex="-1" title="Erhöhen">
-                <i data-lucide="chevron-up"></i>
-              </button>
-              <button type="button" class="custom-stepper-btn down" onclick="stepNumberInput('edit-tour-vo2max', -1)" tabindex="-1" title="Verringern">
-                <i data-lucide="chevron-down"></i>
-              </button>
-            </div>
           </div>
         </div>
       </div>

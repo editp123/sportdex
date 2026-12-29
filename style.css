@@ -20150,6 +20150,18 @@ body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty {
   grid-column: 1 / 2 !important;
 }
 
+.advanced-tour-edit-section .edit-grid-3.adv-edit-grid-3 > #edit-vo2max-group {
+  grid-column: 2 / 3 !important;
+  margin-top: 0 !important;
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.advanced-tour-edit-section #edit-vo2max-group .adv-unit-suffix {
+  font-size: 12px;
+}
+
 .adv-reset-grid-cell,
 .advanced-tour-edit-section .edit-grid-3.adv-edit-grid-3 > .adv-reset-grid-cell {
   grid-column: 2 / 3 !important;
