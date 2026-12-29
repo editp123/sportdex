@@ -6004,10 +6004,23 @@ function getPitchLenInputWidth(val) {
 }
 window.getPitchLenInputWidth = getPitchLenInputWidth;
 
+function syncAlpinePitchNoteHeight(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  el.style.setProperty('--ta-h', '34px');
+  const nextH = Math.max(34, el.scrollHeight);
+  el.style.setProperty('--ta-h', `${nextH}px`);
+  el.style.overflowY = 'hidden';
+}
+window.syncAlpinePitchNoteHeight = syncAlpinePitchNoteHeight;
+
 function updatePitchLenInput(el, idx, isEdit = false) {
   if (!el) return;
   const val = el.value.replace(/[^0-9]/g, '').slice(0, 3);
   if (el.value !== val) el.value = val;
+  if (isEdit) {
+    const valStr = val !== '' ? val : '-';
+    el.style.setProperty('--adv-ch', `${Math.max(1.6, valStr.length + 0.55)}ch`);
+  }
   updatePitchField(idx, 'length', val, isEdit);
 }
 
@@ -6029,7 +6042,13 @@ function toggleAlpinePitchNote(idx, isEdit = false) {
       }
       if (chevEl) chevEl.classList.add('rotated');
       const inp = colEl.querySelector('.pitch-input-note');
-      if (inp) setTimeout(() => inp.focus(), 120);
+      if (inp) {
+        syncAlpinePitchNoteHeight(inp);
+        setTimeout(() => {
+          syncAlpinePitchNoteHeight(inp);
+          inp.focus();
+        }, 120);
+      }
     } else {
       colEl.classList.remove('open');
       if (btnEl) {
@@ -6187,7 +6206,10 @@ function renderAlpinePitchesManager(containerId, isEdit = false) {
 
         <div class="alpine-pitch-note-collapsible ${isOpen ? 'open' : ''}" id="alpine-pitch-note-collapsible-${isEdit ? 'edit-' : ''}${idx}">
           <div class="alpine-pitch-note-inner">
-            <input type="text" class="input-box pitch-input-note" placeholder="Notizen (Crux, Absicherung, Haken, Standplatz...)" value="${escapeHtml(p.note || '')}" oninput="updatePitchField(${idx}, 'note', this.value, ${isEdit})">
+            ${isEdit
+              ? `<textarea class="textarea-box edit-auto-textarea pitch-input-note" rows="1" placeholder="Notizen zur Seillänge..." oninput="updatePitchField(${idx}, 'note', this.value, ${isEdit}); syncAlpinePitchNoteHeight(this);">${escapeHtml(p.note || '')}</textarea>`
+              : `<input type="text" class="input-box pitch-input-note" placeholder="Notizen (Crux, Absicherung, Haken, Standplatz...)" value="${escapeHtml(p.note || '')}" oninput="updatePitchField(${idx}, 'note', this.value, ${isEdit})">`
+            }
           </div>
         </div>
       </div>
@@ -6214,6 +6236,15 @@ function renderAlpinePitchesManager(containerId, isEdit = false) {
       </div>
     </div>
   `;
+  if (isEdit) {
+    container.querySelectorAll('.pitch-input-len').forEach((inp) => {
+      const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '-'));
+      inp.style.setProperty('--adv-ch', `${Math.max(1.6, valStr.length + 0.55)}ch`);
+    });
+    const syncNotes = () => container.querySelectorAll('textarea.pitch-input-note').forEach(syncAlpinePitchNoteHeight);
+    syncNotes();
+    setTimeout(syncNotes, 0);
+  }
 
   if (typeof refreshIcons === 'function') refreshIcons();
 }
@@ -32548,6 +32579,11 @@ function toggleAdvancedClimbEdit() {
   const chevron = document.getElementById('advanced-climb-edit-chevron');
   const label = document.getElementById('advanced-climb-edit-btn-label');
   toggleAdvancedCollapsibleSection(section, btn, chevron, label, 'Erweitert bearbeiten', 'Erweitert einklappen');
+  if (section) {
+    setTimeout(() => {
+      section.querySelectorAll('textarea.pitch-input-note').forEach(syncAlpinePitchNoteHeight);
+    }, 20);
+  }
 }
 window.toggleAdvancedClimbEdit = toggleAdvancedClimbEdit;
 

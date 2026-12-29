@@ -20624,6 +20624,259 @@ body.light-theme #detail-modal .edit-form .climb-edit-single-pitch-grid .adv-uni
   user-select: none;
 }
 
+/* Seillängen-Details bearbeiten: gleiches 2-Spalten-Raster, Boxen, Abstände & Notizen wie Touren-/Klettereien-bearbeiten */
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card {
+  padding: 14px 0 !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-top {
+  margin-bottom: 8px !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid,
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid.is-techno {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  column-gap: 72px !important;
+  row-gap: 12px !important;
+  align-items: end !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid,
+body.is-mobile-screen #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid.is-techno {
+  column-gap: 56px !important;
+  row-gap: 10px !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid,
+  #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid.is-techno {
+    column-gap: 56px !important;
+    row-gap: 10px !important;
+  }
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-card-grid.is-techno .alpine-pitch-aid-field {
+  margin-left: 0 !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-field {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 1px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-label {
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+  margin-bottom: 1px !important;
+  text-align: left !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-label {
+  font-size: 10.5px !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-label {
+    font-size: 10.5px !important;
+  }
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-note-field {
+  grid-column: 1 / -1 !important;
+  justify-self: end !important;
+  align-items: center !important;
+  height: auto !important;
+  width: auto !important;
+  margin-top: 4px !important;
+  margin-left: auto !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-row-wrap {
+  width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 2px !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0 !important;
+  box-sizing: border-box !important;
+  transition: background-color 0.16s ease !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper .filter-step-btn,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper .filter-step-btn,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper .filter-step-btn,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper .filter-step-btn {
+  width: 22px !important;
+  min-width: 22px !important;
+  max-width: 22px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  background: transparent !important;
+  border: none !important;
+  flex-shrink: 0 !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper .filter-step-display,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper .filter-step-display {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  padding: 0 2px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper .alpine-pitch-grade-input,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper .alpine-pitch-aid-input,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper .input-box.alpine-pitch-grade-input,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper .input-box.alpine-pitch-aid-input {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.16s ease !important;
+  cursor: text;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap .pitch-input-len {
+  font-variant-numeric: tabular-nums !important;
+  flex: 0 1 auto !important;
+  width: var(--adv-ch, 2.2ch) !important;
+  min-width: 1.6ch !important;
+  max-width: calc(100% - 24px) !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap .pitch-len-unit {
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  margin-left: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--text-muted, #94a3b8) !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap:hover:not(:focus-within),
+  #detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper:hover:not(:focus-within),
+  #detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper:hover:not(:focus-within),
+  #detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper:hover:not(:focus-within),
+  #detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper:hover:not(:focus-within) {
+    background: rgba(30, 41, 59, 0.5) !important;
+  }
+  body.light-theme #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap:hover:not(:focus-within),
+  body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper:hover:not(:focus-within),
+  body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper:hover:not(:focus-within),
+  body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper:hover:not(:focus-within),
+  body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper:hover:not(:focus-within) {
+    background: rgba(240, 244, 248, 0.7) !important;
+  }
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap:focus-within,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper:focus-within,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper:focus-within,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper:focus-within,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper:focus-within,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper:active,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper:active,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper:active,
+#detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper:active {
+  background: #1e293b !important;
+}
+
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-len-wrap:focus-within,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper:focus-within,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper:focus-within,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper:focus-within,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper:focus-within,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-lead-stepper:active,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-stil-stepper:active,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-grade-stepper:active,
+body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-aid-stepper:active {
+  background: #f0f4f8 !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager .alpine-pitch-note-collapsible.open {
+  margin-top: 6px !important;
+}
+
+#detail-modal .edit-form .alpine-pitches-manager textarea.pitch-input-note.edit-auto-textarea {
+  max-height: none !important;
+  overflow-y: hidden !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
 #detail-modal .edit-form .textarea-box.edit-auto-textarea#edit-remark,
 .edit-form .textarea-box.edit-auto-textarea#edit-remark {
   max-height: none !important;
@@ -20747,8 +21000,8 @@ body.is-mobile-screen .edit-form .edit-slider-label-row .edit-slider-val {
 }
 
 /* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, linksbündig & vertikal zentriert */
-#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not([type="date"]),
-.edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not([type="date"]),
+#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not(.alpine-pitch-grade-input):not(.alpine-pitch-aid-input):not([type="date"]),
+.edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not(.alpine-pitch-grade-input):not(.alpine-pitch-aid-input):not([type="date"]),
 #detail-modal .edit-form .select-box,
 .edit-form .select-box {
   border-radius: 10px !important;
