@@ -5477,7 +5477,7 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
         <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
           <label class="form-label">Exenanzahl</label>
           <div class="custom-stepper-wrap adv-unit-wrap" onclick="this.querySelector('input')?.focus()">
-            <input type="text" inputmode="numeric" pattern="[0-9]*" id="${exenId}" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input adv-unit-input" placeholder="0" maxlength="2" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2);">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="${exenId}" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input adv-unit-input" placeholder="-" maxlength="2" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2);">
             <span class="adv-unit-suffix">x</span>
           </div>
         </div>
@@ -5485,7 +5485,7 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
     `;
     const syncClimbAdvWidth = (inp) => {
       if (!inp) return;
-      const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '0'));
+      const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '-'));
       inp.style.setProperty('--adv-ch', `${Math.max(1.6, valStr.length + 0.55)}ch`);
     };
     container.querySelectorAll('.adv-unit-input').forEach((inp) => {

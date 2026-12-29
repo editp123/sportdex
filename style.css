@@ -20630,7 +20630,7 @@ body.light-theme #detail-modal .edit-form .climb-edit-single-pitch-grid .adv-uni
   overflow-y: hidden !important;
 }
 
-/* Hallenklettern / Bouldern / Felsklettern bearbeiten: Footer fest unten, scrollt erst bei viel Inhalt (Notizen/Fotos) */
+/* Hallenklettern / Bouldern / Felsklettern bearbeiten: Footer unten bei wenig Inhalt, scrollt normal mit bei viel Inhalt (Notizen/Fotos) */
 #detail-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body,
 body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body,
 body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body {
@@ -20664,14 +20664,7 @@ body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-for
   margin-top: auto !important;
   padding-top: 14px !important;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4px) !important;
-  position: sticky !important;
-  bottom: 0 !important;
-  background: var(--modal-bg, #111827) !important;
-  z-index: 5 !important;
-}
-
-body.light-theme #edit-form.active.is-climb-compact-edit .edit-form-footer {
-  background: var(--modal-bg, #ffffff) !important;
+  position: static !important;
 }
 
 .edit-form .form-label,
