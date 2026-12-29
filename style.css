@@ -14072,7 +14072,7 @@ body.light-theme .cpr-card:hover {
 .edit-trim-sliders-box {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0 !important;
   background: transparent !important;
   padding: 0 !important;
   border-radius: 0 !important;
@@ -14083,7 +14083,8 @@ body.light-theme .cpr-card:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 1px !important;
+  line-height: 1.15 !important;
   font-size: 12px;
 }
 
@@ -14112,7 +14113,8 @@ body.light-theme .cpr-card:hover {
 .trim-dual-slider-wrapper {
   --trim-thumb-size: 18px;
   position: relative;
-  height: 28px;
+  height: 34px;
+  min-height: 34px;
   display: flex;
   align-items: center;
   user-select: none;
@@ -14151,7 +14153,7 @@ body.light-theme .trim-dual-slider-wrapper .filter-slider-track {
   height: var(--trim-thumb-size, 18px) !important;
   border-radius: 50% !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
-  margin-top: calc((28px - var(--trim-thumb-size, 18px)) / 2) !important;
+  margin-top: calc((34px - var(--trim-thumb-size, 18px)) / 2) !important;
   cursor: pointer !important;
   transition: transform 0.12s ease, box-shadow 0.12s ease !important;
 }
@@ -14174,7 +14176,7 @@ body.light-theme .trim-dual-slider-wrapper .filter-slider-track {
   height: var(--trim-thumb-size, 18px) !important;
   border-radius: 50% !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
-  margin-top: calc((28px - var(--trim-thumb-size, 18px)) / 2) !important;
+  margin-top: calc((34px - var(--trim-thumb-size, 18px)) / 2) !important;
   cursor: pointer !important;
   transition: transform 0.12s ease, box-shadow 0.12s ease !important;
 }
@@ -20197,6 +20199,9 @@ body.light-theme .adv-reset-btn {
   margin-right: -4px !important;
 }
 
+.edit-form .grade-slider-wrap,
+#edit-form .grade-slider-wrap,
+#detail-modal .edit-form .grade-slider-wrap,
 .edit-form .temp-slider-wrap,
 #edit-form .temp-slider-wrap,
 #detail-modal .edit-form .temp-slider-wrap {
