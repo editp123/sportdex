@@ -20298,9 +20298,55 @@ body.light-theme .adv-reset-btn {
 
 #edit-climb-system-stepper,
 #detail-modal .edit-form #edit-climb-system-stepper {
-  height: 34px !important;
-  min-height: 34px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: auto !important;
+  max-width: none !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  gap: 2px !important;
   padding: 0 !important;
+  margin-left: -4px !important;
+}
+
+#detail-modal .edit-form #edit-climb-system-stepper .filter-step-btn {
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+}
+
+#detail-modal .edit-form #edit-climb-system-stepper .filter-step-display {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 2px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: var(--text-muted, #94a3b8) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form #edit-climb-system-stepper .filter-step-display {
+  font-size: 10.5px !important;
+  letter-spacing: 0.5px !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form #edit-climb-system-stepper .filter-step-display {
+    font-size: 10.5px !important;
+    letter-spacing: 0.5px !important;
+  }
+}
+
+#detail-modal .edit-form .edit-grade-header-row {
+  align-items: center !important;
+  margin-bottom: 1px !important;
 }
 
 #detail-modal .edit-form #edit-climb-subtype-stepper .filter-step-btn,
@@ -20325,15 +20371,41 @@ body.light-theme .adv-reset-btn {
   text-overflow: ellipsis !important;
 }
 
-/* Klettereien bearbeiten: einheitliche Slider-Größen (6px Track, 18px/20px Griff ohne Glow) wie Touren bearbeiten */
-#detail-modal .edit-form #edit-slider-attempts,
+/* Klettereien bearbeiten: einheitliche Slider-Größen (6px Track, 18px/20px Griff ohne Glow), Versuche = ROT */
+#detail-modal .edit-form #edit-slider-attempts {
+  height: 6px !important;
+  border-radius: 3px !important;
+  background: #ef4444 !important;
+}
+
 #detail-modal .edit-form #edit-slider-hangs {
   height: 6px !important;
   border-radius: 3px !important;
   background: var(--accent-blue, #38bdf8) !important;
 }
 
-#detail-modal .edit-form #edit-slider-attempts::-webkit-slider-thumb,
+#detail-modal .edit-form #edit-slider-attempts::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  border: 2.5px solid #ef4444 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+#detail-modal .edit-form #edit-slider-attempts::-moz-range-thumb {
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  border: 2.5px solid #ef4444 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
 #detail-modal .edit-form #edit-slider-hangs::-webkit-slider-thumb {
   -webkit-appearance: none !important;
   appearance: none !important;
@@ -20346,7 +20418,6 @@ body.light-theme .adv-reset-btn {
   transition: transform 0.12s ease, box-shadow 0.12s ease !important;
 }
 
-#detail-modal .edit-form #edit-slider-attempts::-moz-range-thumb,
 #detail-modal .edit-form #edit-slider-hangs::-moz-range-thumb {
   width: 18px !important;
   height: 18px !important;
@@ -20415,16 +20486,31 @@ body.is-mobile-screen #detail-modal .edit-form #edit-slider-hangs::-moz-range-th
 }
 
 #detail-modal .edit-form .color-slider-ticks {
-  margin-top: 10px !important;
-  height: 8px !important;
+  margin-top: 8px !important;
+  height: 6px !important;
 }
 
 #detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot {
+  top: 0 !important;
   left: calc(9px + (100% - 18px) * var(--tick-ratio, 0)) !important;
-  width: 4px !important;
-  height: 4px !important;
-  min-width: 4px !important;
-  max-width: 4px !important;
+  width: 2px !important;
+  height: 5px !important;
+  min-width: 2px !important;
+  max-width: 2px !important;
+  border-radius: 1px !important;
+  background-color: rgba(255, 255, 255, 0.36) !important;
+}
+
+#detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot.selected {
+  background-color: #ffffff !important;
+}
+
+body.light-theme #detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot {
+  background-color: rgba(15, 23, 42, 0.28) !important;
+}
+
+body.light-theme #detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot.selected {
+  background-color: #0f172a !important;
 }
 
 body.is-mobile-screen #detail-modal .edit-form .color-slider-thumb {
@@ -20480,9 +20566,9 @@ body.is-mobile-screen #detail-modal .edit-form .climb-edit-single-pitch-grid {
   height: 34px !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
-  gap: 5px !important;
-  padding: 0 8px !important;
+  justify-content: flex-start !important;
+  gap: 4px !important;
+  padding: 0 10px !important;
   box-sizing: border-box !important;
   border-radius: 10px !important;
   border: 1px solid transparent !important;
@@ -20492,17 +20578,25 @@ body.is-mobile-screen #detail-modal .edit-form .climb-edit-single-pitch-grid {
 
 #detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap .pitch-input-len {
   flex: 0 0 auto !important;
-  width: 4ch !important;
-  min-width: 3ch !important;
+  width: 2.6ch !important;
+  min-width: 1.5ch !important;
   height: 32px !important;
   min-height: 32px !important;
   padding: 2px 0 !important;
   margin: 0 !important;
-  text-align: center !important;
+  text-align: left !important;
   font-variant-numeric: tabular-nums !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-grade-btn.minus.is-empty-disabled {
+  opacity: 0.3 !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-exen-input::placeholder {
+  color: rgba(148, 163, 184, 0.5) !important;
 }
 
 #detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap .pitch-len-unit {

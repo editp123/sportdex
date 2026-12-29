@@ -5410,6 +5410,15 @@ window.isClimbOutdoorOrIndoorRope = isClimbOutdoorOrIndoorRope;
 let stagedRouteLength = '';
 let stagedRouteExen = '';
 
+function getClimbColorLabelStyle(hex) {
+  const h = String(hex || '').toUpperCase();
+  const isLight = typeof document !== 'undefined' && document.body?.classList?.contains('light-theme');
+  if (h === '#000000') return isLight ? '#0f172a' : '#cbd5e1';
+  if (h === '#FFFFFF') return isLight ? '#475569' : '#f8fafc';
+  if (h === '#78350F') return isLight ? '#78350f' : '#c28357';
+  return hex || '#94a3b8';
+}
+
 function stepSinglePitchExen(delta, isEdit = false) {
   const exenId = isEdit ? 'edit-climb-route-exen' : 'climb-route-exen';
   const exenInput = document.getElementById(exenId);
@@ -5431,6 +5440,11 @@ function stepSinglePitchExen(delta, isEdit = false) {
   }
 
   exenInput.value = newNumStr;
+  const minusBtn = exenInput.closest('.pitch-grade-stepper')?.querySelector('.pitch-grade-btn.minus');
+  if (minusBtn) minusBtn.classList.toggle('is-empty-disabled', !newNumStr || parseInt(newNumStr, 10) <= 0);
+  if (isEdit && typeof window.refreshEditFormDirtyState === 'function') {
+    window.refreshEditFormDirtyState();
+  }
   if (!isEdit) {
     stagedRouteExen = newNumStr;
   }
@@ -5462,10 +5476,10 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
       <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
         <label class="form-label">Exenanzahl</label>
         <div class="edit-stepper-row pitch-lead-stepper pitch-grade-stepper">
-          <button type="button" class="filter-step-btn prev pitch-grade-btn minus" onclick="stepSinglePitchExen(-1, ${isEdit})" title="Weniger (-)" aria-label="Weniger Exen">
+          <button type="button" class="filter-step-btn prev pitch-grade-btn minus ${(!curExen || parseInt(curExen, 10) <= 0) ? 'is-empty-disabled' : ''}" onclick="stepSinglePitchExen(-1, ${isEdit})" title="Weniger (-)" aria-label="Weniger Exen">
             <i data-lucide="minus" style="width: 14px; height: 14px;"></i>
           </button>
-          <input type="text" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input" id="${exenId}" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" placeholder="-" readonly tabindex="-1">
+          <input type="text" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input" id="${exenId}" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" placeholder="0" readonly tabindex="-1">
           <button type="button" class="filter-step-btn next pitch-grade-btn plus" onclick="stepSinglePitchExen(1, ${isEdit})" title="Mehr (+)" aria-label="Mehr Exen">
             <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
           </button>
@@ -30549,29 +30563,22 @@ function setupEditForm(item, type) {
         ` : ''}
       </div>
 
-      <!-- Zeile: Skala Stepper (Eingabe) -->
-      <div class="form-group" style="margin-bottom: 12px;">
-        <div class="edit-slider-label-row" style="margin-bottom: 6px;">
-          <label class="form-label" style="margin-bottom: 0;">Skala</label>
-        </div>
-        <div class="edit-stepper-row" id="edit-climb-system-stepper">
-          <button type="button" class="filter-step-btn prev" id="edit-climb-system-prev" title="Vorherige Skala" aria-label="Vorherige Skala">
-            <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
-          </button>
-          <div class="filter-step-display" id="edit-climb-system-display" style="cursor: pointer;" title="Tippen zum Wechseln der Skala">${(typeof Grades !== 'undefined' && Grades.SYSTEM_METADATA[editSystem]?.name) || editSystem}</div>
-          <button type="button" class="filter-step-btn next" id="edit-climb-system-next" title="Nächste Skala" aria-label="Nächste Skala">
-            <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
-          </button>
-        </div>
-        <input type="hidden" id="edit-climb-selected-system" value="${editSystem}">
-      </div>
-
-      <!-- Zeile: Nur EIN Slider für die gewählte Schwierigkeit -->
+      <!-- Zeile: Schwierigkeits-Slider mit kompaktem Skala-Stepper links gegenüber vom Grad -->
       <div class="form-group">
-        <div class="edit-slider-label-row">
-          <label class="form-label" style="margin-bottom: 0;" id="edit-primary-label">${initIsB ? (editSystem === 'V_SCALE' ? 'V-SKALA' : 'FB') : (editSystem === 'FRENCH' ? 'FRANZ.' : editSystem)}</label>
+        <div class="edit-slider-label-row edit-grade-header-row">
+          <div class="edit-stepper-row edit-inline-scale-stepper" id="edit-climb-system-stepper">
+            <button type="button" class="filter-step-btn prev" id="edit-climb-system-prev" title="Vorherige Skala" aria-label="Vorherige Skala">
+              <i data-lucide="chevron-left" style="width: 14px; height: 14px;"></i>
+            </button>
+            <div class="filter-step-display" id="edit-climb-system-display" style="cursor: pointer;" title="Tippen zum Wechseln der Skala">${(typeof Grades !== 'undefined' && Grades.SYSTEM_METADATA[editSystem]?.name) || editSystem}</div>
+            <button type="button" class="filter-step-btn next" id="edit-climb-system-next" title="Nächste Skala" aria-label="Nächste Skala">
+              <i data-lucide="chevron-right" style="width: 14px; height: 14px;"></i>
+            </button>
+          </div>
+          <span class="sr-only" id="edit-primary-label" style="display: none;">${initIsB ? (editSystem === 'V_SCALE' ? 'V-SKALA' : 'FB') : (editSystem === 'FRENCH' ? 'FRANZ.' : editSystem)}</span>
           <span class="edit-slider-val" id="edit-uiaa-display" style="color: ${curBandColor};">${currentGradeData.grade}</span>
         </div>
+        <input type="hidden" id="edit-climb-selected-system" value="${editSystem}">
         <div class="grade-slider-wrap">
           <input type="range" id="edit-slider-uiaa" class="grade-slider-input" min="0" max="${editInputGrades.length ? editInputGrades.length - 1 : 35}" step="1" value="${currentGradeIdx}" style="--thumb-color: ${curBandColor};" aria-label="Schwierigkeit in der gewählten Skala">
         </div>
@@ -30580,7 +30587,10 @@ function setupEditForm(item, type) {
 
       <!-- Farbe (bedingt bei Hallenklettern oder Bouldern) -->
       <div class="form-group" id="edit-climb-color-group" style="${(currentArtVal === 'Outdoorklettern' || currentArtVal === 'Felsklettern' || currentArtVal === 'Alpinklettern') ? 'display: none;' : ''}">
-        <label class="form-label">Farbe</label>
+        <div class="edit-slider-label-row">
+          <label class="form-label" style="margin-bottom: 0;">Farbe</label>
+          <span class="edit-slider-val" id="edit-color-name-display" style="color: ${getClimbColorLabelStyle(selectedEditColor?.hex)};">${escapeHtml(selectedEditColor?.name || '')}</span>
+        </div>
         <div id="edit-color-picker" class="edit-color-row"></div>
       </div>
 
@@ -31098,6 +31108,11 @@ function setupEditForm(item, type) {
     if (editPicker) {
       renderColorSlider(editPicker, selectedEditColor, (newColor) => {
         selectedEditColor = newColor;
+        const cNameEl = document.getElementById('edit-color-name-display');
+        if (cNameEl && newColor) {
+          cNameEl.textContent = newColor.name || '';
+          cNameEl.style.color = getClimbColorLabelStyle(newColor.hex);
+        }
         if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
       });
       initMobileColorSwipe('edit-color-picker');
