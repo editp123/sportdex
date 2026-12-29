@@ -21964,6 +21964,449 @@ window.savePhotoTitleFromModal = async function() {
   _editingPhotoIdx = -1;
 };
 
+// ==========================================================================
+// THUMBNAIL-CACHE & KOMPAKTE FOTO-VORSCHAU / VOLLBILD-FOTO-VERWALTUNG
+// ==========================================================================
+const _photoThumbCache = new Map();
+const _photoThumbPending = new Set();
+
+function applyFastPhotoThumb(imgEl, fullSrc) {
+  if (!imgEl || !fullSrc) return;
+  if (_photoThumbCache.has(fullSrc)) {
+    imgEl.src = _photoThumbCache.get(fullSrc);
+    return;
+  }
+  imgEl.src = fullSrc;
+  // Große eingebettete Bilder (data:image/...) im Hintergrund auf ca. 360px herunterrechnen & cachen
+  if (typeof fullSrc === 'string' && fullSrc.startsWith('data:image/') && fullSrc.length > 180000 && !_photoThumbPending.has(fullSrc)) {
+    _photoThumbPending.add(fullSrc);
+    const runner = () => {
+      const loader = new Image();
+      loader.onload = () => {
+        try {
+          const maxSide = 360;
+          const w = loader.naturalWidth || 0;
+          const h = loader.naturalHeight || 0;
+          if (!w || !h) return;
+          const scale = Math.min(1, maxSide / Math.max(w, h));
+          const tw = Math.max(1, Math.round(w * scale));
+          const th = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = tw;
+          canvas.height = th;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(loader, 0, 0, tw, th);
+          const thumbUrl = canvas.toDataURL('image/jpeg', 0.78);
+          if (thumbUrl && thumbUrl.length < fullSrc.length) {
+            if (_photoThumbCache.size > 160) {
+              const firstKey = _photoThumbCache.keys().next().value;
+              if (firstKey) _photoThumbCache.delete(firstKey);
+            }
+            _photoThumbCache.set(fullSrc, thumbUrl);
+            if (imgEl.isConnected && imgEl.dataset.fullSrc === fullSrc) {
+              imgEl.src = thumbUrl;
+            }
+          }
+        } catch (_) {
+          // Fallback: Original behalten
+        } finally {
+          _photoThumbPending.delete(fullSrc);
+        }
+      };
+      loader.onerror = () => {
+        _photoThumbPending.delete(fullSrc);
+      };
+      loader.src = fullSrc;
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(runner, { timeout: 600 });
+    } else {
+      setTimeout(runner, 30);
+    }
+  }
+}
+
+let _pgmContainerId = 'edit-photo-preview';
+let _pgmSelectMode = false;
+let _pgmSelectedIndices = new Set();
+let _pgmActiveIdx = null;
+let _pgmDragFromIdx = null;
+
+function _syncEditPhotosAfterMutation(containerId, list) {
+  if (containerId === 'edit-photo-preview' && typeof currentModalItem !== 'undefined' && currentModalItem) {
+    currentModalItem.images = [...list];
+  }
+  renderImagePreviews(containerId, list);
+  if (containerId === 'edit-photo-preview' && typeof window.refreshEditFormDirtyState === 'function') {
+    window.refreshEditFormDirtyState();
+  }
+}
+
+function renderEditPhotoCompactStrip(container, validList) {
+  const section = document.getElementById('edit-photos-section');
+  const label = document.getElementById('edit-photos-label');
+  const headerActions = document.getElementById('edit-photos-header-actions');
+
+  if (validList.length === 0) {
+    if (section) section.classList.remove('has-photos');
+    if (label) label.textContent = 'Fotos verwalten';
+    if (headerActions) headerActions.style.display = 'none';
+    container.className = 'image-preview-strip edit-photo-strip empty';
+    return;
+  }
+
+  if (section) section.classList.add('has-photos');
+  if (label) label.textContent = `Fotos (${validList.length})`;
+  if (headerActions) headerActions.style.display = 'inline-flex';
+  container.className = 'image-preview-strip edit-photo-strip';
+
+  const target = (typeof document.createDocumentFragment === 'function') ? document.createDocumentFragment() : container;
+  validList.forEach((item, idx) => {
+    const isTitle = (idx === 0);
+    const src = getImgSrc(item);
+    const title = getImgTitle(item);
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = `edit-photo-strip-tile ${isTitle ? 'is-title-image' : ''}`;
+    if (typeof tile.setAttribute === 'function') tile.setAttribute('aria-label', title ? `${title} verwalten` : `Foto ${idx + 1} verwalten`);
+    if (typeof tile.addEventListener === 'function') tile.addEventListener('click', () => openPhotoGalleryManager('edit-photo-preview', idx));
+
+    const img = document.createElement('img');
+    img.className = 'edit-photo-strip-img';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = title || `Foto ${idx + 1}`;
+    if (img.dataset) img.dataset.fullSrc = src;
+    applyFastPhotoThumb(img, src);
+    tile.appendChild(img);
+
+    if (isTitle) {
+      const badge = document.createElement('span');
+      badge.className = 'photo-cover-star-badge';
+      if (typeof badge.setAttribute === 'function') badge.setAttribute('title', 'Titelbild');
+      badge.innerHTML = '<i data-lucide="star"></i>';
+      tile.appendChild(badge);
+    }
+    target.appendChild(tile);
+  });
+
+  const addTile = document.createElement('button');
+  addTile.type = 'button';
+  addTile.className = 'edit-photo-strip-add-tile';
+  addTile.title = 'Weitere Fotos hinzufügen';
+  if (typeof addTile.setAttribute === 'function') addTile.setAttribute('aria-label', 'Weitere Fotos hinzufügen');
+  if (typeof addTile.addEventListener === 'function') addTile.addEventListener('click', () => document.getElementById('edit-photo-input')?.click());
+  addTile.innerHTML = '<i data-lucide="plus" style="width: 20px; height: 20px;"></i><span>Mehr</span>';
+  target.appendChild(addTile);
+
+  if (target !== container) container.appendChild(target);
+}
+
+window.openPhotoGalleryManager = function(containerId = 'edit-photo-preview', activeIdx = null) {
+  const modal = document.getElementById('photo-gallery-manager-modal');
+  if (!modal) return;
+  _pgmContainerId = containerId;
+  _pgmSelectMode = false;
+  _pgmSelectedIndices.clear();
+  _pgmActiveIdx = (typeof activeIdx === 'number' && activeIdx >= 0) ? activeIdx : null;
+  _pgmDragFromIdx = null;
+  modal.classList.add('active');
+  renderPhotoGalleryManager();
+};
+
+window.closePhotoGalleryManager = function(e) {
+  if (e && e.target && e.target.id !== 'photo-gallery-manager-modal') return;
+  const modal = document.getElementById('photo-gallery-manager-modal');
+  if (modal) modal.classList.remove('active');
+  _pgmSelectMode = false;
+  _pgmSelectedIndices.clear();
+  _pgmActiveIdx = null;
+  _pgmDragFromIdx = null;
+};
+
+window.addPhotosFromManager = function() {
+  if (_pgmContainerId === 'edit-photo-preview') {
+    document.getElementById('edit-photo-input')?.click();
+  }
+};
+
+window.openSameDayFromPhotoManager = function() {
+  if (typeof openSameDayPhotoGallery === 'function') {
+    openSameDayPhotoGallery(_pgmContainerId);
+  }
+};
+
+window.togglePhotoManagerSelectMode = function() {
+  _pgmSelectMode = !_pgmSelectMode;
+  _pgmSelectedIndices.clear();
+  if (_pgmSelectMode) _pgmActiveIdx = null;
+  renderPhotoGalleryManager();
+};
+
+window.toggleSelectAllPhotoManager = function() {
+  const list = (getTargetPhotoList(_pgmContainerId) || []).filter(isValidImgItem);
+  if (_pgmSelectedIndices.size === list.length && list.length > 0) {
+    _pgmSelectedIndices.clear();
+  } else {
+    _pgmSelectedIndices = new Set(list.map((_, i) => i));
+  }
+  renderPhotoGalleryManager();
+};
+
+window.deleteSelectedPhotosInManager = function() {
+  const list = getTargetPhotoList(_pgmContainerId);
+  if (!list || _pgmSelectedIndices.size === 0) return;
+  const indices = Array.from(_pgmSelectedIndices).sort((a, b) => b - a);
+  indices.forEach((i) => {
+    if (i >= 0 && i < list.length) list.splice(i, 1);
+  });
+  _pgmSelectedIndices.clear();
+  _pgmSelectMode = false;
+  _pgmActiveIdx = null;
+  _syncEditPhotosAfterMutation(_pgmContainerId, list);
+  if (list.length === 0) closePhotoGalleryManager();
+};
+
+window.closePhotoManagerActionBar = function() {
+  _pgmActiveIdx = null;
+  renderPhotoGalleryManager();
+};
+
+window.openLightboxFromPhotoManager = function(idx) {
+  const listName = (_pgmContainerId === 'edit-photo-preview')
+    ? 'editImages'
+    : (_pgmContainerId === 'tour-photo-preview' ? 'tourImages' : (_pgmContainerId === 'gpx-tour-photo-preview' ? 'gpxTourImages' : 'climbImages'));
+  if (typeof openLightbox === 'function') openLightbox(idx, listName);
+};
+
+window.renderPhotoGalleryManager = function() {
+  const modal = document.getElementById('photo-gallery-manager-modal');
+  if (!modal || !modal.classList.contains('active')) return;
+  const grid = document.getElementById('photo-gallery-manager-grid');
+  const countEl = document.getElementById('photo-gallery-manager-count');
+  const selectBtn = document.getElementById('btn-pgm-select');
+  const hintEl = document.getElementById('photo-gallery-manager-hint');
+  const actionBar = document.getElementById('photo-gallery-manager-actionbar');
+  const footer = document.getElementById('photo-gallery-manager-footer');
+  const sameDayBtn = document.getElementById('btn-pgm-same-day');
+  if (!grid) return;
+
+  const list = (getTargetPhotoList(_pgmContainerId) || []).filter(isValidImgItem);
+  if (_pgmActiveIdx !== null && (_pgmActiveIdx < 0 || _pgmActiveIdx >= list.length)) {
+    _pgmActiveIdx = null;
+  }
+
+  if (countEl) countEl.textContent = list.length === 1 ? '1 Foto' : `${list.length} Fotos`;
+  if (selectBtn) {
+    selectBtn.textContent = _pgmSelectMode ? 'Fertig' : 'Auswählen';
+    selectBtn.classList.toggle('active', _pgmSelectMode);
+  }
+  if (hintEl) {
+    hintEl.textContent = _pgmSelectMode
+      ? 'Fotos zum Löschen antippen'
+      : 'Ziehen zum Sortieren · Tippen für Optionen';
+  }
+  if (sameDayBtn) {
+    const origSameDayBtn = document.getElementById(`btn-same-day-photos-${_pgmContainerId}`);
+    sameDayBtn.style.display = (origSameDayBtn && origSameDayBtn.style.display !== 'none') ? 'inline-flex' : 'none';
+  }
+
+  grid.innerHTML = '';
+  const frag = (typeof document.createDocumentFragment === 'function') ? document.createDocumentFragment() : grid;
+  list.forEach((item, idx) => {
+    const isTitle = (idx === 0);
+    const isSelected = _pgmSelectedIndices.has(idx);
+    const isActive = (!_pgmSelectMode && _pgmActiveIdx === idx);
+    const src = getImgSrc(item);
+    const title = getImgTitle(item);
+
+    const tile = document.createElement('div');
+    tile.className = `pgm-tile ${isTitle ? 'is-title-image' : ''} ${isSelected ? 'is-selected' : ''} ${isActive ? 'is-active' : ''}`;
+    tile.dataset.idx = String(idx);
+    tile.draggable = !_pgmSelectMode;
+
+    const img = document.createElement('img');
+    img.className = 'pgm-tile-img';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = title || `Foto ${idx + 1}`;
+    img.dataset.fullSrc = src;
+    applyFastPhotoThumb(img, src);
+    tile.appendChild(img);
+
+    if (isTitle) {
+      const badge = document.createElement('span');
+      badge.className = 'photo-cover-star-badge';
+      badge.setAttribute('title', 'Titelbild');
+      badge.innerHTML = '<i data-lucide="star"></i>';
+      tile.appendChild(badge);
+    }
+
+    if (_pgmSelectMode) {
+      const chk = document.createElement('span');
+      chk.className = 'pgm-select-check';
+      if (isSelected) chk.innerHTML = '<i data-lucide="check" style="width: 13px; height: 13px;"></i>';
+      tile.appendChild(chk);
+    }
+
+    tile.addEventListener('click', () => {
+      if (_pgmSelectMode) {
+        if (_pgmSelectedIndices.has(idx)) _pgmSelectedIndices.delete(idx);
+        else _pgmSelectedIndices.add(idx);
+        renderPhotoGalleryManager();
+      } else {
+        _pgmActiveIdx = (_pgmActiveIdx === idx) ? null : idx;
+        renderPhotoGalleryManager();
+      }
+    });
+
+    if (!_pgmSelectMode) {
+      tile.addEventListener('dragstart', (ev) => {
+        _pgmDragFromIdx = idx;
+        tile.classList.add('is-dragging');
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = 'move';
+          ev.dataTransfer.setData('text/plain', String(idx));
+        }
+      });
+      tile.addEventListener('dragend', () => {
+        _pgmDragFromIdx = null;
+        grid.querySelectorAll('.pgm-tile.is-dragging, .pgm-tile.is-drag-over').forEach(el => {
+          el.classList.remove('is-dragging', 'is-drag-over');
+        });
+      });
+      tile.addEventListener('dragover', (ev) => {
+        if (_pgmDragFromIdx === null || _pgmDragFromIdx === idx) return;
+        ev.preventDefault();
+        tile.classList.add('is-drag-over');
+      });
+      tile.addEventListener('dragleave', () => {
+        tile.classList.remove('is-drag-over');
+      });
+      tile.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        tile.classList.remove('is-drag-over');
+        if (_pgmDragFromIdx === null || _pgmDragFromIdx === idx) return;
+        const targetList = getTargetPhotoList(_pgmContainerId);
+        if (!targetList) return;
+        const moved = targetList.splice(_pgmDragFromIdx, 1)[0];
+        targetList.splice(idx, 0, moved);
+        _pgmDragFromIdx = null;
+        _pgmActiveIdx = idx;
+        _syncEditPhotosAfterMutation(_pgmContainerId, targetList);
+      });
+
+      // Touch-Drag per kurzem Long-Press (~260ms), damit normales vertikales Scrollen flüssig bleibt
+      let holdTimer = null;
+      let touchDragging = false;
+      let overIdx = null;
+      tile.addEventListener('touchstart', (ev) => {
+        if (ev.touches.length !== 1) return;
+        holdTimer = setTimeout(() => {
+          touchDragging = true;
+          _pgmDragFromIdx = idx;
+          tile.classList.add('is-dragging');
+        }, 260);
+      }, { passive: true });
+      tile.addEventListener('touchmove', (ev) => {
+        if (!touchDragging) {
+          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+          return;
+        }
+        ev.preventDefault();
+        const t = ev.touches[0];
+        const el = document.elementFromPoint(t.clientX, t.clientY)?.closest('.pgm-tile');
+        grid.querySelectorAll('.pgm-tile.is-drag-over').forEach(x => x.classList.remove('is-drag-over'));
+        if (el && el.dataset.idx !== undefined) {
+          overIdx = parseInt(el.dataset.idx, 10);
+          if (!Number.isNaN(overIdx) && overIdx !== idx) el.classList.add('is-drag-over');
+        }
+      }, { passive: false });
+      const endTouch = () => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        if (touchDragging) {
+          tile.classList.remove('is-dragging');
+          grid.querySelectorAll('.pgm-tile.is-drag-over').forEach(x => x.classList.remove('is-drag-over'));
+          if (overIdx !== null && !Number.isNaN(overIdx) && overIdx !== idx) {
+            const targetList = getTargetPhotoList(_pgmContainerId);
+            if (targetList) {
+              const moved = targetList.splice(idx, 1)[0];
+              targetList.splice(overIdx, 0, moved);
+              _pgmActiveIdx = overIdx;
+              _syncEditPhotosAfterMutation(_pgmContainerId, targetList);
+            }
+          }
+          touchDragging = false;
+          _pgmDragFromIdx = null;
+          overIdx = null;
+        }
+      };
+      tile.addEventListener('touchend', endTouch, { passive: true });
+      tile.addEventListener('touchcancel', endTouch, { passive: true });
+    }
+
+    frag.appendChild(tile);
+  });
+  if (frag !== grid) grid.appendChild(frag);
+
+  if (footer) {
+    if (_pgmSelectMode) {
+      footer.style.display = 'flex';
+      const selCount = document.getElementById('pgm-selected-count');
+      const selAllBtn = document.getElementById('btn-pgm-select-all');
+      const delBtn = document.getElementById('btn-pgm-delete-selected');
+      if (selCount) selCount.textContent = `${_pgmSelectedIndices.size} ausgewählt`;
+      if (selAllBtn) selAllBtn.textContent = (_pgmSelectedIndices.size === list.length && list.length > 0) ? 'Keine' : 'Alle wählen';
+      if (delBtn) {
+        delBtn.disabled = (_pgmSelectedIndices.size === 0);
+        const span = delBtn.querySelector('span');
+        if (span) span.textContent = _pgmSelectedIndices.size > 0 ? `Löschen (${_pgmSelectedIndices.size})` : 'Löschen';
+      }
+    } else {
+      footer.style.display = 'none';
+    }
+  }
+
+  if (actionBar) {
+    if (!_pgmSelectMode && _pgmActiveIdx !== null && list[_pgmActiveIdx]) {
+      const i = _pgmActiveIdx;
+      const isTitle = (i === 0);
+      actionBar.style.display = 'flex';
+      actionBar.innerHTML = `
+        <div class="pgm-actionbar-top">
+          <span>Foto ${i + 1} von ${list.length}${isTitle ? ' · Titelbild' : ''}</span>
+          <button type="button" class="pgm-actionbar-close" onclick="closePhotoManagerActionBar()" title="Schließen"><i data-lucide="x" style="width: 16px; height: 16px;"></i></button>
+        </div>
+        <div class="pgm-actionbar-buttons">
+          <button type="button" class="pgm-action-btn" onclick="openLightboxFromPhotoManager(${i})">
+            <i data-lucide="maximize-2" style="width: 16px; height: 16px;"></i><span>Ansehen</span>
+          </button>
+          ${!isTitle ? `
+          <button type="button" class="pgm-action-btn" onclick="makeTitleImage('${_pgmContainerId}', ${i}); _pgmActiveIdx = 0; renderPhotoGalleryManager();">
+            <i data-lucide="star" style="width: 16px; height: 16px;"></i><span>Titelbild</span>
+          </button>
+          ` : ''}
+          <button type="button" class="pgm-action-btn" onclick="openPhotoTitleModal('${_pgmContainerId}', ${i})">
+            <i data-lucide="edit-3" style="width: 16px; height: 16px;"></i><span>Titel</span>
+          </button>
+          <button type="button" class="pgm-action-btn" onclick="rotatePhotoInList('${_pgmContainerId}', ${i})">
+            <i data-lucide="rotate-cw" style="width: 16px; height: 16px;"></i><span>Drehen</span>
+          </button>
+          <button type="button" class="pgm-action-btn danger" onclick="removeImage('${_pgmContainerId}', ${i})">
+            <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i><span>Löschen</span>
+          </button>
+        </div>
+      `;
+    } else {
+      actionBar.style.display = 'none';
+      actionBar.innerHTML = '';
+    }
+  }
+
+  refreshIcons();
+};
+
 function renderImagePreviews(containerId, list) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -21972,6 +22415,15 @@ function renderImagePreviews(containerId, list) {
 
   if (typeof updateSameDayPhotoTriggerState === 'function') {
     updateSameDayPhotoTriggerState(containerId);
+  }
+
+  if (containerId === 'edit-photo-preview') {
+    renderEditPhotoCompactStrip(container, validList);
+    refreshIcons();
+    if (typeof window.renderPhotoGalleryManager === 'function') {
+      window.renderPhotoGalleryManager();
+    }
+    return;
   }
 
   if (validList.length === 0) {
@@ -22075,6 +22527,8 @@ window.removeImage = function(containerId, idx) {
     editImages.splice(idx, 1);
     if (typeof currentModalItem !== 'undefined' && currentModalItem) currentModalItem.images = [...editImages];
     renderImagePreviews(containerId, editImages);
+    if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
+    if (editImages.length === 0 && typeof window.closePhotoGalleryManager === 'function') window.closePhotoGalleryManager();
   }
   else if (containerId === 'gpx-tour-photo-preview') { gpxTourImages.splice(idx, 1); renderImagePreviews(containerId, gpxTourImages); }
 };
@@ -22112,6 +22566,7 @@ window.makeTitleImage = function(containerId, idx) {
     currentModalItem.images = [...editImages];
   }
   renderImagePreviews(containerId, list);
+  if (containerId === 'edit-photo-preview' && typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
   showToast("Titelbild erfolgreich festgelegt", "success");
 };
 
@@ -22135,6 +22590,7 @@ window.rotatePhotoInList = async function(containerId, idx) {
     currentModalItem.images = [...editImages];
   }
   renderImagePreviews(containerId, list);
+  if (containerId === 'edit-photo-preview' && typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
   showToast("Bild erfolgreich gedreht", "success");
 };
 
@@ -30733,8 +31189,14 @@ function setupEditForm(item, type) {
       </div>
 
       <!-- Fotos verwalten -->
-      <div class="form-group">
-        <label class="form-label">Fotos verwalten</label>
+      <div class="form-group edit-photos-section" id="edit-photos-section">
+        <div class="edit-photos-header-row">
+          <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
+          <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
+            <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
+            <button type="button" class="edit-photos-action-link is-primary" onclick="openPhotoGalleryManager('edit-photo-preview')">Alle <span aria-hidden="true">›</span></button>
+          </div>
+        </div>
         <div class="photo-actions-row">
           <div class="image-upload-wrapper" onclick="document.getElementById('edit-photo-input').click()">
             <i data-lucide="image-plus" style="width: 20px; height: 20px; color: var(--accent-blue);"></i>
@@ -31563,8 +32025,14 @@ function setupEditForm(item, type) {
       ` : ''}
 
       <!-- Fotos verwalten -->
-      <div class="form-group">
-        <label class="form-label">Fotos verwalten</label>
+      <div class="form-group edit-photos-section" id="edit-photos-section">
+        <div class="edit-photos-header-row">
+          <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
+          <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
+            <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
+            <button type="button" class="edit-photos-action-link is-primary" onclick="openPhotoGalleryManager('edit-photo-preview')">Alle <span aria-hidden="true">›</span></button>
+          </div>
+        </div>
         <div class="photo-actions-row">
           <div class="image-upload-wrapper" onclick="document.getElementById('edit-photo-input').click()">
             <i data-lucide="image-plus" style="width: 20px; height: 20px; color: var(--accent-blue);"></i>

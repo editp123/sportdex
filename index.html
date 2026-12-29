@@ -35,7 +35,7 @@
   <link rel="dns-prefetch" href="https://tiles.mapterhorn.com">
 
   <!-- Eigene Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=14.90">
+  <link rel="stylesheet" href="style.css?v=14.91">
 
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest" defer></script>
@@ -2168,6 +2168,46 @@
     </div>
   </div>
 
+  <!-- Vollbild Foto-Verwaltung (Untermenü für 20+ Fotos im Bearbeiten-Modus) -->
+  <div class="modal-overlay photo-gallery-manager-modal" id="photo-gallery-manager-modal" onclick="closePhotoGalleryManager(event)">
+    <div class="modal-content photo-gallery-manager-content" onclick="event.stopPropagation()">
+      <div class="photo-gallery-manager-header">
+        <div class="photo-gallery-manager-title-wrap">
+          <h3 class="photo-gallery-manager-title">Fotos verwalten</h3>
+          <div class="photo-gallery-manager-count" id="photo-gallery-manager-count">0 Fotos</div>
+        </div>
+        <div class="photo-gallery-manager-header-actions">
+          <button type="button" class="pgm-header-btn" id="btn-pgm-same-day" onclick="openSameDayFromPhotoManager()" style="display: none;" title="Aus Tages-Galerie wählen">
+            <i data-lucide="images" style="width: 16px; height: 16px;"></i>
+          </button>
+          <button type="button" class="pgm-header-btn" id="btn-pgm-add" onclick="addPhotosFromManager()" title="Fotos hinzufügen">
+            <i data-lucide="plus" style="width: 16px; height: 16px;"></i>
+            <span>Hinzufügen</span>
+          </button>
+          <button type="button" class="pgm-header-btn" id="btn-pgm-select" onclick="togglePhotoManagerSelectMode()">Auswählen</button>
+          <button type="button" class="modal-close" onclick="closePhotoGalleryManager()" title="Schließen">
+            <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+          </button>
+        </div>
+      </div>
+      <div class="photo-gallery-manager-hint" id="photo-gallery-manager-hint">Ziehen zum Sortieren · Tippen für Optionen</div>
+      <div class="modal-body photo-gallery-manager-body" id="photo-gallery-manager-body">
+        <div class="photo-gallery-manager-grid" id="photo-gallery-manager-grid"></div>
+      </div>
+      <div class="photo-gallery-manager-actionbar" id="photo-gallery-manager-actionbar" style="display: none;"></div>
+      <div class="photo-gallery-manager-footer" id="photo-gallery-manager-footer" style="display: none;">
+        <div class="pgm-footer-left">
+          <span id="pgm-selected-count">0 ausgewählt</span>
+          <button type="button" class="pgm-footer-link" id="btn-pgm-select-all" onclick="toggleSelectAllPhotoManager()">Alle wählen</button>
+        </div>
+        <button type="button" class="pgm-delete-btn" id="btn-pgm-delete-selected" onclick="deleteSelectedPhotosInManager()" disabled>
+          <i data-lucide="trash-2" style="width: 15px; height: 15px;"></i>
+          <span>Löschen</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal für Foto-Auswahl vom selben Tag (Tages-Galerie ohne doppelte Speicherung) -->
   <div class="modal-overlay" id="same-day-photo-modal" onclick="closeSameDayPhotoGallery(event)">
     <div class="modal-content same-day-photo-modal-content" onclick="event.stopPropagation()">
@@ -2637,6 +2677,6 @@
 
   <!-- Eigene App-Logik -->
   <script src="grades.js?v=13.61" defer></script>
-  <script src="app.js?v=13.203" defer></script>
+  <script src="app.js?v=13.204" defer></script>
 </body>
 </html>
