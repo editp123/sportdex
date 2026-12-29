@@ -12715,8 +12715,8 @@ body.is-ipad-screen *::-webkit-scrollbar {
     display: flex !important;
   }
 
-  .modal-content:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content):not(#climb-filter-modal .modal-content):not(#photo-title-modal .modal-content),
-  .modal-content.detail-modal-modern:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content):not(#climb-filter-modal .modal-content):not(#photo-title-modal .modal-content),
+  .modal-content:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content):not(#climb-filter-modal .modal-content):not(#photo-title-modal .modal-content):not(#same-day-photo-modal .modal-content),
+  .modal-content.detail-modal-modern:not(#friend-profile-modal .modal-content):not(#detail-modal .modal-content):not(#climb-manual-modal .modal-content):not(#tour-manual-modal .modal-content):not(#gpx-modal .modal-content):not(#climb-filter-modal .modal-content):not(#photo-title-modal .modal-content):not(#same-day-photo-modal .modal-content),
   .modal-content.gpx-modal-custom:not(#gpx-modal .modal-content) {
     width: 100% !important;
     max-width: 100% !important;
@@ -20012,6 +20012,160 @@ body.is-ipad-screen #photo-title-modal .photo-title-modal-footer {
   }
 }
 
+/* Tages-Galerie: Mobil & iPad als Bottom-Sheet exakt wie Kletterfilter */
+body.is-mobile-screen #same-day-photo-modal.modal-overlay.active,
+body.is-ipad-screen #same-day-photo-modal.modal-overlay.active {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  align-items: stretch !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  background: rgba(2, 6, 23, 0.45) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+}
+
+body.light-theme.is-mobile-screen #same-day-photo-modal.modal-overlay.active,
+body.light-theme.is-ipad-screen #same-day-photo-modal.modal-overlay.active {
+  background: rgba(15, 23, 42, 0.28) !important;
+}
+
+body.is-mobile-screen #same-day-photo-modal.active .modal-content,
+body.is-ipad-screen #same-day-photo-modal.active .modal-content {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 100% !important;
+  height: auto !important;
+  max-height: 85dvh !important;
+  margin: auto 0 0 0 !important;
+  border-radius: 20px 20px 0 0 !important;
+  border: none !important;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  animation: climbFilterSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+body.light-theme.is-mobile-screen #same-day-photo-modal.active .modal-content,
+body.light-theme.is-ipad-screen #same-day-photo-modal.active .modal-content {
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15) !important;
+}
+
+body.is-mobile-screen #same-day-photo-modal .modal-header-clean,
+body.is-ipad-screen #same-day-photo-modal .modal-header-clean {
+  padding: 14px 16px 12px !important;
+  border-radius: 20px 20px 0 0 !important;
+  background: transparent !important;
+  flex: 0 0 auto !important;
+}
+
+body.is-mobile-screen #same-day-photo-modal .modal-header-clean h3,
+body.is-ipad-screen #same-day-photo-modal .modal-header-clean h3 {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  color: var(--text-heading, #ffffff) !important;
+}
+
+body.light-theme.is-mobile-screen #same-day-photo-modal .modal-header-clean h3,
+body.light-theme.is-ipad-screen #same-day-photo-modal .modal-header-clean h3 {
+  color: #0f172a !important;
+}
+
+body.is-mobile-screen #same-day-photo-modal .same-day-photo-modal-body,
+body.is-ipad-screen #same-day-photo-modal .same-day-photo-modal-body {
+  padding: 14px 16px !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior: contain !important;
+}
+
+body.is-mobile-screen #same-day-photo-modal .same-day-photo-modal-footer,
+body.is-ipad-screen #same-day-photo-modal .same-day-photo-modal-footer {
+  padding: 12px 16px max(18px, calc(12px + env(safe-area-inset-bottom, 0px))) !important;
+  flex: 0 0 auto !important;
+}
+
+@media (max-width: 768px) {
+  #same-day-photo-modal.modal-overlay.active {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
+    align-items: stretch !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: 100vw !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    background: rgba(2, 6, 23, 0.45) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+  }
+
+  body.light-theme #same-day-photo-modal.modal-overlay.active {
+    background: rgba(15, 23, 42, 0.28) !important;
+  }
+
+  #same-day-photo-modal.active .modal-content {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 100% !important;
+    height: auto !important;
+    max-height: 85dvh !important;
+    margin: auto 0 0 0 !important;
+    border-radius: 20px 20px 0 0 !important;
+    border: none !important;
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    animation: climbFilterSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+
+  body.light-theme #same-day-photo-modal.active .modal-content {
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15) !important;
+  }
+
+  #same-day-photo-modal .modal-header-clean {
+    padding: 14px 16px 12px !important;
+    border-radius: 20px 20px 0 0 !important;
+    background: transparent !important;
+    flex: 0 0 auto !important;
+  }
+
+  #same-day-photo-modal .modal-header-clean h3 {
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    color: var(--text-heading, #ffffff) !important;
+  }
+
+  body.light-theme #same-day-photo-modal .modal-header-clean h3 {
+    color: #0f172a !important;
+  }
+
+  #same-day-photo-modal .same-day-photo-modal-body {
+    padding: 14px 16px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+  }
+
+  #same-day-photo-modal .same-day-photo-modal-footer {
+    padding: 12px 16px max(18px, calc(12px + env(safe-area-inset-bottom, 0px))) !important;
+    flex: 0 0 auto !important;
+  }
+}
+
 /* ==========================================================================
    ERWEITERTE DATEN (ALLE VERSIONEN: DESKTOP, IPAD, MOBIL)
    Unsichtbare Boxen (nur bei Fokus leicht hervorgehoben), volle Breite inkl. Dauer,
@@ -21830,8 +21984,175 @@ body.is-mobile-screen .edit-form .edit-slider-label-row .edit-slider-val {
 }
 
 /* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, linksbündig & vertikal zentriert */
-#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not(.alpine-pitch-grade-input):not(.alpine-pitch-aid-input):not([type="date"]),
-.edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not(.alpine-pitch-grade-input):not(.alpine-pitch-aid-input):not([type="date"]),
+/* Alpinklettern: Ort | Gesamtlänge & Anzahl der Seillängen | Partner im einheitlichen 2-Spalten-Raster */
+#detail-modal .edit-form #edit-climb-partner-row,
+#detail-modal .edit-form #edit-climb-partner-row.is-alpine,
+#detail-modal .edit-form #edit-climb-partner-row.is-alpine.hide-total-length,
+#detail-modal .edit-form #edit-climb-partner-row:has(#edit-climb-pitches-group.visible),
+#detail-modal .edit-form #edit-climb-partner-row:has(#edit-climb-pitches-group.visible):has(#edit-climb-total-length-group[style*="none"]) {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  column-gap: 72px !important;
+  row-gap: 12px !important;
+  width: 100% !important;
+  align-items: end !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form #edit-climb-partner-row,
+body.is-mobile-screen #detail-modal .edit-form #edit-climb-partner-row.is-alpine,
+body.is-mobile-screen #detail-modal .edit-form #edit-climb-partner-row.is-alpine.hide-total-length,
+body.is-mobile-screen #detail-modal .edit-form #edit-climb-partner-row:has(#edit-climb-pitches-group.visible),
+body.is-mobile-screen #detail-modal .edit-form #edit-climb-partner-row:has(#edit-climb-pitches-group.visible):has(#edit-climb-total-length-group[style*="none"]) {
+  column-gap: 56px !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form #edit-climb-partner-row,
+  #detail-modal .edit-form #edit-climb-partner-row.is-alpine,
+  #detail-modal .edit-form #edit-climb-partner-row.is-alpine.hide-total-length,
+  #detail-modal .edit-form #edit-climb-partner-row:has(#edit-climb-pitches-group.visible),
+  #detail-modal .edit-form #edit-climb-partner-row:has(#edit-climb-pitches-group.visible):has(#edit-climb-total-length-group[style*="none"]) {
+    column-gap: 56px !important;
+  }
+}
+
+#detail-modal .edit-form #edit-climb-partner-row #edit-climb-pitches-group,
+#detail-modal .edit-form #edit-climb-partner-row.is-alpine #edit-climb-pitches-group,
+#detail-modal .edit-form #edit-climb-partner-row #edit-climb-partner-group,
+#detail-modal .edit-form #edit-climb-partner-row.is-alpine #edit-climb-partner-group,
+#detail-modal .edit-form #edit-climb-date-location-row #edit-climb-total-length-group {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  grid-column: auto !important;
+  align-items: stretch !important;
+}
+
+#detail-modal .edit-form #edit-climb-pitches-group .form-label {
+  text-align: left !important;
+}
+
+#detail-modal .edit-form #edit-climb-partner-row #edit-climb-partner-group input {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+#detail-modal .edit-form #edit-climb-total-length-group .alpine-total-len-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.16s ease !important;
+  cursor: text;
+}
+
+#detail-modal .edit-form #edit-climb-total-length-group .alpine-total-len-wrap:focus-within {
+  background: #1e293b !important;
+}
+
+body.light-theme #detail-modal .edit-form #edit-climb-total-length-group .alpine-total-len-wrap:focus-within {
+  background: #f0f4f8 !important;
+}
+
+#detail-modal .edit-form #edit-climb-total-length-group #edit-climb-total-length {
+  font-variant-numeric: tabular-nums !important;
+  flex: 0 1 auto !important;
+  width: var(--adv-ch, 2.2ch) !important;
+  min-width: 1.6ch !important;
+  max-width: calc(100% - 24px) !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+#detail-modal .edit-form #edit-climb-total-length-group .pitch-len-unit {
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  margin-left: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--text-muted, #94a3b8) !important;
+}
+
+#detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 2px !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  box-sizing: border-box !important;
+  transition: background-color 0.16s ease !important;
+}
+
+#detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper:focus-within,
+#detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper:active {
+  background: #1e293b !important;
+}
+
+body.light-theme #detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper:focus-within,
+body.light-theme #detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper:active {
+  background: #f0f4f8 !important;
+}
+
+#detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper .filter-step-btn {
+  width: 22px !important;
+  min-width: 22px !important;
+  max-width: 22px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  background: transparent !important;
+  border: none !important;
+  flex-shrink: 0 !important;
+}
+
+#detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper .alpine-pitch-count-input {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not(.alpine-pitch-grade-input):not(.alpine-pitch-aid-input):not(.alpine-pitch-count-input):not([type="date"]),
+.edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not(.alpine-pitch-grade-input):not(.alpine-pitch-aid-input):not(.alpine-pitch-count-input):not([type="date"]),
 #detail-modal .edit-form .select-box,
 .edit-form .select-box {
   border-radius: 10px !important;

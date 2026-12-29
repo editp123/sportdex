@@ -16089,8 +16089,9 @@ async function sanitizeLocalDatabaseImages() {
     indexEntryPhotos([...touren, ...klettern, ...trash]);
     const isResolvedValidImg = (img) => {
       if (!isValidImgItem(img)) return false;
+      // refId-Verknüpfungen niemals vorschnell löschen, falls die Quell-Tour auf einem anderen Gerät noch synchronisiert
       if (typeof img === 'object' && img !== null && img.refId) {
-        return photoPoolMap.has(String(img.refId)) && isValidImgSrcString(photoPoolMap.get(String(img.refId)));
+        return typeof img.refId === 'string' && img.refId.trim().length > 2;
       }
       return true;
     };
@@ -18031,6 +18032,28 @@ function mergeActivityArrays(localItems, cloudItems, trashItems) {
         ? { ...existing, ...localItem, id: existing.id }
         : { ...localItem, ...existing };
 
+      // Kanonische { id, url }-Fotoobjekte bewahren, damit refId-Verknüpfungen auf anderen Geräten niemals verloren gehen
+      const loserImages = (localTime >= cloudTime ? existing.images : localItem.images);
+      if (Array.isArray(merged.images) && Array.isArray(loserImages)) {
+        const canonicalByUrl = new Map();
+        loserImages.forEach(img => {
+          if (typeof img === 'object' && img !== null && img.id && img.url) {
+            canonicalByUrl.set(String(img.url), String(img.id));
+          }
+        });
+        if (canonicalByUrl.size > 0) {
+          merged.images = merged.images.map(img => {
+            if (typeof img === 'string' && canonicalByUrl.has(img)) {
+              return { id: canonicalByUrl.get(img), url: img };
+            }
+            if (typeof img === 'object' && img !== null && !img.id && !img.refId && img.url && canonicalByUrl.has(String(img.url))) {
+              return img.title ? { id: canonicalByUrl.get(String(img.url)), url: img.url, title: img.title } : { id: canonicalByUrl.get(String(img.url)), url: img.url };
+            }
+            return img;
+          });
+        }
+      }
+
       if (existing.subBegehung && !merged.subBegehung) merged.subBegehung = existing.subBegehung;
       if (localItem.subBegehung && !merged.subBegehung) merged.subBegehung = localItem.subBegehung;
 
@@ -18675,7 +18698,13 @@ async function performCloudPull(showFeedback = false, forceFullPull = false) {
           images: (c.images || []).filter(isValidImgItem)
         }));
         const mergedKlettern = mergeActivityArrays(localKlettern, cleanCloudKlettern, mergedTrash);
-        if (mergedKlettern.length !== cleanCloudKlettern.length) {
+        const kletternChanged = mergedKlettern.length !== cleanCloudKlettern.length || mergedKlettern.some(m => {
+          const c = cleanCloudKlettern.find(x => String(x.id) === String(m.id));
+          if (!c) return true;
+          return Number(m.updatedAt || 0) > Number(c.updatedAt || 0) ||
+            (m.images || []).some(img => typeof img === 'object' && img !== null && img.id && !(c.images || []).some(ci => typeof ci === 'object' && ci !== null && String(ci.id) === String(img.id)));
+        });
+        if (kletternChanged) {
           needsPushBack = true;
           markStoreDirty("klettern");
         }
@@ -18689,7 +18718,13 @@ async function performCloudPull(showFeedback = false, forceFullPull = false) {
           images: (t.images || []).filter(isValidImgItem)
         }));
         const mergedTouren = mergeActivityArrays(localTouren, cleanCloudTouren, mergedTrash).map(compactTourData);
-        if (mergedTouren.length !== cleanCloudTouren.length) {
+        const tourenChanged = mergedTouren.length !== cleanCloudTouren.length || mergedTouren.some(m => {
+          const c = cleanCloudTouren.find(x => String(x.id) === String(m.id));
+          if (!c) return true;
+          return Number(m.updatedAt || 0) > Number(c.updatedAt || 0) ||
+            (m.images || []).some(img => typeof img === 'object' && img !== null && img.id && !(c.images || []).some(ci => typeof ci === 'object' && ci !== null && String(ci.id) === String(img.id)));
+        });
+        if (tourenChanged) {
           needsPushBack = true;
           markStoreDirty("touren");
         }
@@ -22949,10 +22984,13 @@ async function ensureCanonicalPhotoOnSource(sourceType, sourceId, imgIdx) {
   entry.images[imgIdx] = title
     ? { id: newPhotoId, url: src, title }
     : { id: newPhotoId, url: src };
+  entry.updatedAt = Date.now();
   photoPoolMap.set(newPhotoId, src);
 
   const payload = storeName === 'touren' ? compactTourData(entry) : entry;
   await dbPut(storeName, payload);
+  if (typeof markStoreDirty === 'function') markStoreDirty(storeName);
+  if (typeof triggerBackgroundCloudSync === 'function') triggerBackgroundCloudSync();
 
   return {
     refItem: title ? { refId: newPhotoId, title } : { refId: newPhotoId },
@@ -23228,6 +23266,9 @@ window.applySameDayPhotoSelection = async function() {
   }
 
   renderImagePreviews(targetContainerId, targetList);
+  if (targetContainerId === 'edit-photo-preview' && typeof window.refreshEditFormDirtyState === 'function') {
+    window.refreshEditFormDirtyState();
+  }
   closeSameDayPhotoGallery();
 
   if (addedCount > 0) {
@@ -31249,22 +31290,30 @@ function setupEditForm(item, type) {
         </div>
       </div>
 
-      <!-- Zeile 3: Ort & Partner nebeneinander (wie Ausgangspunkt | Gebirgsgruppe) -->
-      <div class="${isAlpin ? '' : 'grid-2'}" id="edit-climb-date-location-row">
+      <!-- Zeile 3: Bei Alpin Ort | Gesamtlänge, sonst Ort | Partner -->
+      <div class="grid-2" id="edit-climb-date-location-row">
         <div class="form-group" id="edit-climb-location-group">
           <label class="form-label">Ort</label>
           <input type="text" id="edit-location" class="input-box" placeholder="Ort..." list="suggest-climb-location" value="${escapeHtml(item.location || '')}">
         </div>
-        ${!isAlpin ? `
+        ${isAlpin ? `
+        <div class="form-group conditional-group visible" id="edit-climb-total-length-group">
+          <label class="form-label">Gesamtlänge</label>
+          <div class="alpine-pitch-len-wrap alpine-total-len-wrap" onclick="this.querySelector('#edit-climb-total-length')?.focus()">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="edit-climb-total-length" class="input-box pitch-input-len" placeholder="-" maxlength="4" value="${item.totalLength !== null && item.totalLength !== undefined ? item.totalLength : (item.length !== null && item.length !== undefined ? item.length : '')}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4); this.style.setProperty('--adv-ch', Math.max(1.6, ((this.value || '-').length + 0.55)) + 'ch')">
+            <span class="pitch-len-unit">m</span>
+          </div>
+        </div>
+        ` : `
         <div class="form-group" id="edit-climb-partner-group">
           <label class="form-label">Partner</label>
           <input type="text" id="edit-partner" class="input-box" placeholder="Partner..." list="suggest-climb-partner" value="${escapeHtml(item.partner || 'Alleine')}">
         </div>
-        ` : ''}
+        `}
       </div>
 
-      <!-- Zeile 3: Bei Alpinklettern: Seillängen (links) | Gesamtlänge (Mitte) | Partner (rechts) -->
-      <div class="grid-3 ${isAlpin ? 'is-alpine' : ''}" id="edit-climb-partner-row" style="${isAlpin ? '' : 'display: none;'}">
+      <!-- Zeile 4: Bei Alpinklettern: Anzahl der Seillängen | Partner -->
+      <div class="grid-2 ${isAlpin ? 'is-alpine' : ''}" id="edit-climb-partner-row" style="${isAlpin ? '' : 'display: none;'}">
         <div class="form-group conditional-group ${isAlpin ? 'visible' : ''}" id="edit-climb-pitches-group">
           <label class="form-label">Anzahl der Seillängen</label>
           <div class="edit-stepper-row pitch-lead-stepper pitch-count-stepper">
@@ -31277,19 +31326,20 @@ function setupEditForm(item, type) {
             </button>
           </div>
         </div>
-        <div class="form-group conditional-group ${isAlpin ? 'visible' : ''}" id="edit-climb-total-length-group">
+        ${!isAlpin ? `
+        <div class="form-group conditional-group" id="edit-climb-total-length-group" style="display: none;">
           <label class="form-label">Gesamtlänge</label>
           <div class="alpine-pitch-len-wrap alpine-total-len-wrap" onclick="this.querySelector('#edit-climb-total-length')?.focus()">
-            <input type="text" inputmode="numeric" pattern="[0-9]*" id="edit-climb-total-length" class="input-box pitch-input-len" placeholder="-" maxlength="4" value="${item.totalLength !== null && item.totalLength !== undefined ? item.totalLength : (item.length !== null && item.length !== undefined ? item.length : '')}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="edit-climb-total-length" class="input-box pitch-input-len" placeholder="-" maxlength="4" value="${item.totalLength !== null && item.totalLength !== undefined ? item.totalLength : (item.length !== null && item.length !== undefined ? item.length : '')}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4); this.style.setProperty('--adv-ch', Math.max(1.6, ((this.value || '-').length + 0.55)) + 'ch')">
             <span class="pitch-len-unit">m</span>
           </div>
         </div>
-        ${isAlpin ? `
+        ` : `
         <div class="form-group" id="edit-climb-partner-group">
           <label class="form-label">Partner</label>
           <input type="text" id="edit-partner" class="input-box" placeholder="Partner..." list="suggest-climb-partner" value="${escapeHtml(item.partner || 'Alleine')}">
         </div>
-        ` : ''}
+        `}
       </div>
 
       <!-- Zeile: Schwierigkeits-Slider mit kompaktem Skala-Stepper links gegenüber vom Grad -->
@@ -31739,29 +31789,36 @@ function setupEditForm(item, type) {
       const dateRow = document.getElementById('edit-climb-date-location-row');
 
       if (isAlpineNow) {
+        if (dateRow && totalLenGroup && totalLenGroup.parentElement !== dateRow) {
+          dateRow.appendChild(totalLenGroup);
+        }
         if (partnerRow && partnerGroup && partnerGroup.parentElement !== partnerRow) {
           partnerRow.appendChild(partnerGroup);
         }
-        if (dateRow) {
-          dateRow.classList.remove('grid-3');
-          dateRow.classList.add('grid-2');
-        }
         if (partnerRow) {
           partnerRow.style.display = '';
-          partnerRow.classList.add('is-alpine');
+          partnerRow.classList.remove('grid-3');
+          partnerRow.classList.add('grid-2', 'is-alpine');
         }
         if (pitchesGroup) {
           pitchesGroup.classList.add('visible');
         }
+        const hasData = hasAlpinePitchData(true);
         if (totalLenGroup) {
           totalLenGroup.classList.add('visible');
-          const hasData = hasAlpinePitchData(true);
           totalLenGroup.style.display = hasData ? 'none' : '';
-          if (partnerRow) partnerRow.classList.toggle('hide-total-length', hasData);
         }
+        if (dateRow) {
+          dateRow.classList.remove('grid-3');
+          dateRow.classList.toggle('grid-2', !hasData);
+        }
+        if (partnerRow) partnerRow.classList.toggle('hide-total-length', hasData);
       } else {
         if (dateRow && partnerGroup && partnerGroup.parentElement !== dateRow) {
           dateRow.appendChild(partnerGroup);
+        }
+        if (partnerRow && totalLenGroup && totalLenGroup.parentElement !== partnerRow) {
+          partnerRow.appendChild(totalLenGroup);
         }
         if (dateRow) {
           dateRow.classList.remove('grid-3');
@@ -31770,6 +31827,10 @@ function setupEditForm(item, type) {
         if (partnerRow) {
           partnerRow.style.display = 'none';
           partnerRow.classList.remove('is-alpine');
+        }
+        if (totalLenGroup) {
+          totalLenGroup.classList.remove('visible');
+          totalLenGroup.style.display = 'none';
         }
         if (pitchesGroup) {
           pitchesGroup.classList.remove('visible');
