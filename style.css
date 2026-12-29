@@ -20182,7 +20182,7 @@ body.light-theme .adv-reset-btn {
   line-height: 1.15 !important;
 }
 
-/* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, zentrierte Werte wie „Erweiterte Daten" */
+/* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, linksbündig & vertikal zentriert */
 #detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
 .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
 #detail-modal .edit-form .select-box,
@@ -20196,7 +20196,7 @@ body.light-theme .adv-reset-btn {
   height: 34px !important;
   min-height: 34px !important;
   line-height: 30px !important;
-  text-align: center !important;
+  text-align: left !important;
   border: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -20208,11 +20208,12 @@ body.light-theme .adv-reset-btn {
 #detail-modal .edit-form .textarea-box,
 .edit-form .textarea-box {
   border-radius: 10px !important;
-  padding: 7px 10px !important;
+  padding: 6px 10px !important;
   margin-left: 0 !important;
   margin-right: 0 !important;
   width: 100% !important;
   max-width: 100% !important;
+  text-align: left !important;
   border: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -20221,12 +20222,23 @@ body.light-theme .adv-reset-btn {
   transition: background-color 0.16s ease !important;
 }
 
-/* Kompaktes Datum mit Kalender-Icon direkt neben dem Text — gleiche Boxgröße & Zentrierung wie andere Felder */
+#detail-modal .edit-form .textarea-box.edit-auto-textarea,
+.edit-form .textarea-box.edit-auto-textarea {
+  resize: none !important;
+  overflow-y: hidden;
+  height: var(--ta-h, 34px) !important;
+  min-height: 34px !important;
+  max-height: 180px !important;
+  line-height: 22px !important;
+  padding: 6px 10px !important;
+}
+
+/* Kompaktes Datum mit Kalender-Icon direkt neben dem Text — gleiche Boxgröße, linksbündig & vertikal zentriert */
 .edit-date-tight-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   height: 34px;
@@ -20282,6 +20294,22 @@ body.light-theme .edit-date-display {
   color: #0ea5e9;
   cursor: pointer;
   flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.edit-date-tight-wrap:hover .edit-date-icon-btn,
+.edit-date-icon-btn:hover {
+  background-color: rgba(14, 165, 233, 0.18) !important;
+  border-color: rgba(14, 165, 233, 0.5) !important;
+  animation: calendarHoverPop 0.35s ease forwards;
+}
+
+.edit-date-tight-wrap:active .edit-date-icon-btn,
+.edit-date-icon-btn:active {
+  transform: scale(0.95) translateY(0) !important;
+  animation: none !important;
+  background-color: rgba(14, 165, 233, 0.24) !important;
+  border-color: rgba(14, 165, 233, 0.55) !important;
 }
 
 .edit-date-icon-btn svg,

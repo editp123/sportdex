@@ -31432,7 +31432,7 @@ function setupEditForm(item, type) {
       <!-- Bemerkungen -->
       <div class="form-group">
         <label class="form-label">Bemerkungen</label>
-        <textarea id="edit-tour-bemerkungen" class="textarea-box" rows="3" placeholder="Bemerkungen..." style="resize: none; overflow-y: auto; max-height: 95px;">${escapeHtml(item.bemerkungen || '')}</textarea>
+        <textarea id="edit-tour-bemerkungen" class="textarea-box edit-auto-textarea" rows="1" placeholder="Bemerkungen...">${escapeHtml(item.bemerkungen || '')}</textarea>
       </div>
 
       <!-- Ausklappbarer Bereich: Erweitert bearbeiten -->
@@ -31717,6 +31717,21 @@ function setupEditForm(item, type) {
 
     // Aktiver „Änderungen speichern"-Zustand: erst bei tatsächlichen Änderungen farbig aktiv
     bindEditFormDirtyState(editForm);
+
+    // Bemerkungen: leer nur 1 Zeile hoch, wächst dynamisch nach unten mit dem Text
+    const tourRemarksEl = document.getElementById('edit-tour-bemerkungen');
+    if (tourRemarksEl) {
+      const syncRemarksHeight = () => {
+        tourRemarksEl.style.setProperty('--ta-h', '34px');
+        const maxH = 180;
+        const nextH = Math.min(maxH, Math.max(34, tourRemarksEl.scrollHeight));
+        tourRemarksEl.style.setProperty('--ta-h', `${nextH}px`);
+        tourRemarksEl.style.overflowY = (tourRemarksEl.scrollHeight > maxH) ? 'auto' : 'hidden';
+      };
+      tourRemarksEl.addEventListener('input', syncRemarksHeight);
+      syncRemarksHeight();
+      setTimeout(syncRemarksHeight, 0);
+    }
 
     const updateSportStepperUI = (idx) => {
       currentSportIdx = (idx + TOUR_EDIT_SPORTS.length) % TOUR_EDIT_SPORTS.length;
