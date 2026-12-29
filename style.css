@@ -14037,6 +14037,66 @@ body.light-theme .cpr-card:hover {
   padding: 0 !important;
 }
 
+.trim-header-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.trim-inline-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.trim-inline-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.trim-inline-legend-line {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.trim-inline-legend-item.hr {
+  color: #ef4444;
+}
+
+.trim-inline-legend-item.hr .trim-inline-legend-line {
+  background: #ef4444;
+}
+
+.trim-inline-legend-item.speed {
+  color: #f97316;
+}
+
+.trim-inline-legend-item.speed .trim-inline-legend-line {
+  background: #f97316;
+}
+
+body.is-mobile-screen .trim-inline-legend-item {
+  font-size: 10.5px;
+}
+
+@media (max-width: 768px) {
+  .trim-inline-legend-item {
+    font-size: 10.5px;
+  }
+}
+
 .edit-trim-legend {
   display: flex;
   align-items: center;

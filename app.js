@@ -31383,7 +31383,15 @@ function setupEditForm(item, type) {
       ${hasTrim ? `
       <!-- Track Trimmer (über Fotos verwalten) -->
       <div class="edit-trim-card" id="edit-trim-card">
-        <label class="form-label" style="margin-bottom: 8px;">Track zuschneiden</label>
+        <div class="trim-header-legend-row">
+          <label class="form-label" style="margin-bottom: 0;">Track zuschneiden</label>
+          ${(hasTrimHr || hasTrimSpeed) ? `
+          <div class="trim-inline-legend" aria-hidden="true">
+            ${hasTrimHr ? `<span class="trim-inline-legend-item hr"><span class="trim-inline-legend-line"></span>Puls</span>` : ''}
+            ${hasTrimSpeed ? `<span class="trim-inline-legend-item speed"><span class="trim-inline-legend-line"></span>Tempo</span>` : ''}
+          </div>
+          ` : ''}
+        </div>
 
         <!-- Chart with Elevation, Speed and Heart Rate -->
         <div class="edit-trim-chart-container">
