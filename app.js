@@ -22043,6 +22043,43 @@ function _syncEditPhotosAfterMutation(containerId, list) {
   }
 }
 
+function bindEditPhotoStripSnap(container) {
+  if (!container || container._snapBound) return;
+  container._snapBound = true;
+  let snapTimer = null;
+  const snapToNearest = () => {
+    if (!container.isConnected) return;
+    if (document.body.classList.contains('is-mobile-screen') || document.body.classList.contains('is-ipad-screen')) return;
+    const maxScroll = container.scrollWidth - container.clientWidth;
+    if (maxScroll <= 2) return;
+    const firstTile = container.querySelector('.edit-photo-strip-tile');
+    if (!firstTile) return;
+    const step = firstTile.getBoundingClientRect().width + 10;
+    if (step <= 0) return;
+    const cur = container.scrollLeft;
+    if (cur >= maxScroll - 4) return;
+    const target = Math.min(maxScroll, Math.max(0, Math.round(cur / step) * step));
+    if (Math.abs(target - cur) > 1) {
+      container.scrollTo({ left: target, behavior: 'smooth' });
+    }
+  };
+  if (typeof container.addEventListener === 'function') {
+    container.addEventListener('scroll', () => {
+      if (typeof window.closeAllPhotoMenus === 'function') window.closeAllPhotoMenus();
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(snapToNearest, 140);
+    }, { passive: true });
+    container.addEventListener('scrollend', () => {
+      clearTimeout(snapTimer);
+      snapToNearest();
+    }, { passive: true });
+    container.addEventListener('mouseup', () => {
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(snapToNearest, 80);
+    }, { passive: true });
+  }
+}
+
 function renderEditPhotoCompactStrip(container, validList) {
   const section = document.getElementById('edit-photos-section');
   const label = document.getElementById('edit-photos-label');
@@ -22066,11 +22103,18 @@ function renderEditPhotoCompactStrip(container, validList) {
     const isTitle = (idx === 0);
     const src = getImgSrc(item);
     const title = getImgTitle(item);
-    const tile = document.createElement('button');
-    tile.type = 'button';
+    const tile = document.createElement('div');
     tile.className = `edit-photo-strip-tile ${isTitle ? 'is-title-image' : ''}`;
-    if (typeof tile.setAttribute === 'function') tile.setAttribute('aria-label', title ? `${title} verwalten` : `Foto ${idx + 1} verwalten`);
-    if (typeof tile.addEventListener === 'function') tile.addEventListener('click', () => openPhotoGalleryManager('edit-photo-preview', idx));
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'edit-photo-strip-img-wrap';
+    if (typeof imgWrap.setAttribute === 'function') imgWrap.setAttribute('title', title ? `${title} (Klicken zum Vergrößern)` : 'Klicken zum Vergrößern');
+    if (typeof imgWrap.addEventListener === 'function') {
+      imgWrap.addEventListener('click', () => {
+        if (typeof closeAllPhotoMenus === 'function') closeAllPhotoMenus();
+        if (typeof openLightbox === 'function') openLightbox(idx, editImages);
+      });
+    }
 
     const img = document.createElement('img');
     img.className = 'edit-photo-strip-img';
@@ -22079,7 +22123,8 @@ function renderEditPhotoCompactStrip(container, validList) {
     img.alt = title || `Foto ${idx + 1}`;
     if (img.dataset) img.dataset.fullSrc = src;
     applyFastPhotoThumb(img, src);
-    tile.appendChild(img);
+    imgWrap.appendChild(img);
+    tile.appendChild(imgWrap);
 
     if (isTitle) {
       const badge = document.createElement('span');
@@ -22088,20 +22133,85 @@ function renderEditPhotoCompactStrip(container, validList) {
       badge.innerHTML = '<i data-lucide="star"></i>';
       tile.appendChild(badge);
     }
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'photo-menu-btn edit-strip-menu-btn';
+    if (typeof menuBtn.setAttribute === 'function') {
+      menuBtn.setAttribute('title', 'Optionen');
+      menuBtn.setAttribute('aria-label', `Optionen für Foto ${idx + 1}`);
+    }
+    menuBtn.innerHTML = '<i data-lucide="more-horizontal" style="width: 15px; height: 15px;"></i>';
+    if (typeof menuBtn.addEventListener === 'function') {
+      menuBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        window.toggleEditStripPhotoMenu(menuBtn, 'edit-photo-preview', idx, validList.length);
+      });
+    }
+    tile.appendChild(menuBtn);
+
     target.appendChild(tile);
   });
 
-  const addTile = document.createElement('button');
-  addTile.type = 'button';
-  addTile.className = 'edit-photo-strip-add-tile';
-  addTile.title = 'Weitere Fotos hinzufügen';
-  if (typeof addTile.setAttribute === 'function') addTile.setAttribute('aria-label', 'Weitere Fotos hinzufügen');
-  if (typeof addTile.addEventListener === 'function') addTile.addEventListener('click', () => document.getElementById('edit-photo-input')?.click());
-  addTile.innerHTML = '<i data-lucide="plus" style="width: 20px; height: 20px;"></i><span>Mehr</span>';
-  target.appendChild(addTile);
-
   if (target !== container) container.appendChild(target);
+  bindEditPhotoStripSnap(container);
 }
+
+window.toggleEditStripPhotoMenu = function(btnEl, containerId, idx, totalLen) {
+  const existing = document.getElementById('floating-edit-photo-menu');
+  const sameTrigger = existing && existing._triggerBtn === btnEl;
+  if (typeof window.closeAllPhotoMenus === 'function') window.closeAllPhotoMenus();
+  if (sameTrigger || !btnEl) return;
+
+  const isTitle = (idx === 0);
+  const menu = document.createElement('div');
+  menu.id = 'floating-edit-photo-menu';
+  menu.className = 'photo-context-menu active floating-photo-context-menu';
+  menu._triggerBtn = btnEl;
+  menu.innerHTML = `
+    <button type="button" class="photo-menu-item" onclick="openPhotoTitleModal('${containerId}', ${idx}); closeAllPhotoMenus();">
+      <i data-lucide="edit-3"></i> Bearbeiten
+    </button>
+    ${idx > 0 ? `
+      <button type="button" class="photo-menu-item" onclick="moveImage('${containerId}', ${idx}, -1); closeAllPhotoMenus();">
+        <i data-lucide="chevron-up"></i> Nach vorne verschieben
+      </button>
+    ` : ''}
+    ${idx < totalLen - 1 ? `
+      <button type="button" class="photo-menu-item" onclick="moveImage('${containerId}', ${idx}, 1); closeAllPhotoMenus();">
+        <i data-lucide="chevron-down"></i> Nach hinten verschieben
+      </button>
+    ` : ''}
+    ${!isTitle ? `
+      <button type="button" class="photo-menu-item" onclick="makeTitleImage('${containerId}', ${idx}); closeAllPhotoMenus();">
+        <i data-lucide="star"></i> Titelbildauswahl
+      </button>
+    ` : ''}
+    <button type="button" class="photo-menu-item" onclick="rotatePhotoInList('${containerId}', ${idx}); closeAllPhotoMenus();">
+      <i data-lucide="rotate-cw"></i> Nach rechts drehen
+    </button>
+    <button type="button" class="photo-menu-item danger" onclick="removeImage('${containerId}', ${idx}); closeAllPhotoMenus();">
+      <i data-lucide="trash-2"></i> Löschen
+    </button>
+  `;
+  menu.addEventListener('click', (ev) => ev.stopPropagation());
+  document.body.appendChild(menu);
+  if (typeof refreshIcons === 'function') refreshIcons();
+
+  const btnRect = btnEl.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const pad = 8;
+  let left = btnRect.right - menuRect.width;
+  if (left < pad) left = btnRect.left;
+  if (left + menuRect.width > window.innerWidth - pad) left = window.innerWidth - menuRect.width - pad;
+  let top = btnRect.bottom + 6;
+  if (top + menuRect.height > window.innerHeight - pad) {
+    top = Math.max(pad, btnRect.top - menuRect.height - 6);
+  }
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.right = 'auto';
+};
 
 window.openPhotoGalleryManager = function(containerId = 'edit-photo-preview', activeIdx = null) {
   const modal = document.getElementById('photo-gallery-manager-modal');
@@ -22514,6 +22624,8 @@ window.togglePhotoMenu = function(containerId, idx) {
 window.closeAllPhotoMenus = function() {
   document.querySelectorAll('.photo-context-menu').forEach(m => m.classList.remove('active'));
   document.querySelectorAll('.photo-manager-card.menu-open').forEach(c => c.classList.remove('menu-open'));
+  const floating = document.getElementById('floating-edit-photo-menu');
+  if (floating && floating.parentNode) floating.parentNode.removeChild(floating);
 };
 
 document.addEventListener('click', () => {
@@ -22550,6 +22662,7 @@ window.moveImage = function(containerId, idx, direction) {
     currentModalItem.images = [...editImages];
   }
   renderImagePreviews(containerId, list);
+  if (containerId === 'edit-photo-preview' && typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
 };
 
 window.makeTitleImage = function(containerId, idx) {
@@ -31194,7 +31307,6 @@ function setupEditForm(item, type) {
           <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
           <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
             <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
-            <button type="button" class="edit-photos-action-link is-primary" onclick="openPhotoGalleryManager('edit-photo-preview')">Alle <span aria-hidden="true">›</span></button>
           </div>
         </div>
         <div class="photo-actions-row">
@@ -32030,7 +32142,6 @@ function setupEditForm(item, type) {
           <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
           <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
             <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
-            <button type="button" class="edit-photos-action-link is-primary" onclick="openPhotoGalleryManager('edit-photo-preview')">Alle <span aria-hidden="true">›</span></button>
           </div>
         </div>
         <div class="photo-actions-row">
