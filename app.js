@@ -16265,7 +16265,26 @@ function setProfileEditMode(isEditing) {
   const cancelProfileBtn = document.getElementById('btn-cancel-profile-metrics');
   if (editProfileBtn) editProfileBtn.style.display = isEditing ? 'none' : 'inline-flex';
   if (cancelProfileBtn) cancelProfileBtn.style.display = isEditing ? 'inline-flex' : 'none';
-  if (saveProfileBtn) saveProfileBtn.style.display = isEditing ? 'inline-flex' : 'none';
+  if (saveProfileBtn) {
+    saveProfileBtn.style.display = isEditing ? 'inline-flex' : 'none';
+    saveProfileBtn.classList.remove('is-dirty');
+  }
+  if (isEditing) {
+    const profileFields = [usernameEl, genderEl, birthdateEl, heightEl, weightEl].filter(Boolean);
+    const snap = () => profileFields.map(el => `${el.id}=${el.value ?? ''}`).join('\x1f') + `\x1f__av=${typeof pendingCustomAvatarData !== 'undefined' && pendingCustomAvatarData ? '1' : '0'}`;
+    window._profileInitialSnap = snap();
+    window.refreshProfileSaveDirtyState = () => {
+      const btn = document.getElementById('btn-save-profile-metrics');
+      if (btn) btn.classList.toggle('is-dirty', snap() !== window._profileInitialSnap);
+    };
+    profileFields.forEach(el => {
+      if (el.dataset && !el.dataset.profileDirtyBound) {
+        el.addEventListener('input', () => window.refreshProfileSaveDirtyState && window.refreshProfileSaveDirtyState());
+        el.addEventListener('change', () => window.refreshProfileSaveDirtyState && window.refreshProfileSaveDirtyState());
+        el.dataset.profileDirtyBound = '1';
+      }
+    });
+  }
   refreshIcons();
 }
 
@@ -17071,7 +17090,25 @@ function setPreferencesEditMode(isEditing) {
 
   if (editBtn) editBtn.style.display = isEditing ? "none" : "inline-flex";
   if (cancelBtn) cancelBtn.style.display = isEditing ? "inline-flex" : "none";
-  if (saveBtn) saveBtn.style.display = isEditing ? "inline-flex" : "none";
+  if (saveBtn) {
+    saveBtn.style.display = isEditing ? "inline-flex" : "none";
+    saveBtn.classList.remove("is-dirty");
+  }
+  if (isEditing) {
+    const prefFields = [themeSelect, unitSelect, climbingSelect, boulderSelect].filter(Boolean);
+    const snap = () => prefFields.map(el => `${el.id}=${el.value ?? ''}`).join('\x1f');
+    window._prefInitialSnap = snap();
+    window.refreshPreferencesSaveDirtyState = () => {
+      const btn = document.getElementById("btn-save-preferences");
+      if (btn) btn.classList.toggle("is-dirty", snap() !== window._prefInitialSnap);
+    };
+    prefFields.forEach(el => {
+      if (el.dataset && !el.dataset.prefDirtyBound) {
+        el.addEventListener("change", () => window.refreshPreferencesSaveDirtyState && window.refreshPreferencesSaveDirtyState());
+        el.dataset.prefDirtyBound = "1";
+      }
+    });
+  }
   refreshIcons();
 }
 
@@ -21877,11 +21914,23 @@ window.openPhotoTitleModal = function(containerId, idx) {
 
   const previewEl = document.getElementById('photo-title-modal-preview');
   const inputEl = document.getElementById('photo-title-input');
+  const saveBtn = document.getElementById('btn-save-photo-title');
   const modalEl = document.getElementById('photo-title-modal');
 
   if (previewEl) previewEl.src = src;
+  if (saveBtn) saveBtn.classList.remove('is-dirty');
   if (inputEl) {
     inputEl.value = title;
+    inputEl._initialTitle = String(title || '');
+    const syncDirty = () => {
+      const b = document.getElementById('btn-save-photo-title');
+      if (b) b.classList.toggle('is-dirty', inputEl.value !== inputEl._initialTitle);
+    };
+    if (inputEl.dataset && !inputEl.dataset.dirtyBound) {
+      inputEl.addEventListener('input', syncDirty);
+      inputEl.dataset.dirtyBound = '1';
+    }
+    syncDirty();
     setTimeout(() => {
       inputEl.focus();
       if (typeof inputEl.select === 'function') inputEl.select();
@@ -22111,9 +22160,12 @@ function renderEditPhotoCompactStrip(container, validList) {
   if (label) label.textContent = `Fotos (${validList.length})`;
   if (headerActions) headerActions.style.display = 'inline-flex';
   const sameDayHeaderLink = document.getElementById('edit-photos-same-day-link');
+  const sameDayHeaderSep = document.getElementById('edit-photos-same-day-sep');
   const origSameDayBtn = document.getElementById('btn-same-day-photos-edit-photo-preview');
   if (sameDayHeaderLink && origSameDayBtn) {
-    sameDayHeaderLink.style.display = (origSameDayBtn.style.display && origSameDayBtn.style.display !== 'none') ? 'inline-flex' : 'none';
+    const showSame = (origSameDayBtn.style.display && origSameDayBtn.style.display !== 'none');
+    sameDayHeaderLink.style.display = showSame ? 'inline-flex' : 'none';
+    if (sameDayHeaderSep) sameDayHeaderSep.style.display = showSame ? 'inline' : 'none';
   }
   container.className = 'image-preview-strip edit-photo-strip';
 
@@ -22957,9 +23009,11 @@ async function updateSameDayPhotoTriggerState(containerId) {
 
   const dateKey = getPhotoPickerContextDate(containerId);
   const sameDayHeaderLink = (containerId === 'edit-photo-preview') ? document.getElementById('edit-photos-same-day-link') : null;
+  const sameDayHeaderSep = (containerId === 'edit-photo-preview') ? document.getElementById('edit-photos-same-day-sep') : null;
   if (!dateKey) {
     btn.style.display = 'none';
     if (sameDayHeaderLink) sameDayHeaderLink.style.display = 'none';
+    if (sameDayHeaderSep) sameDayHeaderSep.style.display = 'none';
     if (row) row.classList.remove('has-same-day-photos');
     return;
   }
@@ -22973,10 +23027,12 @@ async function updateSameDayPhotoTriggerState(containerId) {
   if (totalCount > 0) {
     btn.style.display = 'flex';
     if (sameDayHeaderLink) sameDayHeaderLink.style.display = 'inline-flex';
+    if (sameDayHeaderSep) sameDayHeaderSep.style.display = 'inline';
     if (row) row.classList.add('has-same-day-photos');
   } else {
     btn.style.display = 'none';
     if (sameDayHeaderLink) sameDayHeaderLink.style.display = 'none';
+    if (sameDayHeaderSep) sameDayHeaderSep.style.display = 'none';
     if (row) row.classList.remove('has-same-day-photos');
   }
 }
@@ -31326,7 +31382,8 @@ function setupEditForm(item, type) {
           <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
           <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
             <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
-            <button type="button" class="edit-photos-action-link is-primary" id="edit-photos-same-day-link" onclick="openSameDayPhotoGallery('edit-photo-preview')" style="display: none;">Tagesgalerie öffnen</button>
+            <span class="edit-photos-sep" id="edit-photos-same-day-sep" style="display: none;" aria-hidden="true">•</span>
+            <button type="button" class="edit-photos-action-link" id="edit-photos-same-day-link" onclick="openSameDayPhotoGallery('edit-photo-preview')" style="display: none;">Tagesgalerie öffnen</button>
           </div>
         </div>
         <div class="photo-actions-row">
@@ -32162,7 +32219,8 @@ function setupEditForm(item, type) {
           <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
           <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
             <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
-            <button type="button" class="edit-photos-action-link is-primary" id="edit-photos-same-day-link" onclick="openSameDayPhotoGallery('edit-photo-preview')" style="display: none;">Tagesgalerie öffnen</button>
+            <span class="edit-photos-sep" id="edit-photos-same-day-sep" style="display: none;" aria-hidden="true">•</span>
+            <button type="button" class="edit-photos-action-link" id="edit-photos-same-day-link" onclick="openSameDayPhotoGallery('edit-photo-preview')" style="display: none;">Tagesgalerie öffnen</button>
           </div>
         </div>
         <div class="photo-actions-row">

@@ -20267,10 +20267,13 @@ body.light-theme .edit-form-footer #btn-toggle-advanced-climb-edit.active {
   }
 }
 
-/* „Änderungen speichern": dezent gedimmt ohne Änderungen, aktiv in Sportdex-Blau bei Änderungen */
+/* „Änderungen speichern": dezent gedimmt ohne Änderungen, aktiv in Sportdex-Blau bei Änderungen (alle Buttons) */
 .edit-form-footer .btn-save-tour-edit,
 .edit-form-footer #btn-save-tour-edit,
-.edit-form-footer #btn-save-climb-edit {
+.edit-form-footer #btn-save-climb-edit,
+#btn-save-photo-title,
+#btn-save-profile-metrics,
+#btn-save-preferences {
   opacity: 0.52 !important;
   color: var(--text-muted, #94a3b8) !important;
   transition: color 0.18s ease, opacity 0.18s ease, transform 0.12s ease !important;
@@ -20278,20 +20281,29 @@ body.light-theme .edit-form-footer #btn-toggle-advanced-climb-edit.active {
 
 body.light-theme .edit-form-footer .btn-save-tour-edit,
 body.light-theme .edit-form-footer #btn-save-tour-edit,
-body.light-theme .edit-form-footer #btn-save-climb-edit {
+body.light-theme .edit-form-footer #btn-save-climb-edit,
+body.light-theme #btn-save-photo-title,
+body.light-theme #btn-save-profile-metrics,
+body.light-theme #btn-save-preferences {
   color: #64748b !important;
 }
 
 .edit-form-footer .btn-save-tour-edit.is-dirty,
 .edit-form-footer #btn-save-tour-edit.is-dirty,
-.edit-form-footer #btn-save-climb-edit.is-dirty {
+.edit-form-footer #btn-save-climb-edit.is-dirty,
+#btn-save-photo-title.is-dirty,
+#btn-save-profile-metrics.is-dirty,
+#btn-save-preferences.is-dirty {
   opacity: 1 !important;
   color: var(--hover-baby-blue, #0ea5e9) !important;
 }
 
 body.light-theme .edit-form-footer .btn-save-tour-edit.is-dirty,
 body.light-theme .edit-form-footer #btn-save-tour-edit.is-dirty,
-body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty {
+body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty,
+body.light-theme #btn-save-photo-title.is-dirty,
+body.light-theme #btn-save-profile-metrics.is-dirty,
+body.light-theme #btn-save-preferences.is-dirty {
   color: #0284c7 !important;
 }
 
@@ -21053,8 +21065,27 @@ body.light-theme #detail-modal .edit-form .alpine-pitches-manager .pitch-aid-ste
 .edit-photos-header-actions {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.edit-photos-sep {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-muted, #94a3b8);
+  opacity: 0.75;
+  user-select: none;
+  pointer-events: none;
+}
+
+#photo-title-modal .form-label,
+#photo-title-modal .form-group:focus-within .form-label {
+  color: var(--text-muted, #94a3b8) !important;
+}
+
+body.light-theme #photo-title-modal .form-label,
+body.light-theme #photo-title-modal .form-group:focus-within .form-label {
+  color: #64748b !important;
 }
 
 .edit-photos-action-link {
