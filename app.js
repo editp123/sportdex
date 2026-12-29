@@ -22110,6 +22110,11 @@ function renderEditPhotoCompactStrip(container, validList) {
   if (section) section.classList.add('has-photos');
   if (label) label.textContent = `Fotos (${validList.length})`;
   if (headerActions) headerActions.style.display = 'inline-flex';
+  const sameDayHeaderLink = document.getElementById('edit-photos-same-day-link');
+  const origSameDayBtn = document.getElementById('btn-same-day-photos-edit-photo-preview');
+  if (sameDayHeaderLink && origSameDayBtn) {
+    sameDayHeaderLink.style.display = (origSameDayBtn.style.display && origSameDayBtn.style.display !== 'none') ? 'inline-flex' : 'none';
+  }
   container.className = 'image-preview-strip edit-photo-strip';
 
   const target = (typeof document.createDocumentFragment === 'function') ? document.createDocumentFragment() : container;
@@ -22951,8 +22956,10 @@ async function updateSameDayPhotoTriggerState(containerId) {
   const row = btn.closest ? btn.closest('.photo-actions-row') : null;
 
   const dateKey = getPhotoPickerContextDate(containerId);
+  const sameDayHeaderLink = (containerId === 'edit-photo-preview') ? document.getElementById('edit-photos-same-day-link') : null;
   if (!dateKey) {
     btn.style.display = 'none';
+    if (sameDayHeaderLink) sameDayHeaderLink.style.display = 'none';
     if (row) row.classList.remove('has-same-day-photos');
     return;
   }
@@ -22965,9 +22972,11 @@ async function updateSameDayPhotoTriggerState(containerId) {
 
   if (totalCount > 0) {
     btn.style.display = 'flex';
+    if (sameDayHeaderLink) sameDayHeaderLink.style.display = 'inline-flex';
     if (row) row.classList.add('has-same-day-photos');
   } else {
     btn.style.display = 'none';
+    if (sameDayHeaderLink) sameDayHeaderLink.style.display = 'none';
     if (row) row.classList.remove('has-same-day-photos');
   }
 }
@@ -31317,6 +31326,7 @@ function setupEditForm(item, type) {
           <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
           <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
             <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
+            <button type="button" class="edit-photos-action-link is-primary" id="edit-photos-same-day-link" onclick="openSameDayPhotoGallery('edit-photo-preview')" style="display: none;">Tagesgalerie öffnen</button>
           </div>
         </div>
         <div class="photo-actions-row">
@@ -32152,6 +32162,7 @@ function setupEditForm(item, type) {
           <label class="form-label" id="edit-photos-label">Fotos verwalten</label>
           <div class="edit-photos-header-actions" id="edit-photos-header-actions" style="display: none;">
             <button type="button" class="edit-photos-action-link" onclick="document.getElementById('edit-photo-input')?.click()">+ Hinzufügen</button>
+            <button type="button" class="edit-photos-action-link is-primary" id="edit-photos-same-day-link" onclick="openSameDayPhotoGallery('edit-photo-preview')" style="display: none;">Tagesgalerie öffnen</button>
           </div>
         </div>
         <div class="photo-actions-row">
