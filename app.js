@@ -8953,6 +8953,59 @@ function cycleGpxHikingScale(delta) {
 }
 window.cycleGpxHikingScale = cycleGpxHikingScale;
 
+function buildGradeSliderTicksHtml(count) {
+  const n = parseInt(count, 10) || 0;
+  if (n < 2) return '';
+  let html = '';
+  for (let i = 0; i < n; i++) {
+    const pct = (i / (n - 1)) * 100;
+    html += `<span class="grade-slider-tick" style="left: ${pct}%;"></span>`;
+  }
+  return html;
+}
+
+function syncGradeSliderTicks(sliderEl, count) {
+  const wrap = sliderEl?.closest('.grade-slider-wrap');
+  if (!wrap) return;
+  let ticksEl = wrap.querySelector('.grade-slider-ticks');
+  if (!ticksEl) {
+    ticksEl = document.createElement('div');
+    ticksEl.className = 'grade-slider-ticks';
+    ticksEl.setAttribute('aria-hidden', 'true');
+    wrap.insertBefore(ticksEl, sliderEl);
+  }
+  ticksEl.innerHTML = buildGradeSliderTicksHtml(count);
+}
+
+function formatGermanTrimNum(val, decimals = 1) {
+  const num = Number(val);
+  if (!isFinite(num)) return '0';
+  return num.toFixed(decimals).replace('.', ',');
+}
+
+function buildTrimLinearXTicks(maxDist) {
+  if (!isFinite(maxDist) || maxDist <= 0) return [0];
+  const candidates = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
+  let step = 1;
+  for (const c of candidates) {
+    if (maxDist / c <= 6.2) {
+      step = c;
+      break;
+    }
+  }
+  const ticks = [0];
+  for (let v = step; v < maxDist; v += step) {
+    const rounded = Math.round(v * 10) / 10;
+    if (maxDist - rounded < step * 0.42) break;
+    ticks.push(rounded);
+  }
+  const endVal = Math.round(maxDist * 10) / 10;
+  if (endVal > 0 && ticks[ticks.length - 1] !== endVal) {
+    ticks.push(endVal);
+  }
+  return ticks;
+}
+
 function updateEditHikingUI() {
   const sportart = document.getElementById('edit-tour-sportart')?.value || 'wandern';
   const scaleInput = document.getElementById('edit-tour-hiking-scale');
@@ -9010,6 +9063,7 @@ function updateEditHikingUI() {
     sliderEl.value = String(idx);
     sliderEl.style.setProperty('--thumb-color', activeGrade.thumbColor);
     sliderEl.style.background = trackGradient;
+    syncGradeSliderTicks(sliderEl, gradeList.length);
   }
 }
 window.updateEditHikingUI = updateEditHikingUI;
@@ -29043,7 +29097,9 @@ function initElevationProfile(elevationProfile, sportart, fallbackLatLngs = null
         color: getChartTextColor(),
         callback: function(val) {
           const lbl = this.getLabelForValue(val);
-          return `${parseFloat(lbl).toFixed(1)} ${currentUnitSystem === 'imperial' ? 'mi' : 'km'}`;
+          const numStr = parseFloat(lbl).toFixed(1);
+          const fmtStr = currentUnitSystem === 'imperial' ? numStr : numStr.replace('.', ',');
+          return `${fmtStr} ${currentUnitSystem === 'imperial' ? 'mi' : 'km'}`;
         }
       }
     },
@@ -29650,7 +29706,10 @@ function initEditTourTrimmer(item) {
   const stepFwdBtn = document.getElementById('btn-trim-step-fwd');
 
   const n = rawProfile.length;
-  const labels = rawProfile.map((p, idx) => p.dist !== undefined ? `${p.dist.toFixed(1)} km` : `${idx}`);
+  const distValues = rawProfile.map((p, idx) => (p.dist !== undefined && isFinite(p.dist)) ? Number(p.dist) : idx);
+  const maxDist = distValues.length > 0 ? Math.max(...distValues) : 0;
+  const useLinearDistX = maxDist > 0;
+  const labels = rawProfile.map((p, idx) => p.dist !== undefined ? `${formatGermanTrimNum(p.dist, 1)} km` : `${idx}`);
   const eleValues = rawProfile.map(p => (p.ele !== null && !isNaN(p.ele)) ? Math.round(p.ele) : 0);
   const hrValues = rawProfile.map(p => (p.hr !== null && !isNaN(p.hr) && p.hr > 0) ? Math.round(p.hr) : null);
   const hasHr = hrValues.some(v => v !== null);
@@ -29674,22 +29733,32 @@ function initEditTourTrimmer(item) {
 
   const maxEle = eleValues.length > 0 ? Math.max(...eleValues) : 500;
   const minEle = eleValues.length > 0 ? Math.min(...eleValues) : 0;
-  const elePadding = Math.max(15, Math.round((maxEle - minEle) * 0.1));
+  const eleRange = Math.max(1, maxEle - minEle);
+  const elePadding = Math.max(15, Math.round(eleRange * 0.12));
+  const chartMinEle = Math.max(0, Math.floor((minEle - elePadding) / 10) * 10);
+  const chartMaxEle = Math.ceil((maxEle + elePadding) / 10) * 10;
+  const chartMidEle = Math.round((chartMinEle + chartMaxEle) / 2);
+
+  const toPlotData = (vals) => useLinearDistX
+    ? vals.map((y, idx) => ({ x: distValues[idx], y }))
+    : vals;
+
+  const isMobileTrim = (typeof window !== 'undefined' && window.innerWidth <= 768) || (typeof document !== 'undefined' && document.body?.classList?.contains('is-mobile-screen'));
 
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 150);
+  const grad = ctx.createLinearGradient(0, 0, 0, 160);
   grad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
   grad.addColorStop(1, 'rgba(56, 189, 248, 0.02)');
 
   const datasets = [{
     label: 'Höhe (m)',
-    data: eleValues,
+    data: toPlotData(eleValues),
     borderColor: '#38bdf8',
     backgroundColor: grad,
-    borderWidth: 2,
+    borderWidth: isMobileTrim ? 1.8 : 2.2,
     fill: true,
     pointRadius: 0,
-    tension: 0.2,
+    tension: 0.25,
     yAxisID: 'y',
     order: 3
   }];
@@ -29697,12 +29766,12 @@ function initEditTourTrimmer(item) {
   if (hasSpeed) {
     datasets.push({
       label: 'Tempo (km/h)',
-      data: speedPlot,
+      data: toPlotData(speedPlot),
       borderColor: '#f97316',
       backgroundColor: 'transparent',
-      borderWidth: 1.8,
+      borderWidth: isMobileTrim ? 1.2 : 1.7,
       pointRadius: 0,
-      tension: 0.15,
+      tension: 0.12,
       spanGaps: true,
       yAxisID: hasHr ? 'y2' : 'y1',
       order: 2
@@ -29712,27 +29781,43 @@ function initEditTourTrimmer(item) {
   if (hasHr) {
     datasets.push({
       label: 'Puls (bpm)',
-      data: hrValues,
+      data: toPlotData(hrValues),
       borderColor: '#ef4444',
       backgroundColor: 'transparent',
-      borderWidth: 2,
+      borderWidth: isMobileTrim ? 1.4 : 2.0,
       pointRadius: 0,
-      tension: 0.2,
+      tension: 0.25,
       spanGaps: true,
       yAxisID: 'y1',
       order: 1
     });
   }
 
+  const getTrimPixelX = (scales, idx) => {
+    const val = useLinearDistX ? distValues[idx] : idx;
+    return scales.x.getPixelForValue(val);
+  };
+
+  const syncTrimSliderBounds = (chart) => {
+    if (!sliderWrapper || !chart || !chart.chartArea) return;
+    const width = chart.width || canvas.clientWidth || 0;
+    if (width <= 0) return;
+    const padL = Math.max(0, Math.round(chart.chartArea.left));
+    const padR = Math.max(0, Math.round(width - chart.chartArea.right));
+    sliderWrapper.style.setProperty('--trim-pad-l', `${padL}px`);
+    sliderWrapper.style.setProperty('--trim-pad-r', `${padR}px`);
+  };
+
   const trimPlugin = {
     id: 'trimHighlightOverlay',
+    afterLayout(chart) {
+      syncTrimSliderBounds(chart);
+    },
     beforeDatasetsDraw(chart) {
       const { ctx, chartArea, scales } = chart;
       if (!scales.x || !currentEditTourTrim) return;
-      const sIdx = currentEditTourTrim.startIdx;
-      const eIdx = currentEditTourTrim.endIdx;
-      const xStart = scales.x.getPixelForValue(sIdx);
-      const xEnd = scales.x.getPixelForValue(eIdx);
+      const xStart = getTrimPixelX(scales, currentEditTourTrim.startIdx);
+      const xEnd = getTrimPixelX(scales, currentEditTourTrim.endIdx);
 
       ctx.save();
       if (xStart > chartArea.left) {
@@ -29748,24 +29833,22 @@ function initEditTourTrimmer(item) {
     afterDatasetsDraw(chart) {
       const { ctx, chartArea, scales } = chart;
       if (!scales.x || !currentEditTourTrim) return;
-      const sIdx = currentEditTourTrim.startIdx;
-      const eIdx = currentEditTourTrim.endIdx;
-      const xStart = scales.x.getPixelForValue(sIdx);
-      const xEnd = scales.x.getPixelForValue(eIdx);
+      const xStart = getTrimPixelX(scales, currentEditTourTrim.startIdx);
+      const xEnd = getTrimPixelX(scales, currentEditTourTrim.endIdx);
 
       ctx.save();
-      if (xStart >= chartArea.left && xStart <= chartArea.right) {
+      if (xStart >= chartArea.left - 1 && xStart <= chartArea.right + 1) {
         ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2;
         ctx.setLineDash([4, 3]);
         ctx.beginPath();
         ctx.moveTo(xStart, chartArea.top);
         ctx.lineTo(xStart, chartArea.bottom);
         ctx.stroke();
       }
-      if (xEnd >= chartArea.left && xEnd <= chartArea.right) {
+      if (xEnd >= chartArea.left - 1 && xEnd <= chartArea.right + 1) {
         ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2;
         ctx.setLineDash([4, 3]);
         ctx.beginPath();
         ctx.moveTo(xEnd, chartArea.top);
@@ -29776,11 +29859,40 @@ function initEditTourTrimmer(item) {
     }
   };
 
+  const xTickValues = useLinearDistX ? buildTrimLinearXTicks(maxDist) : [];
   const scales = {
-    x: {
-      grid: { color: getChartGridColor() },
+    x: useLinearDistX ? {
+      type: 'linear',
+      min: 0,
+      max: maxDist,
+      grid: { display: false },
+      border: { display: false },
+      afterBuildTicks: (axis) => {
+        axis.ticks = xTickValues.map(v => ({ value: v }));
+      },
       ticks: {
-        maxTicksLimit: 7,
+        autoSkip: false,
+        maxRotation: 0,
+        padding: 6,
+        font: { size: 9.5, family: 'Inter', weight: '600' },
+        color: getChartTextColor(),
+        callback: (v) => {
+          const num = Number(v);
+          if (!isFinite(num)) return '';
+          if (Math.abs(num) < 0.001) return '0';
+          const isInt = Math.abs(num - Math.round(num)) < 0.05;
+          const isEnd = Math.abs(num - Math.round(maxDist * 10) / 10) < 0.05;
+          if (isEnd) return `${formatGermanTrimNum(num, isInt ? 0 : 1)} km`;
+          return isInt ? String(Math.round(num)) : formatGermanTrimNum(num, 1);
+        }
+      }
+    } : {
+      grid: { display: false },
+      border: { display: false },
+      ticks: {
+        maxTicksLimit: 6,
+        maxRotation: 0,
+        padding: 6,
         font: { size: 9.5, family: 'Inter', weight: '600' },
         color: getChartTextColor()
       }
@@ -29788,13 +29900,25 @@ function initEditTourTrimmer(item) {
     y: {
       type: 'linear',
       position: 'left',
-      min: Math.max(0, Math.floor((minEle - elePadding) / 10) * 10),
-      max: Math.ceil((maxEle + elePadding) / 10) * 10,
-      grid: { color: getChartGridColor() },
+      min: chartMinEle,
+      max: chartMaxEle,
+      grid: {
+        color: getChartGridColor(),
+        lineWidth: 0.7
+      },
+      border: { display: false },
+      afterBuildTicks: (axis) => {
+        axis.ticks = [
+          { value: chartMinEle },
+          { value: chartMidEle },
+          { value: chartMaxEle }
+        ];
+      },
       ticks: {
+        padding: 6,
         font: { size: 9.5, family: 'Inter', weight: '600' },
         color: '#38bdf8',
-        callback: (v) => `${v}m`
+        callback: (v) => `${Math.round(v)} m`
       }
     }
   };
@@ -29806,10 +29930,10 @@ function initEditTourTrimmer(item) {
     scales.y1 = {
       type: 'linear',
       position: 'right',
-      min: Math.max(30, Math.floor((minH - 10) / 10) * 10),
-      max: Math.min(230, Math.ceil((maxH + 10) / 10) * 10),
-      grid: { drawOnChartArea: false },
-      ticks: { font: { size: 9.5, family: 'Inter', weight: '600' }, color: '#ef4444', callback: (v) => `${v} bpm` }
+      display: false,
+      min: Math.max(30, Math.floor((minH - 15) / 10) * 10),
+      max: Math.min(230, Math.ceil((maxH + 15) / 10) * 10),
+      grid: { drawOnChartArea: false }
     };
   }
 
@@ -29819,32 +29943,52 @@ function initEditTourTrimmer(item) {
     scales[hasHr ? 'y2' : 'y1'] = {
       type: 'linear',
       position: 'right',
-      display: !hasHr,
+      display: false,
       min: 0,
-      max: Math.ceil(maxS * 1.25),
-      grid: { drawOnChartArea: false },
-      ticks: { font: { size: 9.5, family: 'Inter', weight: '600' }, color: '#ea580c', callback: (v) => `${v} km/h` }
+      max: Math.ceil(maxS * 1.3),
+      grid: { drawOnChartArea: false }
     };
   }
 
+  const findNearestTrimIndex = (targetDist) => {
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < distValues.length; i++) {
+      const diff = Math.abs(distValues[i] - targetDist);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
   trimChartInstance = new Chart(ctx, {
     type: 'line',
-    data: { labels, datasets },
+    data: { labels: useLinearDistX ? undefined : labels, datasets },
     plugins: [trimPlugin],
     options: {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
-      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { right: 6, top: 4, left: 0, bottom: 0 } },
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
       plugins: {
         legend: { display: false },
         tooltip: { enabled: false }
       },
       scales,
       onClick: (evt) => {
-        const pts = trimChartInstance.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
-        if (pts.length > 0) {
-          const clickedIdx = pts[0].index;
+        if (!trimChartInstance?.scales?.x) return;
+        let clickedIdx = -1;
+        if (useLinearDistX) {
+          const xVal = trimChartInstance.scales.x.getValueForPixel(evt.x);
+          if (isFinite(xVal)) clickedIdx = findNearestTrimIndex(xVal);
+        } else {
+          const pts = trimChartInstance.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
+          if (pts.length > 0) clickedIdx = pts[0].index;
+        }
+        if (clickedIdx >= 0) {
           const distToStart = Math.abs(clickedIdx - currentEditTourTrim.startIdx);
           const distToEnd = Math.abs(clickedIdx - currentEditTourTrim.endIdx);
           if (distToEnd <= distToStart && clickedIdx > currentEditTourTrim.startIdx) {
@@ -29860,6 +30004,7 @@ function initEditTourTrimmer(item) {
       }
     }
   });
+  syncTrimSliderBounds(trimChartInstance);
 
   function updateTrimmerUI(activeHandle = 'end') {
     const s = currentEditTourTrim.startIdx;
@@ -29867,15 +30012,16 @@ function initEditTourTrimmer(item) {
     const ptStart = rawProfile[s];
     const ptEnd = rawProfile[e];
 
-    if (valStartLbl && ptStart) valStartLbl.textContent = `${(ptStart.dist || 0).toFixed(1)} km`;
-    if (valEndLbl && ptEnd) valEndLbl.textContent = `${(ptEnd.dist || 0).toFixed(1)} km`;
+    if (valStartLbl && ptStart) valStartLbl.textContent = `${formatGermanTrimNum(ptStart.dist || 0, 1)} km`;
+    if (valEndLbl && ptEnd) valEndLbl.textContent = `${formatGermanTrimNum(ptEnd.dist || 0, 1)} km`;
 
     if (highlightEl && rawProfile.length > 1) {
-      const maxIdx = rawProfile.length - 1;
-      const minRatio = s / maxIdx;
-      const maxRatio = e / maxIdx;
-      highlightEl.style.left = `calc(8px + (100% - 16px) * ${minRatio})`;
-      highlightEl.style.width = `calc((100% - 16px) * ${Math.max(0, maxRatio - minRatio)})`;
+      const minRatio = useLinearDistX ? Math.max(0, Math.min(1, (ptStart?.dist || 0) / maxDist)) : (s / (rawProfile.length - 1));
+      const maxRatio = useLinearDistX ? Math.max(0, Math.min(1, (ptEnd?.dist || 0) / maxDist)) : (e / (rawProfile.length - 1));
+      const padL = 'var(--trim-pad-l, 44px)';
+      const padR = 'var(--trim-pad-r, 6px)';
+      highlightEl.style.left = `calc(${padL} + (100% - ${padL} - ${padR}) * ${minRatio})`;
+      highlightEl.style.width = `calc((100% - ${padL} - ${padR}) * ${Math.max(0, maxRatio - minRatio)})`;
     }
 
     const focusPt = activeHandle === 'start' ? ptStart : ptEnd;
@@ -29889,7 +30035,7 @@ function initEditTourTrimmer(item) {
           <div class="trim-inspector-header">
             <span>
               <i data-lucide="${activeHandle === 'start' ? 'flag-triangle-right' : 'flag'}" style="width: 14px; height: 14px; color: ${activeHandle === 'start' ? '#10b981' : '#ef4444'};"></i>
-              ${activeHandle === 'start' ? 'Am gewählten Touren-Start' : 'Am gewählten Touren-Ende'} (km ${(focusPt.dist || 0).toFixed(1)}):
+              ${activeHandle === 'start' ? 'Am gewählten Touren-Start' : 'Am gewählten Touren-Ende'} (km ${formatGermanTrimNum(focusPt.dist || 0, 1)}):
             </span>
           </div>
           <div class="trim-inspector-badges">
@@ -29898,7 +30044,7 @@ function initEditTourTrimmer(item) {
             ${focusPt.speed !== null ? `
               <span class="trim-badge speed ${isCarAlert ? 'alert' : ''}">
                 <i data-lucide="${isCarAlert ? 'car' : (isWalking ? 'footprints' : 'gauge')}" style="width: 12px; height: 12px;"></i>
-                ${focusPt.speed} km/h ${isCarAlert ? '⚠️ Schnelle Fahrt (Auto?)' : ''}
+                ${formatGermanTrimNum(focusPt.speed, 1)} km/h ${isCarAlert ? '⚠️ Schnelle Fahrt (Auto?)' : ''}
               </span>
             ` : ''}
             ${focusPt.hr ? `<span class="trim-badge hr"><i data-lucide="heart" style="width: 12px; height: 12px;"></i> ${Math.round(focusPt.hr)} bpm</span>` : ''}
@@ -29910,7 +30056,7 @@ function initEditTourTrimmer(item) {
     const stats = recalculateTourTrimStats(rawProfile, s, e, item);
     if (previewEl) {
       const dHStr = `${stats.dauerH}h ${String(stats.dauerM).padStart(2, '0')}m`;
-      const distCutStr = stats.distDiff < -0.05 ? `${stats.distDiff.toFixed(1)} km` : 'Original';
+      const distCutStr = stats.distDiff < -0.05 ? `${formatGermanTrimNum(stats.distDiff, 1)} km` : 'Original';
       const isDistTrimmed = stats.distDiff < -0.05;
 
       let durDiffStr = 'Original';
@@ -29929,7 +30075,7 @@ function initEditTourTrimmer(item) {
         <div class="trim-stats-grid">
           <div class="trim-stat-card">
             <span class="trim-stat-label">Distanz</span>
-            <span class="trim-stat-val">${stats.newDist.toFixed(1)} km</span>
+            <span class="trim-stat-val">${formatGermanTrimNum(stats.newDist, 1)} km</span>
             <span class="trim-stat-diff ${isDistTrimmed ? 'trimmed' : ''}">${distCutStr}</span>
           </div>
           <div class="trim-stat-card">
@@ -30007,8 +30153,13 @@ function initEditTourTrimmer(item) {
       if (e.target === startSlider || e.target === endSlider) return;
       const rect = sliderWrapper.getBoundingClientRect();
       if (rect.width <= 0) return;
-      const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const targetIdx = Math.round(clickRatio * (rawProfile.length - 1));
+      const padL = parseFloat(getComputedStyle(sliderWrapper).getPropertyValue('--trim-pad-l')) || 0;
+      const padR = parseFloat(getComputedStyle(sliderWrapper).getPropertyValue('--trim-pad-r')) || 0;
+      const innerW = Math.max(1, rect.width - padL - padR);
+      const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / innerW));
+      const targetIdx = useLinearDistX
+        ? findNearestTrimIndex(clickRatio * maxDist)
+        : Math.round(clickRatio * (rawProfile.length - 1));
       const distToStart = Math.abs(targetIdx - currentEditTourTrim.startIdx);
       const distToEnd = Math.abs(targetIdx - currentEditTourTrim.endIdx);
       if (distToStart <= distToEnd) {
@@ -30929,7 +31080,7 @@ function setupEditForm(item, type) {
 
     const hasTrim = Array.isArray(item.elevationProfile) && item.elevationProfile.length > 5;
     const maxTrimIdx = hasTrim ? item.elevationProfile.length - 1 : 0;
-    const maxTrimDistStr = hasTrim ? `${(item.elevationProfile[maxTrimIdx].dist || 0).toFixed(1)} km` : '0 km';
+    const maxTrimDistStr = hasTrim ? `${formatGermanTrimNum(item.elevationProfile[maxTrimIdx].dist || 0, 1)} km` : '0,0 km';
     const hasTrimSpeed = hasTrim && (item.elevationProfile.some(p => p.speed !== null && p.speed !== undefined && p.speed > 0) || item.elevationProfile.some(p => p.time));
     const hasTrimHr = hasTrim && item.elevationProfile.some(p => p.hr !== null && p.hr !== undefined && p.hr > 0);
 
@@ -31055,6 +31206,7 @@ function setupEditForm(item, type) {
           <span class="edit-slider-val" id="edit-tour-klettersteig-grade-display" style="color: ${initialKsColor};">${initialKsLabel}</span>
         </div>
         <div class="grade-slider-wrap">
+          <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(KLETTERSTEIG_GRADES.length)}</div>
           <input type="range" id="edit-tour-klettersteig-slider" class="grade-slider-input" min="0" max="${KLETTERSTEIG_GRADES.length - 1}" step="1" value="${initialKsIdx}" style="--thumb-color: ${initialKsThumb}; background: ${KLETTERSTEIG_TRACK_GRADIENT};" aria-label="Klettersteigschwierigkeit" oninput="onEditKlettersteigSliderInput(parseInt(this.value) || 0)" onchange="onEditKlettersteigSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-klettersteig-grade" value="${initialKsVal}">
@@ -31071,6 +31223,7 @@ function setupEditForm(item, type) {
         </div>
         <div class="ks-uiaa-collapse-body" id="edit-tour-klettersteig-uiaa-collapse-body">
           <div class="grade-slider-wrap">
+            <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(KLETTERSTEIG_UIAA_GRADES.length)}</div>
             <input type="range" id="edit-tour-klettersteig-uiaa-slider" class="grade-slider-input" min="0" max="${KLETTERSTEIG_UIAA_GRADES.length - 1}" step="1" value="${initialKsUiaaIdx}" style="--thumb-color: ${initialKsUiaaThumb}; background: ${KLETTERSTEIG_UIAA_TRACK_GRADIENT};" aria-label="Klettersteig UIAA-Schwierigkeit" oninput="onEditKlettersteigUiaaSliderInput(parseInt(this.value) || 0)" onchange="onEditKlettersteigUiaaSliderInput(parseInt(this.value) || 0)">
           </div>
         </div>
@@ -31084,6 +31237,7 @@ function setupEditForm(item, type) {
           <span class="edit-slider-val" id="edit-tour-skitour-grade-display" style="color: ${initialSkiColor};">${initialSkiLabel}</span>
         </div>
         <div class="grade-slider-wrap">
+          <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(SKITOUR_GRADES.length)}</div>
           <input type="range" id="edit-tour-skitour-slider" class="grade-slider-input" min="0" max="${SKITOUR_GRADES.length - 1}" step="1" value="${initialSkiIdx}" style="--thumb-color: ${initialSkiThumb}; background: ${SKITOUR_TRACK_GRADIENT};" aria-label="Skitourenschwierigkeit" oninput="onEditSkitourSliderInput(parseInt(this.value) || 0)" onchange="onEditSkitourSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-skitour-grade" value="${initialSkiVal}">
@@ -31096,6 +31250,7 @@ function setupEditForm(item, type) {
           <span class="edit-slider-val" id="edit-tour-hochtour-grade-display" style="color: ${initialHtColor};">${initialHtLabel}</span>
         </div>
         <div class="grade-slider-wrap">
+          <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(HOCHTOUR_GRADES.length)}</div>
           <input type="range" id="edit-tour-hochtour-slider" class="grade-slider-input" min="0" max="${HOCHTOUR_GRADES.length - 1}" step="1" value="${initialHtIdx}" style="--thumb-color: ${initialHtThumb}; background: ${HOCHTOUR_TRACK_GRADIENT};" aria-label="Hochtourenschwierigkeit" oninput="onEditHochtourSliderInput(parseInt(this.value) || 0)" onchange="onEditHochtourSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-hochtour-grade" value="${initialHtVal}">
@@ -31125,6 +31280,7 @@ function setupEditForm(item, type) {
           <span class="edit-slider-val" id="edit-tour-hiking-grade-display" style="color: ${initialGradeColor};">${initialGradeLabel}</span>
         </div>
         <div class="grade-slider-wrap">
+          <div class="grade-slider-ticks" aria-hidden="true">${buildGradeSliderTicksHtml(gradeListInitial.length)}</div>
           <input type="range" id="edit-tour-hiking-slider" class="grade-slider-input" min="0" max="${gradeListInitial.length - 1}" step="1" value="${initialGradeIdx}" style="--thumb-color: ${initialGradeThumb}; background: ${initialTrackGradient};" aria-label="Wander- und Bergsteigschwierigkeit" oninput="onEditHikingSliderInput(parseInt(this.value) || 0)" onchange="onEditHikingSliderInput(parseInt(this.value) || 0)">
         </div>
         <input type="hidden" id="edit-tour-hiking-grade" value="${initialGradeVal}">
@@ -31155,7 +31311,7 @@ function setupEditForm(item, type) {
         <div class="form-group">
           <div class="edit-slider-label-row">
             <label class="form-label" style="margin-bottom: 0;">Temperatur</label>
-            <span class="edit-slider-val" id="edit-tour-temp-display" style="color: ${tempColor};">${tempDisplayStr}</span>
+            <span class="edit-slider-val edit-temp-val-editable" id="edit-tour-temp-display" role="button" tabindex="0" title="Tippen zum direkten Eingeben" style="color: ${tempColor};">${tempDisplayStr}</span>
           </div>
           <div class="temp-slider-wrap">
             <input type="range" id="edit-tour-temp" class="temp-slider-input" min="${tempMin}" max="${tempMax}" step="1" value="${currentTempVal}" style="--thumb-color: ${tempColor};" aria-label="Temperatur in Grad Celsius">
@@ -31191,7 +31347,7 @@ function setupEditForm(item, type) {
         <div class="edit-trim-sliders-box" style="margin-top: 10px;">
           <div class="trim-slider-header-unified">
             <span class="trim-unified-label start">
-              Start: <strong id="trim-val-start">0.0 km</strong>
+              Start: <strong id="trim-val-start">0,0 km</strong>
             </span>
             <span class="trim-unified-label end">
               Ende: <strong id="trim-val-end">${maxTrimDistStr}</strong>
@@ -31419,6 +31575,7 @@ function setupEditForm(item, type) {
           <div class="form-group adv-reset-grid-cell">
             <button type="button" class="adv-reset-btn" id="btn-reset-advanced-tour-data" onclick="resetAdvancedTourEditData()" title="Erweiterte Daten aufs Original zurücksetzen" aria-label="Erweiterte Daten aufs Original zurücksetzen">
               <i data-lucide="rotate-ccw"></i>
+              <span>Zurücksetzen</span>
             </button>
           </div>
         </div>
@@ -31624,12 +31781,56 @@ function setupEditForm(item, type) {
     const tempSlider = document.getElementById('edit-tour-temp');
     const tempDisplay = document.getElementById('edit-tour-temp-display');
     if (tempSlider && tempDisplay) {
-      tempSlider.addEventListener('input', (e) => {
-        const val = parseInt(e.target.value, 10);
-        tempDisplay.textContent = `${val > 0 ? '+' : ''}${val} °C`;
-        const c = getTourTempColor(val);
+      const applyTempVal = (rawVal) => {
+        const minV = parseInt(tempSlider.min, 10);
+        const maxV = parseInt(tempSlider.max, 10);
+        const clamped = Math.max(minV, Math.min(maxV, Math.round(rawVal)));
+        tempSlider.value = String(clamped);
+        tempDisplay.textContent = `${clamped > 0 ? '+' : ''}${clamped} °C`;
+        const c = getTourTempColor(clamped);
         tempDisplay.style.color = c;
         tempSlider.style.setProperty('--thumb-color', c);
+        if (typeof window.markEditFormDirty === 'function') window.markEditFormDirty();
+      };
+      tempSlider.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        if (!isNaN(val)) applyTempVal(val);
+      });
+      const openTempInlineEdit = () => {
+        if (tempDisplay.querySelector('input')) return;
+        const curVal = parseInt(tempSlider.value, 10) || 0;
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.inputMode = 'numeric';
+        inp.id = 'edit-tour-temp-inline-input';
+        inp.className = 'edit-temp-inline-input';
+        inp.min = tempSlider.min;
+        inp.max = tempSlider.max;
+        inp.step = '1';
+        inp.value = String(curVal);
+        tempDisplay.textContent = '';
+        tempDisplay.appendChild(inp);
+        inp.focus();
+        inp.select();
+        let committed = false;
+        const commit = () => {
+          if (committed) return;
+          committed = true;
+          const parsed = parseFloat(String(inp.value).replace(',', '.'));
+          applyTempVal(isNaN(parsed) ? curVal : parsed);
+        };
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); committed = true; applyTempVal(curVal); }
+        });
+      };
+      tempDisplay.addEventListener('click', openTempInlineEdit);
+      tempDisplay.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openTempInlineEdit();
+        }
       });
     }
 
