@@ -20176,17 +20176,27 @@ body.light-theme .adv-reset-btn {
   margin-top: 10px !important;
 }
 
-/* Obere Bearbeiten-Felder (über „Erweiterte Daten"): identischer Hintergrund-Highlight ohne Rahmen,
-   Text bündig unter dem jeweiligen Label über negative Seiten-Ränder (wie volle Spaltenbreite) */
+.edit-form .form-label,
+#detail-modal .edit-form .form-label {
+  margin-bottom: 1px !important;
+  line-height: 1.15 !important;
+}
+
+/* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, zentrierte Werte wie „Erweiterte Daten" */
+#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
 .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
-.edit-form .select-box,
-.edit-form .textarea-box {
+#detail-modal .edit-form .select-box,
+.edit-form .select-box {
   border-radius: 10px !important;
-  padding: 7px 8px !important;
-  margin-left: -8px !important;
-  margin-right: -8px !important;
-  width: calc(100% + 16px) !important;
-  max-width: calc(100% + 16px) !important;
+  padding: 2px 10px !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  line-height: 30px !important;
+  text-align: center !important;
   border: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -20195,14 +20205,33 @@ body.light-theme .adv-reset-btn {
   transition: background-color 0.16s ease !important;
 }
 
-/* Kompaktes Datum mit Kalender-Icon direkt neben dem Text (ohne Chromium-Mindestbreiten-Lücke) */
+#detail-modal .edit-form .textarea-box,
+.edit-form .textarea-box {
+  border-radius: 10px !important;
+  padding: 7px 10px !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  border: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  transition: background-color 0.16s ease !important;
+}
+
+/* Kompaktes Datum mit Kalender-Icon direkt neben dem Text — gleiche Boxgröße & Zentrierung wie andere Felder */
 .edit-date-tight-wrap {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  width: 100%;
+  height: 34px;
   min-height: 34px;
-  padding: 4px 8px 4px 0;
+  padding: 0 10px;
   border-radius: 10px;
   cursor: pointer;
   max-width: 100%;
@@ -20293,6 +20322,8 @@ body.light-theme .edit-date-display {
   padding: 0 !important;
   width: 100% !important;
   max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
   justify-content: space-between !important;
 }
 

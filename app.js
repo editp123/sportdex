@@ -9056,13 +9056,20 @@ function updateEditHikingUI() {
   const gradeList = getHikingGradeList(sportart, scale);
   const trackGradient = getHikingTrackGradient(sportart, scale);
 
+  const memKey = `${sportart}_${scale}`;
+  const memVal = (window._editTourHikingGradeMemory && window._editTourHikingGradeMemory[memKey]) || null;
   let curVal = hiddenGrade ? hiddenGrade.value : (isHiking ? 'T2' : (scale === 'UIAA' ? 'I' : 'T3'));
   let idx = gradeList.findIndex(g => g.value === curVal);
+  if (idx < 0 && memVal) {
+    idx = gradeList.findIndex(g => g.value === memVal);
+  }
   if (idx < 0) {
     idx = isHiking ? Math.min(1, gradeList.length - 1) : 0;
   }
 
   const activeGrade = gradeList[idx];
+  if (!window._editTourHikingGradeMemory) window._editTourHikingGradeMemory = {};
+  window._editTourHikingGradeMemory[memKey] = activeGrade.value;
   if (hiddenGrade) hiddenGrade.value = activeGrade.value;
 
   if (labelEl) labelEl.textContent = scaleText;
@@ -9095,6 +9102,8 @@ function onEditHikingSliderInput(idx) {
   const hiddenGrade = document.getElementById('edit-tour-hiking-grade');
 
   if (hiddenGrade) hiddenGrade.value = activeGrade.value;
+  if (!window._editTourHikingGradeMemory) window._editTourHikingGradeMemory = {};
+  window._editTourHikingGradeMemory[`${sportart}_${scale}`] = activeGrade.value;
   if (gradeDispEl) {
     gradeDispEl.textContent = activeGrade.label;
     gradeDispEl.style.color = getHikingGradeDisplayColor(activeGrade);
@@ -31204,6 +31213,11 @@ function setupEditForm(item, type) {
     const initialGradeThumb = initialGradeObj.thumbColor;
     const initialTrackGradient = getHikingTrackGradient(item.sportart, curHikingScale);
 
+    window._editTourHikingGradeMemory = {};
+    if (isHikingInitial) {
+      window._editTourHikingGradeMemory[`${item.sportart}_${curHikingScale}`] = initialGradeVal;
+    }
+
     editForm.innerHTML = `
       <!-- Zeile 1: Tourenname volle Breite (mit etwas Abstand zur Header-Linie) -->
       <div class="form-group edit-tour-name-group">
@@ -32418,6 +32432,8 @@ function getEditFormFieldsSnapshot(editForm) {
   const fields = editForm.querySelectorAll('input, textarea, select');
   fields.forEach((el, idx) => {
     if (!el || el.id === 'edit-tour-temp-inline-input' || el.id === 'edit-photo-input' || el.type === 'file') return;
+    const condGrp = el.closest ? el.closest('.conditional-group') : null;
+    if (condGrp && (!condGrp.classList.contains('visible') || condGrp.style.display === 'none')) return;
     const key = el.id || el.name || `idx_${idx}`;
     const val = (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value ?? '');
     parts.push(`${key}=${val}`);
