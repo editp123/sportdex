@@ -14037,47 +14037,6 @@ body.light-theme .cpr-card:hover {
   padding: 0 !important;
 }
 
-.trim-chart-header-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  flex-wrap: wrap;
-}
-
-.trim-chart-ranges {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-
-.trim-range-chip {
-  font-size: 10.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  opacity: 0.85;
-  white-space: nowrap;
-}
-
-.trim-range-chip.hr {
-  color: rgba(251, 113, 133, 0.92);
-}
-
-.trim-range-chip.speed {
-  color: rgba(250, 204, 21, 0.88);
-}
-
-body.light-theme .trim-range-chip.hr {
-  color: rgba(225, 29, 72, 0.88);
-}
-
-body.light-theme .trim-range-chip.speed {
-  color: rgba(161, 98, 7, 0.9);
-}
-
 .edit-trim-legend {
   display: flex;
   align-items: center;
@@ -14151,8 +14110,6 @@ body.light-theme .trim-range-chip.speed {
 }
 
 .trim-dual-slider-wrapper {
-  --trim-pad-l: 44px;
-  --trim-pad-r: 6px;
   --trim-thumb-size: 18px;
   position: relative;
   height: 28px;
@@ -14164,8 +14121,8 @@ body.light-theme .trim-range-chip.speed {
 }
 
 .trim-dual-slider-wrapper .filter-slider-track {
-  left: var(--trim-pad-l, 44px);
-  right: var(--trim-pad-r, 6px);
+  left: 0;
+  right: 0;
   height: 6px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.16);
@@ -14182,9 +14139,9 @@ body.light-theme .trim-dual-slider-wrapper .filter-slider-track {
 }
 
 .trim-dual-slider-wrapper .filter-range-input {
-  left: calc(var(--trim-pad-l, 44px) - (var(--trim-thumb-size, 18px) / 2)) !important;
-  right: calc(var(--trim-pad-r, 6px) - (var(--trim-thumb-size, 18px) / 2)) !important;
-  width: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
 }
 
 .filter-range-input.trim-range-start::-webkit-slider-thumb {
@@ -20215,16 +20172,21 @@ body.light-theme .adv-reset-btn {
   color: #64748b;
 }
 
-/* Obere Bearbeiten-Felder (über „Erweiterte Daten"): identischer Hintergrund-Highlight ohne Rahmen */
+.edit-tour-name-group {
+  margin-top: 10px !important;
+}
+
+/* Obere Bearbeiten-Felder (über „Erweiterte Daten"): identischer Hintergrund-Highlight ohne Rahmen,
+   Text bündig unter dem jeweiligen Label über negative Seiten-Ränder (wie volle Spaltenbreite) */
 .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
 .edit-form .select-box,
 .edit-form .textarea-box {
   border-radius: 10px !important;
-  padding: 7px 10px !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-  width: 100% !important;
-  max-width: 100% !important;
+  padding: 7px 8px !important;
+  margin-left: -8px !important;
+  margin-right: -8px !important;
+  width: calc(100% + 16px) !important;
+  max-width: calc(100% + 16px) !important;
   border: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -20321,40 +20283,32 @@ body.light-theme .edit-date-display {
   cursor: pointer !important;
 }
 
-.edit-date-sport-row,
-.edit-form .grid-2.edit-date-sport-row,
-#detail-modal .edit-form .grid-2.edit-date-sport-row,
-body.is-mobile-screen .edit-form .grid-2.edit-date-sport-row,
-body.is-mobile-screen #detail-modal .edit-form .grid-2.edit-date-sport-row {
-  grid-template-columns: max-content minmax(0, 1fr) !important;
-  column-gap: 28px !important;
-  align-items: start !important;
-}
-
 .edit-tour-sport-group {
   margin-bottom: 0;
 }
 
 #edit-tour-sport-stepper,
 #detail-modal .edit-form #edit-tour-sport-stepper {
-  gap: 4px !important;
+  gap: 2px !important;
   padding: 0 !important;
-  justify-content: flex-start !important;
-  max-width: 190px;
+  width: 100% !important;
+  max-width: 100% !important;
+  justify-content: space-between !important;
 }
 
 #edit-tour-sport-stepper .filter-step-btn,
 #detail-modal .edit-form #edit-tour-sport-stepper .filter-step-btn {
-  width: 26px !important;
-  min-width: 26px !important;
+  width: 22px !important;
+  min-width: 22px !important;
   height: 34px !important;
   padding: 0 !important;
 }
 
 #edit-tour-sport-stepper .filter-step-display,
 #detail-modal .edit-form #edit-tour-sport-stepper .filter-step-display {
-  flex: 0 1 auto !important;
-  min-width: 90px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  text-align: center !important;
   font-size: 14px !important;
   padding: 0 2px !important;
   white-space: nowrap !important;

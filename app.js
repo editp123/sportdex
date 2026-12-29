@@ -8969,7 +8969,7 @@ function calcGradeSliderPct(idx, total) {
 
 function buildGradeSliderTicksHtml(count) {
   const n = parseInt(count, 10) || 0;
-  if (n < 2) return '';
+  if (n < 3) return '';
   let html = '';
   for (let i = 0; i < n; i++) {
     const pct = (i / (n - 1)) * 100;
@@ -29766,32 +29766,12 @@ function initEditTourTrimmer(item) {
 
   let speedPlot = [];
   if (hasSpeed) {
-    speedPlot = smoothTrimSeries(speedRaw, 4).map(v => v === null ? null : parseFloat(v.toFixed(1)));
+    speedPlot = smoothTrimSeries(speedRaw, 2).map(v => v === null ? null : parseFloat(v.toFixed(1)));
   }
 
   let hrPlot = [];
   if (hasHr) {
-    hrPlot = smoothTrimSeries(hrValues, 3).map(v => v === null ? null : Math.round(v));
-  }
-
-  const rangesEl = document.getElementById('edit-trim-chart-ranges');
-  if (rangesEl) {
-    const chips = [];
-    if (hasHr) {
-      const validH = hrValues.filter(v => v !== null && v > 0);
-      if (validH.length > 0) {
-        chips.push(`<span class="trim-range-chip hr">Puls: ${Math.min(...validH)}–${Math.max(...validH)} bpm</span>`);
-      }
-    }
-    if (hasSpeed) {
-      const validS = speedRaw.filter(v => v !== null && v >= 0);
-      if (validS.length > 0) {
-        const minS = Math.min(...validS);
-        const maxS = Math.max(...validS);
-        chips.push(`<span class="trim-range-chip speed">Tempo: ${formatGermanTrimNum(minS, 1)}–${formatGermanTrimNum(maxS, 1)} km/h</span>`);
-      }
-    }
-    rangesEl.innerHTML = chips.join('');
+    hrPlot = smoothTrimSeries(hrValues, 2).map(v => v === null ? null : Math.round(v));
   }
 
   const maxEle = eleValues.length > 0 ? Math.max(...eleValues) : 500;
@@ -29830,12 +29810,11 @@ function initEditTourTrimmer(item) {
     datasets.push({
       label: 'Tempo (km/h)',
       data: toPlotData(speedPlot),
-      borderColor: 'rgba(250, 204, 21, 0.52)',
+      borderColor: '#f97316',
       backgroundColor: 'transparent',
-      borderWidth: isMobileTrim ? 1.0 : 1.25,
-      borderDash: [4, 3],
+      borderWidth: isMobileTrim ? 1.2 : 1.6,
       pointRadius: 0,
-      tension: 0.38,
+      tension: 0.25,
       spanGaps: true,
       yAxisID: hasHr ? 'y2' : 'y1',
       order: 2
@@ -29846,11 +29825,11 @@ function initEditTourTrimmer(item) {
     datasets.push({
       label: 'Puls (bpm)',
       data: toPlotData(hrPlot),
-      borderColor: 'rgba(244, 63, 94, 0.78)',
+      borderColor: '#ef4444',
       backgroundColor: 'transparent',
-      borderWidth: isMobileTrim ? 1.35 : 1.7,
+      borderWidth: isMobileTrim ? 1.35 : 1.8,
       pointRadius: 0,
-      tension: 0.35,
+      tension: 0.25,
       spanGaps: true,
       yAxisID: 'y1',
       order: 1
@@ -29862,21 +29841,8 @@ function initEditTourTrimmer(item) {
     return scales.x.getPixelForValue(val);
   };
 
-  const syncTrimSliderBounds = (chart) => {
-    if (!sliderWrapper || !chart || !chart.chartArea) return;
-    const width = chart.width || canvas.clientWidth || 0;
-    if (width <= 0) return;
-    const padL = Math.max(0, Math.round(chart.chartArea.left));
-    const padR = Math.max(0, Math.round(width - chart.chartArea.right));
-    sliderWrapper.style.setProperty('--trim-pad-l', `${padL}px`);
-    sliderWrapper.style.setProperty('--trim-pad-r', `${padR}px`);
-  };
-
   const trimPlugin = {
     id: 'trimHighlightOverlay',
-    afterLayout(chart) {
-      syncTrimSliderBounds(chart);
-    },
     beforeDatasetsDraw(chart) {
       const { ctx, chartArea, scales } = chart;
       if (!scales.x || !currentEditTourTrim) return;
@@ -30068,7 +30034,6 @@ function initEditTourTrimmer(item) {
       }
     }
   });
-  syncTrimSliderBounds(trimChartInstance);
 
   function updateTrimmerUI(activeHandle = 'end') {
     const s = currentEditTourTrim.startIdx;
@@ -30082,10 +30047,9 @@ function initEditTourTrimmer(item) {
     if (highlightEl && rawProfile.length > 1) {
       const minRatio = useLinearDistX ? Math.max(0, Math.min(1, (ptStart?.dist || 0) / maxDist)) : (s / (rawProfile.length - 1));
       const maxRatio = useLinearDistX ? Math.max(0, Math.min(1, (ptEnd?.dist || 0) / maxDist)) : (e / (rawProfile.length - 1));
-      const padL = 'var(--trim-pad-l, 44px)';
-      const padR = 'var(--trim-pad-r, 6px)';
-      highlightEl.style.left = `calc(${padL} + (100% - ${padL} - ${padR}) * ${minRatio})`;
-      highlightEl.style.width = `calc((100% - ${padL} - ${padR}) * ${Math.max(0, maxRatio - minRatio)})`;
+      const thumbSz = 'var(--trim-thumb-size, 18px)';
+      highlightEl.style.left = `calc((${thumbSz} / 2) + (100% - ${thumbSz}) * ${minRatio})`;
+      highlightEl.style.width = `calc((100% - ${thumbSz}) * ${Math.max(0, maxRatio - minRatio)})`;
     }
 
     const focusPt = activeHandle === 'start' ? ptStart : ptEnd;
@@ -30217,10 +30181,9 @@ function initEditTourTrimmer(item) {
       if (e.target === startSlider || e.target === endSlider) return;
       const rect = sliderWrapper.getBoundingClientRect();
       if (rect.width <= 0) return;
-      const padL = parseFloat(getComputedStyle(sliderWrapper).getPropertyValue('--trim-pad-l')) || 0;
-      const padR = parseFloat(getComputedStyle(sliderWrapper).getPropertyValue('--trim-pad-r')) || 0;
-      const innerW = Math.max(1, rect.width - padL - padR);
-      const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / innerW));
+      const thumbSz = parseFloat(getComputedStyle(sliderWrapper).getPropertyValue('--trim-thumb-size')) || 18;
+      const innerW = Math.max(1, rect.width - thumbSz);
+      const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left - thumbSz / 2) / innerW));
       const targetIdx = useLinearDistX
         ? findNearestTrimIndex(clickRatio * maxDist)
         : Math.round(clickRatio * (rawProfile.length - 1));
@@ -31242,14 +31205,14 @@ function setupEditForm(item, type) {
     const initialTrackGradient = getHikingTrackGradient(item.sportart, curHikingScale);
 
     editForm.innerHTML = `
-      <!-- Zeile 1: Tourenname volle Breite (damit nichts abschneidet) -->
-      <div class="form-group">
+      <!-- Zeile 1: Tourenname volle Breite (mit etwas Abstand zur Header-Linie) -->
+      <div class="form-group edit-tour-name-group">
         <label class="form-label">Tourenname</label>
         <input type="text" id="edit-tour-name" class="input-box" placeholder="Tourenname..." value="${escapeHtml(item.tourName)}">
       </div>
 
-      <!-- Zeile 2: Links Datum, rechts Sportart (spart eine Zeile & hält < Wandern > kompakt) -->
-      <div class="grid-2 edit-date-sport-row">
+      <!-- Zeile 2: Links Datum, rechts Sportart (gleiche Breite & Position wie andere 2-Spalten-Zeilen) -->
+      <div class="grid-2">
         <div class="form-group">
           <label class="form-label">Datum</label>
           <div class="edit-date-tight-wrap" id="edit-tour-date-wrap">
@@ -31406,10 +31369,7 @@ function setupEditForm(item, type) {
       ${hasTrim ? `
       <!-- Track Trimmer (über Fotos verwalten) -->
       <div class="edit-trim-card" id="edit-trim-card">
-        <div class="trim-chart-header-row">
-          <label class="form-label" style="margin-bottom: 0;">Track zuschneiden</label>
-          <div class="trim-chart-ranges" id="edit-trim-chart-ranges"></div>
-        </div>
+        <label class="form-label" style="margin-bottom: 8px;">Track zuschneiden</label>
 
         <!-- Chart with Elevation, Speed and Heart Rate -->
         <div class="edit-trim-chart-container">
