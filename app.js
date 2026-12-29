@@ -30720,15 +30720,14 @@ function setupEditForm(item, type) {
     `;
     bindEditFormDirtyState(editForm);
 
-    // Notizen: leer nur 1 Zeile hoch, wächst dynamisch nach unten mit dem Text (wie Touren bearbeiten)
+    // Notizen: leer nur 1 Zeile hoch, wächst ohne Deckel mit dem Text (Modal scrollt statt Notizen)
     const climbRemarkEl = document.getElementById('edit-remark');
     if (climbRemarkEl) {
       const syncClimbRemarkHeight = () => {
         climbRemarkEl.style.setProperty('--ta-h', '34px');
-        const maxH = 180;
-        const nextH = Math.min(maxH, Math.max(34, climbRemarkEl.scrollHeight));
+        const nextH = Math.max(34, climbRemarkEl.scrollHeight);
         climbRemarkEl.style.setProperty('--ta-h', `${nextH}px`);
-        climbRemarkEl.style.overflowY = (climbRemarkEl.scrollHeight > maxH) ? 'auto' : 'hidden';
+        climbRemarkEl.style.overflowY = 'hidden';
       };
       climbRemarkEl.addEventListener('input', syncClimbRemarkHeight);
       syncClimbRemarkHeight();
