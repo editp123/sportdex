@@ -20182,6 +20182,55 @@ body.light-theme .adv-reset-btn {
   line-height: 1.15 !important;
 }
 
+.edit-form .edit-slider-label-row,
+#detail-modal .edit-form .edit-slider-label-row {
+  align-items: baseline !important;
+  margin-bottom: 1px !important;
+  line-height: 1.15 !important;
+  min-height: 0 !important;
+}
+
+.edit-form .edit-temp-val-editable,
+#detail-modal .edit-form .edit-temp-val-editable {
+  line-height: 1.15 !important;
+  padding: 0 4px !important;
+  margin-right: -4px !important;
+}
+
+.edit-form .temp-slider-wrap,
+#edit-form .temp-slider-wrap,
+#detail-modal .edit-form .temp-slider-wrap {
+  height: 34px !important;
+  min-height: 34px !important;
+  margin-top: 0 !important;
+}
+
+/* Gipfel & Temperatur auf exakt derselben vertikalen Zeile ausrichten */
+.edit-form .grid-2:has(#edit-tour-temp),
+#detail-modal .edit-form .grid-2:has(#edit-tour-temp) {
+  align-items: start !important;
+}
+
+.edit-form .grid-2:has(#edit-tour-temp) > .form-group:first-child,
+#detail-modal .edit-form .grid-2:has(#edit-tour-temp) > .form-group:first-child {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+}
+
+.edit-form .grid-2:has(#edit-tour-temp) > .form-group:first-child .form-label,
+#detail-modal .edit-form .grid-2:has(#edit-tour-temp) > .form-group:first-child .form-label {
+  min-height: 17px !important;
+  display: flex !important;
+  align-items: flex-end !important;
+}
+
+.edit-form .grid-2:has(#edit-tour-temp) .edit-slider-label-row,
+#detail-modal .edit-form .grid-2:has(#edit-tour-temp) .edit-slider-label-row {
+  min-height: 17px !important;
+  align-items: flex-end !important;
+}
+
 /* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, linksbündig & vertikal zentriert */
 #detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
 .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
@@ -20233,12 +20282,12 @@ body.light-theme .adv-reset-btn {
   padding: 6px 10px !important;
 }
 
-/* Kompaktes Datum mit Kalender-Icon direkt neben dem Text — gleiche Boxgröße, linksbündig & vertikal zentriert */
+/* Kompaktes Datum mit Kalender-Icon direkt neben dem Text — gleiche Boxgröße, zentriert */
 .edit-date-tight-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 8px;
   width: 100%;
   height: 34px;
