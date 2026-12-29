@@ -20275,8 +20275,267 @@ body.light-theme .adv-reset-btn {
   color: #64748b;
 }
 
-.edit-tour-name-group {
+.edit-tour-name-group,
+.edit-climb-name-group {
   margin-top: 10px !important;
+}
+
+/* Klettereien bearbeiten: kompakte Stepper (wie Sportart in Touren bearbeiten), keine Abschneidung bei Hallenklettern */
+#edit-climb-subtype-stepper,
+#detail-modal .edit-form #edit-climb-subtype-stepper,
+#edit-begehung-stepper,
+#detail-modal .edit-form #edit-begehung-stepper,
+#edit-sub-begehung-stepper,
+#detail-modal .edit-form #edit-sub-begehung-stepper {
+  gap: 2px !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  justify-content: space-between !important;
+}
+
+#edit-climb-system-stepper,
+#detail-modal .edit-form #edit-climb-system-stepper {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+}
+
+#detail-modal .edit-form #edit-climb-subtype-stepper .filter-step-btn,
+#detail-modal .edit-form #edit-begehung-stepper .filter-step-btn,
+#detail-modal .edit-form #edit-sub-begehung-stepper .filter-step-btn {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 34px !important;
+  padding: 0 !important;
+}
+
+#detail-modal .edit-form #edit-climb-subtype-stepper .filter-step-display,
+#detail-modal .edit-form #edit-begehung-stepper .filter-step-display,
+#detail-modal .edit-form #edit-sub-begehung-stepper .filter-step-display {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  text-align: center !important;
+  font-size: 13.5px !important;
+  padding: 0 1px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Klettereien bearbeiten: einheitliche Slider-Größen (6px Track, 18px/20px Griff ohne Glow) wie Touren bearbeiten */
+#detail-modal .edit-form #edit-slider-attempts,
+#detail-modal .edit-form #edit-slider-hangs {
+  height: 6px !important;
+  border-radius: 3px !important;
+  background: var(--accent-blue, #38bdf8) !important;
+}
+
+#detail-modal .edit-form #edit-slider-attempts::-webkit-slider-thumb,
+#detail-modal .edit-form #edit-slider-hangs::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  border: 2.5px solid var(--accent-blue, #38bdf8) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+#detail-modal .edit-form #edit-slider-attempts::-moz-range-thumb,
+#detail-modal .edit-form #edit-slider-hangs::-moz-range-thumb {
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  border: 2.5px solid var(--accent-blue, #38bdf8) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+#detail-modal .edit-form #edit-slider-attempts:hover::-webkit-slider-thumb,
+#detail-modal .edit-form #edit-slider-attempts:active::-webkit-slider-thumb,
+#detail-modal .edit-form #edit-slider-hangs:hover::-webkit-slider-thumb,
+#detail-modal .edit-form #edit-slider-hangs:active::-webkit-slider-thumb,
+#detail-modal .edit-form #edit-slider-attempts:hover::-moz-range-thumb,
+#detail-modal .edit-form #edit-slider-attempts:active::-moz-range-thumb,
+#detail-modal .edit-form #edit-slider-hangs:hover::-moz-range-thumb,
+#detail-modal .edit-form #edit-slider-hangs:active::-moz-range-thumb {
+  transform: scale(1.12) !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.36) !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form #edit-slider-attempts::-webkit-slider-thumb,
+body.is-mobile-screen #detail-modal .edit-form #edit-slider-hangs::-webkit-slider-thumb,
+body.is-mobile-screen #detail-modal .edit-form #edit-slider-attempts::-moz-range-thumb,
+body.is-mobile-screen #detail-modal .edit-form #edit-slider-hangs::-moz-range-thumb {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form #edit-slider-attempts::-webkit-slider-thumb,
+  #detail-modal .edit-form #edit-slider-hangs::-webkit-slider-thumb,
+  #detail-modal .edit-form #edit-slider-attempts::-moz-range-thumb,
+  #detail-modal .edit-form #edit-slider-hangs::-moz-range-thumb {
+    width: 20px !important;
+    height: 20px !important;
+  }
+}
+
+/* Klettereien bearbeiten: Farb-Slider an die einheitliche 6px-Leiste & 18px/20px-Griffgröße angleichen */
+#detail-modal .edit-form .edit-color-row {
+  min-height: 36px !important;
+}
+
+#detail-modal .edit-form .color-slider-wrapper {
+  padding: 14px 0 6px 0 !important;
+}
+
+#detail-modal .edit-form .color-slider-track-wrap {
+  height: 6px !important;
+}
+
+#detail-modal .edit-form .color-slider-track {
+  height: 6px !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+
+#detail-modal .edit-form .color-slider-thumb {
+  width: 18px !important;
+  height: 18px !important;
+  border: 2.5px solid #ffffff !important;
+  left: calc(9px + (100% - 18px) * var(--slider-ratio, 0)) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+#detail-modal .edit-form .color-slider-ticks {
+  margin-top: 10px !important;
+  height: 8px !important;
+}
+
+#detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot {
+  left: calc(9px + (100% - 18px) * var(--tick-ratio, 0)) !important;
+  width: 4px !important;
+  height: 4px !important;
+  min-width: 4px !important;
+  max-width: 4px !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form .color-slider-thumb {
+  width: 20px !important;
+  height: 20px !important;
+  left: calc(10px + (100% - 20px) * var(--slider-ratio, 0)) !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot {
+  left: calc(10px + (100% - 20px) * var(--tick-ratio, 0)) !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form .color-slider-thumb {
+    width: 20px !important;
+    height: 20px !important;
+    left: calc(10px + (100% - 20px) * var(--slider-ratio, 0)) !important;
+  }
+
+  #detail-modal .edit-form .color-slider-wrapper .color-slider-tick.edit-color-dot {
+    left: calc(10px + (100% - 20px) * var(--tick-ratio, 0)) !important;
+  }
+}
+
+/* Klettereien bearbeiten: Erweiterte Daten (Länge | Exenanzahl) im gleichen 2-Spalten-Stil wie Touren bearbeiten */
+#detail-modal .edit-form .climb-edit-single-pitch-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  column-gap: 72px !important;
+  row-gap: 20px !important;
+  width: 100% !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form .climb-edit-single-pitch-grid {
+  column-gap: 56px !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form .climb-edit-single-pitch-grid {
+    column-gap: 56px !important;
+  }
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .climb-single-pitch-field {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 34px !important;
+  height: 34px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  padding: 0 8px !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  transition: background-color 0.16s ease !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap .pitch-input-len {
+  flex: 0 0 auto !important;
+  width: 4ch !important;
+  min-width: 3ch !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap .pitch-len-unit {
+  flex: 0 0 auto !important;
+  position: static !important;
+  margin: 0 !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap:focus-within {
+  background: #1e293b !important;
+}
+
+body.light-theme #detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap:focus-within {
+  background: #f0f4f8 !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-lead-stepper {
+  width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  justify-content: center !important;
+  border-radius: 10px !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-exen-input {
+  width: 3.4ch !important;
+  min-width: 3.4ch !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 0 !important;
+  text-align: center !important;
+  background: transparent !important;
+  border: none !important;
 }
 
 .edit-form .form-label,
@@ -20359,8 +20618,8 @@ body.is-mobile-screen .edit-form .edit-slider-label-row .edit-slider-val {
 }
 
 /* Obere Bearbeiten-Felder: identische Höhe (34px), volle Spaltenbreite, linksbündig & vertikal zentriert */
-#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
-.edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not([type="date"]),
+#detail-modal .edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not([type="date"]),
+.edit-form .input-box:not(.adv-unit-input):not(.adv-dauer-input):not(.pitch-input-len):not([type="date"]),
 #detail-modal .edit-form .select-box,
 .edit-form .select-box {
   border-radius: 10px !important;

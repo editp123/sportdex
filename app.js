@@ -5451,7 +5451,7 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
   const curExen = isEdit ? (initialExen !== undefined && initialExen !== null ? initialExen : '') : stagedRouteExen;
 
   container.innerHTML = `
-    <div class="climb-single-pitch-grid" style="display: flex; align-items: flex-start; justify-content: space-evenly; width: 100%;">
+    <div class="climb-single-pitch-grid ${isEdit ? 'grid-2 climb-edit-single-pitch-grid' : ''}" ${isEdit ? '' : 'style="display: flex; align-items: flex-start; justify-content: space-evenly; width: 100%;"'}>
       <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
         <label class="form-label">Länge</label>
         <div class="alpine-pitch-len-wrap" onclick="this.querySelector('.pitch-input-len')?.focus()">
@@ -30472,11 +30472,23 @@ function setupEditForm(item, type) {
     const isAlpin = isAlpineClimbSubtype(currentSubtypeVal) || isAlpineClimbSubtype(currentArtVal) || currentArtVal === 'Alpinklettern';
 
     editForm.innerHTML = `
-      <!-- Zeile 1: Links Name, rechts Art Stepper -->
+      <!-- Zeile 1: Name volle Breite (mit kleinem Abstand zur Header-Linie, wie Touren bearbeiten) -->
+      <div class="form-group edit-climb-name-group">
+        <label class="form-label">Name</label>
+        <input type="text" id="edit-route-name" class="input-box" placeholder="Name..." list="suggest-climb-route" value="${escapeHtml(item.routeName || '')}">
+      </div>
+
+      <!-- Zeile 2: Links Datum, rechts Art (gleiche Breite & Position wie Touren bearbeiten) -->
       <div class="grid-2">
-        <div class="form-group">
-          <label class="form-label">Name</label>
-          <input type="text" id="edit-route-name" class="input-box" placeholder="Name..." list="suggest-climb-route" value="${escapeHtml(item.routeName || '')}">
+        <div class="form-group" id="edit-climb-date-group">
+          <label class="form-label">Datum</label>
+          <div class="edit-date-tight-wrap" id="edit-climb-date-wrap">
+            <span class="edit-date-display" id="edit-climb-date-display">${formatTourDateDisplay(item.date)}</span>
+            <button type="button" class="edit-date-icon-btn" id="edit-climb-date-icon-btn" aria-label="Datum wählen" title="Datum wählen">
+              <i data-lucide="calendar"></i>
+            </button>
+            <input type="date" id="edit-date" class="edit-date-native-input" value="${item.date}" aria-label="Datum">
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label" id="edit-climb-subtype-label">Art</label>
@@ -30494,12 +30506,8 @@ function setupEditForm(item, type) {
         </div>
       </div>
 
-      <!-- Zeile 2: Links Datum, rechts Ort, bei nicht-Alpin auch Partner daneben -->
-      <div class="${isAlpin ? 'grid-2' : 'grid-3'}" id="edit-climb-date-location-row">
-        <div class="form-group" id="edit-climb-date-group">
-          <label class="form-label">Datum</label>
-          <input type="date" id="edit-date" class="input-box" value="${item.date}">
-        </div>
+      <!-- Zeile 3: Ort & Partner nebeneinander (wie Ausgangspunkt | Gebirgsgruppe) -->
+      <div class="${isAlpin ? '' : 'grid-2'}" id="edit-climb-date-location-row">
         <div class="form-group" id="edit-climb-location-group">
           <label class="form-label">Ort</label>
           <input type="text" id="edit-location" class="input-box" placeholder="Ort..." list="suggest-climb-location" value="${escapeHtml(item.location || '')}">
@@ -30649,15 +30657,11 @@ function setupEditForm(item, type) {
       <!-- Notizen -->
       <div class="form-group">
         <label class="form-label">Notizen</label>
-        <textarea id="edit-remark" class="textarea-box" rows="3" placeholder="Notizen..." style="resize: none; overflow-y: auto; max-height: 95px;">${escapeHtml(item.remark || '')}</textarea>
+        <textarea id="edit-remark" class="textarea-box edit-auto-textarea" rows="1" placeholder="Notizen...">${escapeHtml(item.remark || '')}</textarea>
       </div>
 
       <!-- Ausklappbarer Bereich: Erweiterte Daten (Kletterei Bearbeiten) -->
       <div id="advanced-climb-edit-section" class="advanced-tour-edit-section" style="display: none; margin-top: 18px; margin-bottom: 8px; border-top: 1px solid var(--card-border, rgba(255, 255, 255, 0.08)); padding-top: 18px;">
-        <div style="font-size: 13px; font-weight: 700; color: var(--hover-baby-blue, #0ea5e9); margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
-          <i data-lucide="sliders-horizontal" style="width: 15px; height: 15px;"></i>
-          <span>Erweiterte Daten</span>
-        </div>
         <div class="climb-advanced-content" id="climb-edit-advanced-content" style="min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 18px; border: 1px dashed var(--card-border, rgba(255, 255, 255, 0.15)); border-radius: var(--radius-md, 10px); color: var(--text-muted); font-size: 13px;">
           <span>Erweiterte Daten (noch keine Felder hinterlegt)</span>
         </div>
@@ -30675,6 +30679,21 @@ function setupEditForm(item, type) {
       </div>
     `;
     bindEditFormDirtyState(editForm);
+
+    // Notizen: leer nur 1 Zeile hoch, wächst dynamisch nach unten mit dem Text (wie Touren bearbeiten)
+    const climbRemarkEl = document.getElementById('edit-remark');
+    if (climbRemarkEl) {
+      const syncClimbRemarkHeight = () => {
+        climbRemarkEl.style.setProperty('--ta-h', '34px');
+        const maxH = 180;
+        const nextH = Math.min(maxH, Math.max(34, climbRemarkEl.scrollHeight));
+        climbRemarkEl.style.setProperty('--ta-h', `${nextH}px`);
+        climbRemarkEl.style.overflowY = (climbRemarkEl.scrollHeight > maxH) ? 'auto' : 'hidden';
+      };
+      climbRemarkEl.addEventListener('input', syncClimbRemarkHeight);
+      syncClimbRemarkHeight();
+      setTimeout(syncClimbRemarkHeight, 0);
+    }
 
     function updateGradeSlidersUI(targetIdx) {
       if (typeof Grades === 'undefined') return;
@@ -31079,6 +31098,7 @@ function setupEditForm(item, type) {
     if (editPicker) {
       renderColorSlider(editPicker, selectedEditColor, (newColor) => {
         selectedEditColor = newColor;
+        if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
       });
       initMobileColorSwipe('edit-color-picker');
     }
@@ -31914,9 +31934,9 @@ function setupEditForm(item, type) {
   renderImagePreviews('edit-photo-preview', editImages);
 
   const editDateInp = document.getElementById('edit-date') || document.getElementById('edit-tour-date');
-  const editDateDisp = document.getElementById('edit-tour-date-display');
-  const editDateWrap = document.getElementById('edit-tour-date-wrap');
-  const editDateIconBtn = document.getElementById('edit-tour-date-icon-btn');
+  const editDateDisp = document.getElementById('edit-climb-date-display') || document.getElementById('edit-tour-date-display');
+  const editDateWrap = document.getElementById('edit-climb-date-wrap') || document.getElementById('edit-tour-date-wrap');
+  const editDateIconBtn = document.getElementById('edit-climb-date-icon-btn') || document.getElementById('edit-tour-date-icon-btn');
   if (editDateInp) {
     const syncDateDisp = () => {
       if (editDateDisp) editDateDisp.textContent = formatTourDateDisplay(editDateInp.value);
@@ -31934,7 +31954,7 @@ function setupEditForm(item, type) {
     };
     if (editDateIconBtn) editDateIconBtn.addEventListener('click', openNativeDatePicker);
     if (editDateWrap) editDateWrap.addEventListener('click', (e) => {
-      if (e.target === editDateInp || e.target.closest('#edit-tour-date-icon-btn')) return;
+      if (e.target === editDateInp || e.target.closest('#edit-tour-date-icon-btn, #edit-climb-date-icon-btn')) return;
       openNativeDatePicker();
     });
   }
@@ -32459,6 +32479,14 @@ function getEditFormFieldsSnapshot(editForm) {
     const val = (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value ?? '');
     parts.push(`${key}=${val}`);
   });
+  const begDisp = editForm.querySelector('#edit-begehung-display');
+  if (begDisp) parts.push(`__beg=${begDisp.textContent.trim()}`);
+  const subBegDisp = editForm.querySelector('#edit-sub-begehung-display');
+  if (subBegDisp) parts.push(`__subbeg=${subBegDisp.textContent.trim()}`);
+  const colorGrp = editForm.querySelector('#edit-climb-color-group');
+  if (colorGrp && colorGrp.style.display !== 'none' && typeof selectedEditColor !== 'undefined' && selectedEditColor) {
+    parts.push(`__color=${selectedEditColor.hex || ''}`);
+  }
   return parts.join('\x1f');
 }
 
@@ -32513,7 +32541,7 @@ function bindEditFormDirtyState(editForm) {
     if (e && e.target && e.target.matches('input, textarea, select')) refreshDirtyState();
   });
   editForm.addEventListener('click', (e) => {
-    const btn = e && e.target && e.target.closest ? e.target.closest('.filter-step-btn, .adv-reset-btn, .image-upload-wrapper, .same-day-photo-trigger-btn, .preview-remove-btn') : null;
+    const btn = e && e.target && e.target.closest ? e.target.closest('.filter-step-btn, .adv-reset-btn, .image-upload-wrapper, .same-day-photo-trigger-btn, .preview-remove-btn, .color-slider-tick, .edit-color-dot') : null;
     if (btn) setTimeout(refreshDirtyState, 0);
   });
 }
