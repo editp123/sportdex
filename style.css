@@ -20535,7 +20535,7 @@ body.is-mobile-screen #detail-modal .edit-form .color-slider-wrapper .color-slid
   }
 }
 
-/* Klettereien bearbeiten: Erweiterte Daten (Länge | Exenanzahl) im gleichen 2-Spalten-Stil wie Touren bearbeiten */
+/* Klettereien bearbeiten: Erweiterte Daten (Länge | Exenanzahl) exakt wie Touren bearbeiten (unsichtbare 34px-Boxen, Suffix rechts) */
 #detail-modal .edit-form .climb-edit-single-pitch-grid {
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;
@@ -20559,77 +20559,109 @@ body.is-mobile-screen #detail-modal .edit-form .climb-edit-single-pitch-grid {
   min-width: 0 !important;
 }
 
-#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap {
+#detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
   width: 100% !important;
   max-width: 100% !important;
   min-height: 34px !important;
   height: 34px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 4px !important;
-  padding: 0 10px !important;
+  padding: 0 8px !important;
   box-sizing: border-box !important;
   border-radius: 10px !important;
+  background: transparent !important;
   border: 1px solid transparent !important;
-  background: transparent !important;
   transition: background-color 0.16s ease !important;
+  cursor: text;
 }
 
-#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap .pitch-input-len {
-  flex: 0 0 auto !important;
-  width: 2.6ch !important;
-  min-width: 1.5ch !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  padding: 2px 0 !important;
-  margin: 0 !important;
-  text-align: left !important;
-  font-variant-numeric: tabular-nums !important;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
+@media (hover: hover) and (pointer: fine) {
+  #detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-wrap:hover:not(:focus-within) {
+    background: rgba(30, 41, 59, 0.5) !important;
+  }
+  body.light-theme #detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-wrap:hover:not(:focus-within) {
+    background: rgba(240, 244, 248, 0.7) !important;
+  }
 }
 
-#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-grade-btn.minus.is-empty-disabled {
-  opacity: 0.3 !important;
-}
-
-#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-exen-input::placeholder {
-  color: rgba(148, 163, 184, 0.5) !important;
-}
-
-#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap .pitch-len-unit {
-  flex: 0 0 auto !important;
-  position: static !important;
-  margin: 0 !important;
-}
-
-#detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap:focus-within {
+#detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-wrap:focus-within {
   background: #1e293b !important;
 }
 
-body.light-theme #detail-modal .edit-form .climb-edit-single-pitch-grid .alpine-pitch-len-wrap:focus-within {
+body.light-theme #detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-wrap:focus-within {
   background: #f0f4f8 !important;
 }
 
-#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-lead-stepper {
-  width: 100% !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  justify-content: center !important;
-  border-radius: 10px !important;
-}
-
-#detail-modal .edit-form .climb-edit-single-pitch-grid .pitch-exen-input {
-  width: 3.4ch !important;
-  min-width: 3.4ch !important;
+#detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-input {
+  font-variant-numeric: tabular-nums !important;
+  flex: 0 1 auto !important;
+  width: var(--adv-ch, 2.6ch) !important;
+  min-width: 1.6ch !important;
+  max-width: calc(100% - 26px) !important;
   height: 32px !important;
   min-height: 32px !important;
   padding: 2px 0 !important;
+  margin: 0 !important;
   text-align: center !important;
   background: transparent !important;
   border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+#detail-modal .edit-form .climb-edit-single-pitch-grid .adv-unit-suffix {
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Hallenklettern / Bouldern bearbeiten: Footer fest unten fixiert, kein unnötiges Scrollen */
+#detail-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body,
+body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body,
+body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-y: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+@media (max-height: 660px) {
+  #detail-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body,
+  body.is-mobile-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body,
+  body.is-ipad-screen #detail-modal.is-climbing-modal .modal-content:has(#edit-form.active.is-climb-compact-edit) .modal-body {
+    overflow-y: auto !important;
+  }
+}
+
+#edit-form.active.is-climb-compact-edit {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 100% !important;
+  box-sizing: border-box !important;
+}
+
+#edit-form.active.is-climb-compact-edit .edit-form-footer {
+  margin-top: auto !important;
+  padding-top: 14px !important;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4px) !important;
+  position: sticky !important;
+  bottom: 0 !important;
+  background: var(--modal-bg, #111827) !important;
+  z-index: 5 !important;
+}
+
+body.light-theme #edit-form.active.is-climb-compact-edit .edit-form-footer {
+  background: var(--modal-bg, #ffffff) !important;
 }
 
 .edit-form .form-label,

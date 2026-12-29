@@ -5464,29 +5464,59 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
   const curLen = isEdit ? (initialLength !== undefined && initialLength !== null ? initialLength : '') : stagedRouteLength;
   const curExen = isEdit ? (initialExen !== undefined && initialExen !== null ? initialExen : '') : stagedRouteExen;
 
-  container.innerHTML = `
-    <div class="climb-single-pitch-grid ${isEdit ? 'grid-2 climb-edit-single-pitch-grid' : ''}" ${isEdit ? '' : 'style="display: flex; align-items: flex-start; justify-content: space-evenly; width: 100%;"'}>
-      <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
-        <label class="form-label">Länge</label>
-        <div class="alpine-pitch-len-wrap" onclick="this.querySelector('.pitch-input-len')?.focus()">
-          <input type="text" inputmode="numeric" pattern="[0-9]*" id="${lenId}" class="input-box pitch-input-len" placeholder="-" maxlength="3" value="${curLen}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 3); if (!${isEdit}) stagedRouteLength = this.value;">
-          <span class="pitch-len-unit">m</span>
+  if (isEdit) {
+    container.innerHTML = `
+      <div class="climb-single-pitch-grid grid-2 climb-edit-single-pitch-grid">
+        <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
+          <label class="form-label">Länge</label>
+          <div class="custom-stepper-wrap adv-unit-wrap" onclick="this.querySelector('input')?.focus()">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="${lenId}" class="input-box pitch-input-len adv-unit-input" placeholder="-" maxlength="3" value="${curLen}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 3);">
+            <span class="adv-unit-suffix">m</span>
+          </div>
+        </div>
+        <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
+          <label class="form-label">Exenanzahl</label>
+          <div class="custom-stepper-wrap adv-unit-wrap" onclick="this.querySelector('input')?.focus()">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="${exenId}" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input adv-unit-input" placeholder="0" maxlength="2" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2);">
+            <span class="adv-unit-suffix">x</span>
+          </div>
         </div>
       </div>
-      <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
-        <label class="form-label">Exenanzahl</label>
-        <div class="edit-stepper-row pitch-lead-stepper pitch-grade-stepper">
-          <button type="button" class="filter-step-btn prev pitch-grade-btn minus ${(!curExen || parseInt(curExen, 10) <= 0) ? 'is-empty-disabled' : ''}" onclick="stepSinglePitchExen(-1, ${isEdit})" title="Weniger (-)" aria-label="Weniger Exen">
-            <i data-lucide="minus" style="width: 14px; height: 14px;"></i>
-          </button>
-          <input type="text" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input" id="${exenId}" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" placeholder="0" readonly tabindex="-1">
-          <button type="button" class="filter-step-btn next pitch-grade-btn plus" onclick="stepSinglePitchExen(1, ${isEdit})" title="Mehr (+)" aria-label="Mehr Exen">
-            <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
-          </button>
+    `;
+    const syncClimbAdvWidth = (inp) => {
+      if (!inp) return;
+      const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '0'));
+      inp.style.setProperty('--adv-ch', `${Math.max(1.6, valStr.length + 0.55)}ch`);
+    };
+    container.querySelectorAll('.adv-unit-input').forEach((inp) => {
+      syncClimbAdvWidth(inp);
+      inp.addEventListener('input', () => syncClimbAdvWidth(inp));
+    });
+  } else {
+    container.innerHTML = `
+      <div class="climb-single-pitch-grid" style="display: flex; align-items: flex-start; justify-content: space-evenly; width: 100%;">
+        <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
+          <label class="form-label">Länge</label>
+          <div class="alpine-pitch-len-wrap" onclick="this.querySelector('.pitch-input-len')?.focus()">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="${lenId}" class="input-box pitch-input-len" placeholder="-" maxlength="3" value="${curLen}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 3); if (!${isEdit}) stagedRouteLength = this.value;">
+            <span class="pitch-len-unit">m</span>
+          </div>
+        </div>
+        <div class="form-group climb-single-pitch-field" style="margin-bottom: 0;">
+          <label class="form-label">Exenanzahl</label>
+          <div class="edit-stepper-row pitch-lead-stepper pitch-grade-stepper">
+            <button type="button" class="filter-step-btn prev pitch-grade-btn minus ${(!curExen || parseInt(curExen, 10) <= 0) ? 'is-empty-disabled' : ''}" onclick="stepSinglePitchExen(-1, ${isEdit})" title="Weniger (-)" aria-label="Weniger Exen">
+              <i data-lucide="minus" style="width: 14px; height: 14px;"></i>
+            </button>
+            <input type="text" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input" id="${exenId}" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" placeholder="0" readonly tabindex="-1">
+            <button type="button" class="filter-step-btn next pitch-grade-btn plus" onclick="stepSinglePitchExen(1, ${isEdit})" title="Mehr (+)" aria-label="Mehr Exen">
+              <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+            </button>
+          </div>
         </div>
       </div>
-    </div>
-  `;
+    `;
+  }
   if (typeof refreshIcons === 'function') refreshIcons();
 }
 window.renderSinglePitchAdvancedManager = renderSinglePitchAdvancedManager;
@@ -31029,8 +31059,8 @@ function setupEditForm(item, type) {
           dateRow.appendChild(partnerGroup);
         }
         if (dateRow) {
-          dateRow.classList.remove('grid-2');
-          dateRow.classList.add('grid-3');
+          dateRow.classList.remove('grid-3');
+          dateRow.classList.add('grid-2');
         }
         if (partnerRow) {
           partnerRow.style.display = 'none';
@@ -31081,6 +31111,7 @@ function setupEditForm(item, type) {
       const currentEditArt = document.getElementById('edit-kletterart')?.value;
       const isAlpineNow = isAlpineClimbSubtype(newSub) || isAlpineClimbSubtype(currentEditArt) || currentEditArt === 'Alpinklettern';
       updateEditAlpineLayout(isAlpineNow);
+      syncClimbEditCompactAndAdvancedVisibility(newSub, currentEditArt);
 
       if (isAlpineNow) {
         if (editAlpinePitches.length === 0) {
@@ -31137,6 +31168,27 @@ function setupEditForm(item, type) {
       editPInput.addEventListener('change', onEditCountChange);
     }
 
+    const syncClimbEditCompactAndAdvancedVisibility = (subVal, artVal) => {
+      const isBoulderNow = isClimbSubtypeBoulder(subVal || artVal);
+      const isAlpineNow = isAlpineClimbSubtype(subVal) || isAlpineClimbSubtype(artVal) || artVal === 'Alpinklettern';
+      const advToggleBtn = document.getElementById('btn-toggle-advanced-climb-edit');
+      const advSection = document.getElementById('advanced-climb-edit-section');
+
+      editForm.classList.toggle('is-climb-compact-edit', !isAlpineNow);
+
+      if (isBoulderNow) {
+        if (advToggleBtn) advToggleBtn.style.display = 'none';
+        if (advSection) {
+          advSection.style.display = 'none';
+          advSection.classList.remove('collapsible-active', 'is-open');
+        }
+      } else {
+        if (advToggleBtn) advToggleBtn.style.display = '';
+      }
+    };
+
+    syncClimbEditCompactAndAdvancedVisibility(currentSubtypeVal, currentArtVal);
+
     if (isAlpineClimbSubtype(currentSubtypeVal) || isAlpineClimbSubtype(currentArtVal)) {
       renderAlpinePitchesManager('climb-edit-advanced-content', true);
       handleAlpinePitchInput(true);
@@ -31145,6 +31197,7 @@ function setupEditForm(item, type) {
     }
 
   } else {
+    editForm.classList.remove('is-climb-compact-edit');
     const gipfelStr = item.gipfel && item.gipfel.length > 0 
       ? item.gipfel.map(g => g.name + (g.hoehe ? ` (${g.hoehe}m)` : '')).join(', ') 
       : '';
