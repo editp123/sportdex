@@ -7014,6 +7014,20 @@ function updateClimbSaveButtonState() {
   refreshIcons();
 }
 
+function syncManualClimbRemarkHeight() {
+  const el = document.getElementById('remark-input');
+  if (!el) return;
+  if (!el.dataset.autoGrowBound) {
+    el.addEventListener('input', syncManualClimbRemarkHeight);
+    el.dataset.autoGrowBound = '1';
+  }
+  el.style.setProperty('--ta-h', '34px');
+  const maxH = 180;
+  const nextH = Math.min(maxH, Math.max(34, el.scrollHeight));
+  el.style.setProperty('--ta-h', `${nextH}px`);
+  el.style.overflowY = (el.scrollHeight > maxH) ? 'auto' : 'hidden';
+}
+
 function switchClimbStep(step) {
   if (typeof hideSuggestionsMenu === 'function') hideSuggestionsMenu();
   const step1 = document.getElementById('climb-step-1');
@@ -7054,6 +7068,7 @@ function switchClimbStep(step) {
       step2.style.display = 'block';
       step2.classList.add('active');
     }
+    syncManualClimbRemarkHeight();
     if (dot1) dot1.classList.remove('active');
     if (dot2) dot2.classList.add('active');
     if (backBtn) backBtn.style.display = 'inline-flex';
@@ -7246,7 +7261,10 @@ function addClimbToSession() {
     routeInput.placeholder = `Name der ${stagedClimbs.length + 1}. Kletterei (optional)...`;
   }
   const remarkInput = document.getElementById("remark-input");
-  if (remarkInput) remarkInput.value = "";
+  if (remarkInput) {
+    remarkInput.value = "";
+    syncManualClimbRemarkHeight();
+  }
   const photoInput = document.getElementById('climb-photo-input');
   if (photoInput) photoInput.value = '';
   climbImages = [];
@@ -7368,7 +7386,10 @@ async function commitSessionToDb() {
     const locInput = document.getElementById("location-input");
     if (locInput) locInput.value = "";
     const remarkInput = document.getElementById("remark-input");
-    if (remarkInput) remarkInput.value = "";
+    if (remarkInput) {
+      remarkInput.value = "";
+      syncManualClimbRemarkHeight();
+    }
     const pitchesEl = document.getElementById("climb-pitches");
     if (pitchesEl) pitchesEl.value = "1";
     climbImages = [];
@@ -7530,7 +7551,10 @@ function openClimbManualModal() {
     const partnerInput = document.getElementById("partner-input");
     if (partnerInput) partnerInput.value = "Alleine";
     const remarkInput = document.getElementById("remark-input");
-    if (remarkInput) remarkInput.value = "";
+    if (remarkInput) {
+      remarkInput.value = "";
+      syncManualClimbRemarkHeight();
+    }
     const pitchesInput = document.getElementById("climb-pitches");
     if (pitchesInput) pitchesInput.value = "1";
     const partnerGroup = document.getElementById('climb-partner-group');
