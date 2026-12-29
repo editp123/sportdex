@@ -21058,6 +21058,10 @@ body.light-theme .edit-photo-strip-tile .edit-strip-menu-btn:hover {
   background: #ffffff !important;
 }
 
+.edit-photo-strip-tile .edit-strip-menu-btn svg {
+  pointer-events: none;
+}
+
 .floating-photo-context-menu {
   position: fixed !important;
   z-index: 4600 !important;

@@ -22047,8 +22047,10 @@ function bindEditPhotoStripSnap(container) {
   if (!container || container._snapBound) return;
   container._snapBound = true;
   let snapTimer = null;
+  let needsSnap = false;
   const snapToNearest = () => {
-    if (!container.isConnected) return;
+    if (!container.isConnected || !needsSnap) return;
+    if (document.getElementById('floating-edit-photo-menu')) return;
     if (document.body.classList.contains('is-mobile-screen') || document.body.classList.contains('is-ipad-screen')) return;
     const maxScroll = container.scrollWidth - container.clientWidth;
     if (maxScroll <= 2) return;
@@ -22057,23 +22059,35 @@ function bindEditPhotoStripSnap(container) {
     const step = firstTile.getBoundingClientRect().width + 10;
     if (step <= 0) return;
     const cur = container.scrollLeft;
-    if (cur >= maxScroll - 4) return;
+    if (cur >= maxScroll - 4) { needsSnap = false; return; }
     const target = Math.min(maxScroll, Math.max(0, Math.round(cur / step) * step));
+    needsSnap = false;
     if (Math.abs(target - cur) > 1) {
       container.scrollTo({ left: target, behavior: 'smooth' });
     }
   };
   if (typeof container.addEventListener === 'function') {
     container.addEventListener('scroll', () => {
-      if (typeof window.closeAllPhotoMenus === 'function') window.closeAllPhotoMenus();
+      needsSnap = true;
+      const floating = document.getElementById('floating-edit-photo-menu');
+      if (floating) {
+        const elapsed = Date.now() - (floating._openedAt || 0);
+        const delta = Math.abs(container.scrollLeft - (floating._openScrollLeft || 0));
+        if (elapsed > 260 && delta > 14 && typeof window.closeAllPhotoMenus === 'function') {
+          window.closeAllPhotoMenus();
+        } else {
+          return;
+        }
+      }
       clearTimeout(snapTimer);
-      snapTimer = setTimeout(snapToNearest, 140);
+      snapTimer = setTimeout(snapToNearest, 150);
     }, { passive: true });
     container.addEventListener('scrollend', () => {
       clearTimeout(snapTimer);
       snapToNearest();
     }, { passive: true });
     container.addEventListener('mouseup', () => {
+      if (!needsSnap) return;
       clearTimeout(snapTimer);
       snapTimer = setTimeout(snapToNearest, 80);
     }, { passive: true });
@@ -22143,6 +22157,8 @@ function renderEditPhotoCompactStrip(container, validList) {
     }
     menuBtn.innerHTML = '<i data-lucide="more-horizontal" style="width: 15px; height: 15px;"></i>';
     if (typeof menuBtn.addEventListener === 'function') {
+      menuBtn.addEventListener('mousedown', (ev) => ev.stopPropagation());
+      menuBtn.addEventListener('mouseup', (ev) => ev.stopPropagation());
       menuBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         window.toggleEditStripPhotoMenu(menuBtn, 'edit-photo-preview', idx, validList.length);
@@ -22164,10 +22180,13 @@ window.toggleEditStripPhotoMenu = function(btnEl, containerId, idx, totalLen) {
   if (sameTrigger || !btnEl) return;
 
   const isTitle = (idx === 0);
+  const stripEl = document.getElementById(containerId);
   const menu = document.createElement('div');
   menu.id = 'floating-edit-photo-menu';
   menu.className = 'photo-context-menu active floating-photo-context-menu';
   menu._triggerBtn = btnEl;
+  menu._openedAt = Date.now();
+  menu._openScrollLeft = stripEl ? stripEl.scrollLeft : 0;
   menu.innerHTML = `
     <button type="button" class="photo-menu-item" onclick="openPhotoTitleModal('${containerId}', ${idx}); closeAllPhotoMenus();">
       <i data-lucide="edit-3"></i> Bearbeiten
@@ -22187,9 +22206,6 @@ window.toggleEditStripPhotoMenu = function(btnEl, containerId, idx, totalLen) {
         <i data-lucide="star"></i> Titelbildauswahl
       </button>
     ` : ''}
-    <button type="button" class="photo-menu-item" onclick="rotatePhotoInList('${containerId}', ${idx}); closeAllPhotoMenus();">
-      <i data-lucide="rotate-cw"></i> Nach rechts drehen
-    </button>
     <button type="button" class="photo-menu-item danger" onclick="removeImage('${containerId}', ${idx}); closeAllPhotoMenus();">
       <i data-lucide="trash-2"></i> Löschen
     </button>
@@ -22500,9 +22516,6 @@ window.renderPhotoGalleryManager = function() {
           <button type="button" class="pgm-action-btn" onclick="openPhotoTitleModal('${_pgmContainerId}', ${i})">
             <i data-lucide="edit-3" style="width: 16px; height: 16px;"></i><span>Titel</span>
           </button>
-          <button type="button" class="pgm-action-btn" onclick="rotatePhotoInList('${_pgmContainerId}', ${i})">
-            <i data-lucide="rotate-cw" style="width: 16px; height: 16px;"></i><span>Drehen</span>
-          </button>
           <button type="button" class="pgm-action-btn danger" onclick="removeImage('${_pgmContainerId}', ${i})">
             <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i><span>Löschen</span>
           </button>
@@ -22579,9 +22592,6 @@ function renderImagePreviews(containerId, list) {
             <i data-lucide="star"></i> Titelbildauswahl
           </button>
         ` : ''}
-        <button type="button" class="photo-menu-item" onclick="rotatePhotoInList('${containerId}', ${idx}); closeAllPhotoMenus();">
-          <i data-lucide="rotate-cw"></i> Nach rechts drehen
-        </button>
         <button type="button" class="photo-menu-item danger" onclick="removeImage('${containerId}', ${idx}); closeAllPhotoMenus();">
           <i data-lucide="trash-2"></i> Löschen
         </button>
