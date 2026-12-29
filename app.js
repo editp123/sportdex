@@ -29708,6 +29708,9 @@ function initEditTourTrimmer(item) {
     startIdx: 0,
     endIdx: rawProfile.length - 1
   };
+  if (typeof window.syncEditFormInitialTrim === 'function') {
+    window.syncEditFormInitialTrim();
+  }
 
   const canvas = document.getElementById('edit-trim-chart');
   if (!canvas) return;
@@ -29763,12 +29766,12 @@ function initEditTourTrimmer(item) {
 
   let speedPlot = [];
   if (hasSpeed) {
-    speedPlot = smoothTrimSeries(speedRaw, 2).map(v => v === null ? null : parseFloat(v.toFixed(1)));
+    speedPlot = smoothTrimSeries(speedRaw, 4).map(v => v === null ? null : parseFloat(v.toFixed(1)));
   }
 
   let hrPlot = [];
   if (hasHr) {
-    hrPlot = smoothTrimSeries(hrValues, 2).map(v => v === null ? null : Math.round(v));
+    hrPlot = smoothTrimSeries(hrValues, 3).map(v => v === null ? null : Math.round(v));
   }
 
   const rangesEl = document.getElementById('edit-trim-chart-ranges');
@@ -29827,11 +29830,12 @@ function initEditTourTrimmer(item) {
     datasets.push({
       label: 'Tempo (km/h)',
       data: toPlotData(speedPlot),
-      borderColor: 'rgba(249, 115, 22, 0.58)',
+      borderColor: 'rgba(250, 204, 21, 0.52)',
       backgroundColor: 'transparent',
-      borderWidth: isMobileTrim ? 1.0 : 1.3,
+      borderWidth: isMobileTrim ? 1.0 : 1.25,
+      borderDash: [4, 3],
       pointRadius: 0,
-      tension: 0.32,
+      tension: 0.38,
       spanGaps: true,
       yAxisID: hasHr ? 'y2' : 'y1',
       order: 2
@@ -29842,11 +29846,11 @@ function initEditTourTrimmer(item) {
     datasets.push({
       label: 'Puls (bpm)',
       data: toPlotData(hrPlot),
-      borderColor: 'rgba(239, 68, 68, 0.68)',
+      borderColor: 'rgba(244, 63, 94, 0.78)',
       backgroundColor: 'transparent',
-      borderWidth: isMobileTrim ? 1.2 : 1.6,
+      borderWidth: isMobileTrim ? 1.35 : 1.7,
       pointRadius: 0,
-      tension: 0.32,
+      tension: 0.35,
       spanGaps: true,
       yAxisID: 'y1',
       order: 1
@@ -31244,18 +31248,30 @@ function setupEditForm(item, type) {
         <input type="text" id="edit-tour-name" class="input-box" placeholder="Tourenname..." value="${escapeHtml(item.tourName)}">
       </div>
 
-      <!-- Zeile 2: Sportart -->
-      <div class="form-group edit-tour-sport-group">
-        <label class="form-label">Sportart</label>
-        <div class="edit-stepper-row" id="edit-tour-sport-stepper">
-          <button type="button" class="filter-step-btn prev" id="edit-tour-sport-prev" title="Vorherige Sportart" aria-label="Vorherige Sportart">
-            <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
-          </button>
-          <div class="filter-step-display" id="edit-tour-sport-display">${initialSport.label}</div>
-          <button type="button" class="filter-step-btn next" id="edit-tour-sport-next" title="Nächste Sportart" aria-label="Nächste Sportart">
-            <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
-          </button>
-          <input type="hidden" id="edit-tour-sportart" value="${initialSport.value}">
+      <!-- Zeile 2: Links Datum, rechts Sportart (spart eine Zeile & hält < Wandern > kompakt) -->
+      <div class="grid-2 edit-date-sport-row">
+        <div class="form-group">
+          <label class="form-label">Datum</label>
+          <div class="edit-date-tight-wrap" id="edit-tour-date-wrap">
+            <span class="edit-date-display" id="edit-tour-date-display">${formatTourDateDisplay(item.date)}</span>
+            <button type="button" class="edit-date-icon-btn" id="edit-tour-date-icon-btn" aria-label="Datum wählen" title="Datum wählen">
+              <i data-lucide="calendar"></i>
+            </button>
+            <input type="date" id="edit-tour-date" class="edit-date-native-input" value="${item.date}" aria-label="Datum">
+          </div>
+        </div>
+        <div class="form-group edit-tour-sport-group">
+          <label class="form-label">Sportart</label>
+          <div class="edit-stepper-row" id="edit-tour-sport-stepper">
+            <button type="button" class="filter-step-btn prev" id="edit-tour-sport-prev" title="Vorherige Sportart" aria-label="Vorherige Sportart">
+              <i data-lucide="chevron-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div class="filter-step-display" id="edit-tour-sport-display">${initialSport.label}</div>
+            <button type="button" class="filter-step-btn next" id="edit-tour-sport-next" title="Nächste Sportart" aria-label="Nächste Sportart">
+              <i data-lucide="chevron-right" style="width: 18px; height: 18px;"></i>
+            </button>
+            <input type="hidden" id="edit-tour-sportart" value="${initialSport.value}">
+          </div>
         </div>
       </div>
 
@@ -31346,18 +31362,8 @@ function setupEditForm(item, type) {
         <input type="hidden" id="edit-tour-hiking-grade" value="${initialGradeVal}">
       </div>
 
-      <!-- Zeile 2: Links Datum, daneben Ausgangspunkt und rechts daneben Gebirgsgruppe -->
-      <div class="edit-grid-3">
-        <div class="form-group">
-          <label class="form-label">Datum</label>
-          <div class="edit-date-tight-wrap" id="edit-tour-date-wrap">
-            <span class="edit-date-display" id="edit-tour-date-display">${formatTourDateDisplay(item.date)}</span>
-            <button type="button" class="edit-date-icon-btn" id="edit-tour-date-icon-btn" aria-label="Datum wählen" title="Datum wählen">
-              <i data-lucide="calendar"></i>
-            </button>
-            <input type="date" id="edit-tour-date" class="edit-date-native-input" value="${item.date}" aria-label="Datum">
-          </div>
-        </div>
+      <!-- Zeile 3: Links Ausgangspunkt, rechts Gebirgsgruppe -->
+      <div class="grid-2">
         <div class="form-group">
           <label class="form-label">Ausgangspunkt</label>
           <input type="text" id="edit-tour-start" class="input-box" placeholder="Startpunkt..." list="suggest-tour-start" value="${escapeHtml(item.ausgangspunkt || '')}">
@@ -32446,7 +32452,7 @@ function formatTourDateDisplay(isoStr) {
   return `${m[3]}.${m[2]}.${m[1]}`;
 }
 
-function getEditFormSnapshot(editForm) {
+function getEditFormFieldsSnapshot(editForm) {
   if (!editForm) return '';
   const parts = [];
   const fields = editForm.querySelectorAll('input, textarea, select');
@@ -32456,13 +32462,17 @@ function getEditFormSnapshot(editForm) {
     const val = (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value ?? '');
     parts.push(`${key}=${val}`);
   });
-  if (Array.isArray(editImages)) {
-    parts.push(`__imgs=${editImages.length}:${editImages.map(s => String(s).slice(0, 32) + String(s).length).join(',')}`);
-  }
-  if (currentEditTourTrim) {
-    parts.push(`__trim=${currentEditTourTrim.startIdx}:${currentEditTourTrim.endIdx}`);
-  }
   return parts.join('\x1f');
+}
+
+function getEditFormImagesSnapshot() {
+  if (!Array.isArray(editImages)) return '';
+  return `${editImages.length}:${editImages.map(s => String(s).slice(0, 32) + String(s).length).join(',')}`;
+}
+
+function getEditFormTrimSnapshot() {
+  if (!currentEditTourTrim) return '';
+  return `${currentEditTourTrim.startIdx}:${currentEditTourTrim.endIdx}`;
 }
 
 function bindEditFormDirtyState(editForm) {
@@ -32470,14 +32480,25 @@ function bindEditFormDirtyState(editForm) {
   const activeSaveInit = document.getElementById('btn-save-tour-edit') || document.getElementById('btn-save-climb-edit');
   if (activeSaveInit) activeSaveInit.classList.remove('is-dirty');
 
-  editForm._dirtyInitialSnapshot = getEditFormSnapshot(editForm);
+  editForm._dirtyInitialFields = getEditFormFieldsSnapshot(editForm);
+  editForm._dirtyInitialImages = getEditFormImagesSnapshot();
+  editForm._dirtyInitialTrim = currentEditTourTrim ? getEditFormTrimSnapshot() : null;
 
   const refreshDirtyState = () => {
     const btn = document.getElementById('btn-save-tour-edit') || document.getElementById('btn-save-climb-edit');
     if (!btn) return;
-    const curSnap = getEditFormSnapshot(editForm);
-    const isDirty = (curSnap !== editForm._dirtyInitialSnapshot);
-    btn.classList.toggle('is-dirty', isDirty);
+    const fieldsDirty = getEditFormFieldsSnapshot(editForm) !== editForm._dirtyInitialFields;
+    const imagesDirty = getEditFormImagesSnapshot() !== editForm._dirtyInitialImages;
+    const trimDirty = (editForm._dirtyInitialTrim !== null && currentEditTourTrim)
+      ? (getEditFormTrimSnapshot() !== editForm._dirtyInitialTrim)
+      : false;
+    btn.classList.toggle('is-dirty', fieldsDirty || imagesDirty || trimDirty);
+  };
+  window.syncEditFormInitialTrim = () => {
+    if (editForm && currentEditTourTrim) {
+      editForm._dirtyInitialTrim = getEditFormTrimSnapshot();
+    }
+    refreshDirtyState();
   };
   window.refreshEditFormDirtyState = refreshDirtyState;
   window.markEditFormDirty = () => {

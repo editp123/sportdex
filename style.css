@@ -6072,11 +6072,11 @@ body.light-theme .edit-form .image-upload-wrapper:hover {
   height: 5px;
   transform: translateX(-50%);
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.44);
 }
 
 body.light-theme .grade-slider-tick {
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(15, 23, 42, 0.34);
 }
 
 .grade-slider-input {
@@ -14063,19 +14063,19 @@ body.light-theme .cpr-card:hover {
 }
 
 .trim-range-chip.hr {
-  color: rgba(248, 113, 113, 0.9);
+  color: rgba(251, 113, 133, 0.92);
 }
 
 .trim-range-chip.speed {
-  color: rgba(251, 146, 60, 0.9);
+  color: rgba(250, 204, 21, 0.88);
 }
 
 body.light-theme .trim-range-chip.hr {
-  color: rgba(220, 38, 38, 0.88);
+  color: rgba(225, 29, 72, 0.88);
 }
 
 body.light-theme .trim-range-chip.speed {
-  color: rgba(234, 88, 12, 0.88);
+  color: rgba(161, 98, 7, 0.9);
 }
 
 .edit-trim-legend {
@@ -20321,8 +20321,45 @@ body.light-theme .edit-date-display {
   cursor: pointer !important;
 }
 
+.edit-date-sport-row,
+.edit-form .grid-2.edit-date-sport-row,
+#detail-modal .edit-form .grid-2.edit-date-sport-row,
+body.is-mobile-screen .edit-form .grid-2.edit-date-sport-row,
+body.is-mobile-screen #detail-modal .edit-form .grid-2.edit-date-sport-row {
+  grid-template-columns: max-content minmax(0, 1fr) !important;
+  column-gap: 28px !important;
+  align-items: start !important;
+}
+
 .edit-tour-sport-group {
-  margin-bottom: 14px;
+  margin-bottom: 0;
+}
+
+#edit-tour-sport-stepper,
+#detail-modal .edit-form #edit-tour-sport-stepper {
+  gap: 4px !important;
+  padding: 0 !important;
+  justify-content: flex-start !important;
+  max-width: 190px;
+}
+
+#edit-tour-sport-stepper .filter-step-btn,
+#detail-modal .edit-form #edit-tour-sport-stepper .filter-step-btn {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 34px !important;
+  padding: 0 !important;
+}
+
+#edit-tour-sport-stepper .filter-step-display,
+#detail-modal .edit-form #edit-tour-sport-stepper .filter-step-display {
+  flex: 0 1 auto !important;
+  min-width: 90px !important;
+  font-size: 14px !important;
+  padding: 0 2px !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 .edit-form input[type="date"].input-box,
