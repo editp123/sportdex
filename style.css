@@ -22095,6 +22095,68 @@ body.light-theme #detail-modal .edit-form #edit-climb-total-length-group .alpine
   color: var(--text-muted, #94a3b8) !important;
 }
 
+#detail-modal .edit-form #edit-climb-pitches-group .alpine-pitch-count-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.16s ease !important;
+  cursor: text;
+}
+
+#detail-modal .edit-form #edit-climb-pitches-group .alpine-pitch-count-wrap:focus-within {
+  background: #1e293b !important;
+}
+
+body.light-theme #detail-modal .edit-form #edit-climb-pitches-group .alpine-pitch-count-wrap:focus-within {
+  background: #f0f4f8 !important;
+}
+
+#detail-modal .edit-form #edit-climb-pitches-group #edit-climb-pitches {
+  font-variant-numeric: tabular-nums !important;
+  flex: 0 1 auto !important;
+  width: var(--adv-ch, 2.2ch) !important;
+  min-width: 1.6ch !important;
+  max-width: calc(100% - 24px) !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  pointer-events: auto !important;
+  user-select: text !important;
+  cursor: text !important;
+}
+
+#detail-modal .edit-form #edit-climb-pitches-group .pitch-len-unit {
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  margin-left: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--text-muted, #94a3b8) !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
 #detail-modal .edit-form #edit-climb-partner-row .pitch-count-stepper {
   width: 100% !important;
   min-width: 0 !important;

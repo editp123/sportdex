@@ -704,11 +704,10 @@ describe('Header Jump Fix & Climb Advanced Data Collapsible Sections', () => {
     expect(indexHtml).toContain('stepAlpinePitchCount(1, false)');
     expect(indexHtml).toContain('readonly tabindex="-1"');
 
-    // Edit modal pitch count stepper
-    expect(currentAppJs).toContain('class="edit-stepper-row pitch-lead-stepper pitch-count-stepper"');
+    // Edit modal pitch count uses compact "x" suffix input without +/- buttons
     expect(currentAppJs).toContain('id="edit-climb-pitches"');
-    expect(currentAppJs).toContain('stepAlpinePitchCount(-1, true)');
-    expect(currentAppJs).toContain('stepAlpinePitchCount(1, true)');
+    expect(currentAppJs).toContain('class="custom-stepper-wrap adv-unit-wrap alpine-pitch-count-wrap"');
+    expect(currentAppJs).toContain('<span class="adv-unit-suffix pitch-len-unit">x</span>');
 
     // CSS restricts manual editing and hides native spinners
     expect(currentCss).toContain('.pitch-count-stepper .alpine-pitch-count-input');

@@ -31316,14 +31316,9 @@ function setupEditForm(item, type) {
       <div class="grid-2 ${isAlpin ? 'is-alpine' : ''}" id="edit-climb-partner-row" style="${isAlpin ? '' : 'display: none;'}">
         <div class="form-group conditional-group ${isAlpin ? 'visible' : ''}" id="edit-climb-pitches-group">
           <label class="form-label">Anzahl der Seillängen</label>
-          <div class="edit-stepper-row pitch-lead-stepper pitch-count-stepper">
-            <button type="button" class="filter-step-btn prev pitch-count-btn minus" onclick="stepAlpinePitchCount(-1, true)" title="Weniger (-)" aria-label="Weniger Seillängen">
-              <i data-lucide="minus" style="width: 14px; height: 14px;"></i>
-            </button>
-            <input type="text" class="input-box alpine-pitch-count-input" id="edit-climb-pitches" value="${item.pitches || (item.pitchesDetail && item.pitchesDetail.length) || 1}" readonly tabindex="-1">
-            <button type="button" class="filter-step-btn next pitch-count-btn plus" onclick="stepAlpinePitchCount(1, true)" title="Mehr (+)" aria-label="Mehr Seillängen">
-              <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
-            </button>
+          <div class="custom-stepper-wrap adv-unit-wrap alpine-pitch-count-wrap" onclick="this.querySelector('#edit-climb-pitches')?.focus()">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="edit-climb-pitches" class="input-box pitch-input-len alpine-pitch-count-input adv-unit-input" placeholder="-" maxlength="2" value="${item.pitches || (item.pitchesDetail && item.pitchesDetail.length) || 1}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2); this.style.setProperty('--adv-ch', Math.max(1.6, ((this.value || '-').length + 0.55)) + 'ch');">
+            <span class="adv-unit-suffix pitch-len-unit">x</span>
           </div>
         </div>
         ${!isAlpin ? `
@@ -31916,11 +31911,19 @@ function setupEditForm(item, type) {
     }
 
     const editPInput = document.getElementById('edit-climb-pitches');
+    if (editPInput) {
+      const initValStr = String(editPInput.value !== '' ? editPInput.value : (editPInput.placeholder || '-'));
+      editPInput.style.setProperty('--adv-ch', `${Math.max(1.6, initValStr.length + 0.55)}ch`);
+    }
     if (editPInput && !editPInput.dataset.pitchSyncBound) {
       editPInput.dataset.pitchSyncBound = 'true';
       const onEditCountChange = () => {
-        const val = parseInt(editPInput.value);
-        if (val && val > 0) {
+        const raw = parseInt(editPInput.value, 10);
+        const val = (!isNaN(raw) && raw > 0) ? Math.min(50, raw) : 0;
+        if (val > 0 && String(raw) !== String(val)) editPInput.value = String(val);
+        const valStr = String(editPInput.value !== '' ? editPInput.value : (editPInput.placeholder || '-'));
+        editPInput.style.setProperty('--adv-ch', `${Math.max(1.6, valStr.length + 0.55)}ch`);
+        if (val > 0) {
           syncAlpinePitchesWithCount(val, true);
           const sub = document.getElementById('edit-climb-subtype')?.value;
           const art = document.getElementById('edit-kletterart')?.value;
