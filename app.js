@@ -29912,7 +29912,7 @@ function initEditTourTrimmer(item) {
       ticks: {
         autoSkip: false,
         maxRotation: 0,
-        padding: 6,
+        padding: 4,
         font: { size: 9.5, family: 'Inter', weight: '600' },
         color: getChartTextColor(),
         callback: (v) => {
@@ -31393,7 +31393,7 @@ function setupEditForm(item, type) {
         </div>
 
         <!-- Single Dual-Slider (Start & Ende in einem Slider) -->
-        <div class="edit-trim-sliders-box" style="margin-top: 10px;">
+        <div class="edit-trim-sliders-box" style="margin-top: 2px;">
           <div class="trim-slider-header-unified">
             <span class="trim-unified-label start">
               Start: <strong id="trim-val-start">0,0 km</strong>

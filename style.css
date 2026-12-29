@@ -14073,6 +14073,7 @@ body.light-theme .cpr-card:hover {
   display: flex;
   flex-direction: column;
   gap: 0 !important;
+  margin-top: 2px !important;
   background: transparent !important;
   padding: 0 !important;
   border-radius: 0 !important;
@@ -19984,7 +19985,7 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   margin-bottom: 0 !important;
 }
 
-/* „Erweitert bearbeiten / einklappen": gleiche Größe wie „Änderungen speichern", ruhig & gedimmt ohne Slider-Icon */
+/* „Erweitert bearbeiten / einklappen": gleiche Größe & Icon-Größe wie „Änderungen speichern", ruhig & gedimmt ohne Slider-Icon */
 .edit-form-footer .btn-tour-edit-advanced,
 .edit-form-footer .btn-tour-edit-advanced.active,
 .edit-form-footer #btn-toggle-advanced-tour-edit,
@@ -19995,7 +19996,25 @@ body.light-theme .advanced-tour-edit-section .adv-dauer-group:focus-within {
   font-size: 14px !important;
   line-height: 1.2 !important;
   padding: 8px 12px !important;
-  font-weight: 400 !important;
+  font-weight: 500 !important;
+  gap: 6px;
+}
+
+.edit-form-footer .btn-tour-edit-advanced svg,
+.edit-form-footer .btn-save-tour-edit svg,
+.edit-form-footer #btn-save-climb-edit svg {
+  width: 15px !important;
+  height: 15px !important;
+  flex-shrink: 0 !important;
+}
+
+.edit-form-footer .btn-save-tour-edit,
+.edit-form-footer #btn-save-tour-edit,
+.edit-form-footer #btn-save-climb-edit {
+  font-size: 14px !important;
+  line-height: 1.2 !important;
+  padding: 8px 12px !important;
+  font-weight: 600 !important;
   gap: 6px;
 }
 
@@ -20017,7 +20036,7 @@ body.light-theme .edit-form-footer #btn-toggle-advanced-tour-edit.active,
 body.light-theme .edit-form-footer #btn-toggle-advanced-climb-edit,
 body.light-theme .edit-form-footer #btn-toggle-advanced-climb-edit.active {
   color: rgba(100, 116, 139, 0.85) !important;
-  font-weight: 400 !important;
+  font-weight: 500 !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -20062,12 +20081,22 @@ body.light-theme .edit-form-footer #btn-save-climb-edit.is-dirty {
   color: #0284c7 !important;
 }
 
-.adv-reset-grid-cell {
-  grid-column: 2 / 3;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
+.advanced-tour-edit-section .edit-grid-3.adv-edit-grid-3,
+#detail-modal .edit-form .advanced-tour-edit-section .edit-grid-3.adv-edit-grid-3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.advanced-tour-edit-section .edit-grid-3.adv-edit-grid-3 > .form-group:nth-child(3) {
+  grid-column: 1 / 2 !important;
+}
+
+.adv-reset-grid-cell,
+.advanced-tour-edit-section .edit-grid-3.adv-edit-grid-3 > .adv-reset-grid-cell {
+  grid-column: 2 / 3 !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: flex-end !important;
+  width: 100% !important;
   margin-bottom: 0 !important;
 }
 
@@ -20190,6 +20219,27 @@ body.light-theme .adv-reset-btn {
   margin-bottom: 1px !important;
   line-height: 1.15 !important;
   min-height: 0 !important;
+}
+
+/* Slider-Werte (z. B. T1 – Wandern, +18 °C) exakt gleich groß wie ihr Label (Desktop: 12px, Mobil: 10.5px) */
+#detail-modal .edit-form .edit-slider-label-row .edit-slider-val,
+.edit-form .edit-slider-label-row .edit-slider-val {
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+}
+
+body.is-mobile-screen #detail-modal .edit-form .edit-slider-label-row .edit-slider-val,
+body.is-mobile-screen .edit-form .edit-slider-label-row .edit-slider-val {
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+}
+
+@media (max-width: 768px) {
+  #detail-modal .edit-form .edit-slider-label-row .edit-slider-val,
+  .edit-form .edit-slider-label-row .edit-slider-val {
+    font-size: 10.5px !important;
+    line-height: 1.15 !important;
+  }
 }
 
 .edit-form .edit-temp-val-editable,
@@ -20544,6 +20594,7 @@ body.is-mobile-screen .edit-form-footer #btn-toggle-advanced-tour-edit.active,
 body.is-mobile-screen .edit-form-footer #btn-toggle-advanced-climb-edit,
 body.is-mobile-screen .edit-form-footer #btn-toggle-advanced-climb-edit.active,
 body.is-mobile-screen .edit-form-footer .btn-save-tour-edit,
+body.is-mobile-screen .edit-form-footer #btn-save-tour-edit,
 body.is-mobile-screen .edit-form-footer #btn-save-climb-edit {
   font-size: 13px !important;
   line-height: 1.2 !important;
@@ -20575,7 +20626,7 @@ body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .form-group:nth
 body.is-mobile-screen .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid-cell {
   grid-column: 2 / 3 !important;
   display: flex !important;
-  align-items: center !important;
+  align-items: flex-end !important;
   justify-content: center !important;
   width: 100% !important;
   margin-bottom: 0 !important;
@@ -20635,6 +20686,7 @@ body.is-mobile-screen .adv-reset-btn i {
   .edit-form-footer #btn-toggle-advanced-climb-edit,
   .edit-form-footer #btn-toggle-advanced-climb-edit.active,
   .edit-form-footer .btn-save-tour-edit,
+  .edit-form-footer #btn-save-tour-edit,
   .edit-form-footer #btn-save-climb-edit {
     font-size: 13px !important;
     line-height: 1.2 !important;
@@ -20666,7 +20718,7 @@ body.is-mobile-screen .adv-reset-btn i {
   .advanced-tour-edit-section .edit-grid-3 > .adv-reset-grid-cell {
     grid-column: 2 / 3 !important;
     display: flex !important;
-    align-items: center !important;
+    align-items: flex-end !important;
     justify-content: center !important;
     width: 100% !important;
     margin-bottom: 0 !important;
