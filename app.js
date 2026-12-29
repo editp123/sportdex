@@ -5478,7 +5478,7 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
           <label class="form-label">Exenanzahl</label>
           <div class="custom-stepper-wrap adv-unit-wrap" onclick="this.querySelector('input')?.focus()">
             <input type="text" inputmode="numeric" pattern="[0-9]*" id="${exenId}" class="input-box pitch-input-len alpine-pitch-grade-input pitch-exen-input adv-unit-input" placeholder="-" maxlength="2" value="${curExen !== '' && curExen !== null && curExen !== undefined ? curExen : ''}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2);">
-            <span class="adv-unit-suffix">x</span>
+            <span class="adv-unit-suffix" id="${exenId}-unit">${String(curExen) === '1' ? 'Exe' : 'Exen'}</span>
           </div>
         </div>
       </div>
@@ -5487,6 +5487,10 @@ function renderSinglePitchAdvancedManager(containerId, isEdit = false, initialLe
       if (!inp) return;
       const valStr = String(inp.value !== '' ? inp.value : (inp.placeholder || '-'));
       inp.style.setProperty('--adv-ch', `${Math.max(1.6, valStr.length + 0.55)}ch`);
+      if (inp.id === exenId) {
+        const unitEl = document.getElementById(`${exenId}-unit`);
+        if (unitEl) unitEl.textContent = (inp.value.trim() === '1') ? 'Exe' : 'Exen';
+      }
     };
     container.querySelectorAll('.adv-unit-input').forEach((inp) => {
       syncClimbAdvWidth(inp);
@@ -31318,7 +31322,7 @@ function setupEditForm(item, type) {
           <label class="form-label">Anzahl der Seillängen</label>
           <div class="custom-stepper-wrap adv-unit-wrap alpine-pitch-count-wrap" onclick="this.querySelector('#edit-climb-pitches')?.focus()">
             <input type="text" inputmode="numeric" pattern="[0-9]*" id="edit-climb-pitches" class="input-box pitch-input-len alpine-pitch-count-input adv-unit-input" placeholder="-" maxlength="2" value="${item.pitches || (item.pitchesDetail && item.pitchesDetail.length) || 1}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2); this.style.setProperty('--adv-ch', Math.max(1.6, ((this.value || '-').length + 0.55)) + 'ch');">
-            <span class="adv-unit-suffix pitch-len-unit">x</span>
+            <span class="adv-unit-suffix pitch-len-unit">SL</span>
           </div>
         </div>
         ${!isAlpin ? `
