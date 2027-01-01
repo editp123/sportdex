@@ -3672,7 +3672,7 @@ async function extractPhotoExifData(file) {
   }
 }
 
-async function processAndStoreImage(file, onProgress = null) {
+async function processAndStoreImage(file, onProgress = null, onPreviewReady = null, preCompressedDataUrl = null) {
   const report = (pct) => {
     if (typeof onProgress === 'function') {
       try { onProgress(Math.max(0, Math.min(100, Math.round(pct)))); } catch (_) {}
@@ -3681,8 +3681,13 @@ async function processAndStoreImage(file, onProgress = null) {
   report(8);
   const exif = await extractPhotoExifData(file);
   report(18);
-  const compressedDataUrl = await compressImage(file, 960, 960, 0.68);
+  const compressedDataUrl = (preCompressedDataUrl && preCompressedDataUrl.length >= 50)
+    ? preCompressedDataUrl
+    : await compressImage(file, 960, 960, 0.68);
   if (!compressedDataUrl || compressedDataUrl.length < 50) return '';
+  if (typeof onPreviewReady === 'function') {
+    try { onPreviewReady(compressedDataUrl); } catch (_) {}
+  }
   report(35);
 
   const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
@@ -22243,8 +22248,9 @@ let _editPhotoUploads = [];
 
 function clearEditPhotoUploads() {
   _editPhotoUploads.forEach(u => {
-    if (u && u.previewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      try { URL.revokeObjectURL(u.previewUrl); } catch (_) {}
+    const bUrl = u && (u.blobUrl || (typeof u.previewUrl === 'string' && u.previewUrl.startsWith('blob:') ? u.previewUrl : ''));
+    if (bUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(bUrl); } catch (_) {}
     }
   });
   _editPhotoUploads = [];
@@ -22254,8 +22260,9 @@ function dismissEditPhotoUpload(uploadId) {
   const idx = _editPhotoUploads.findIndex(u => u.id === uploadId);
   if (idx >= 0) {
     const [removed] = _editPhotoUploads.splice(idx, 1);
-    if (removed && removed.previewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      try { URL.revokeObjectURL(removed.previewUrl); } catch (_) {}
+    const bUrl = removed && (removed.blobUrl || (typeof removed.previewUrl === 'string' && removed.previewUrl.startsWith('blob:') ? removed.previewUrl : ''));
+    if (bUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(bUrl); } catch (_) {}
     }
     renderImagePreviews('edit-photo-preview', editImages);
   }
@@ -22268,6 +22275,34 @@ function updateEditPhotoUploadProgressDOM(uploadId, pct) {
   if (u) u.progress = safePct;
   const fill = document.querySelector(`.edit-photo-strip-tile[data-upload-id="${uploadId}"] .edit-photo-upload-bar-fill`);
   if (fill) fill.style.width = `${safePct}%`;
+}
+
+function updateEditPhotoUploadPreviewDOM(uploadId, dataUrl) {
+  if (!dataUrl || dataUrl.length < 50) return;
+  const u = _editPhotoUploads.find(x => x.id === uploadId);
+  if (!u) return;
+  if (u.blobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    try { URL.revokeObjectURL(u.blobUrl); } catch (_) {}
+    u.blobUrl = '';
+  }
+  u.previewUrl = dataUrl;
+  u.previewFailed = false;
+  const tile = document.querySelector(`.edit-photo-strip-tile[data-upload-id="${uploadId}"]`);
+  if (!tile) return;
+  const imgWrap = tile.querySelector('.edit-photo-strip-img-wrap');
+  if (!imgWrap) return;
+  let img = imgWrap.querySelector('img.edit-photo-strip-img');
+  if (!img) {
+    img = document.createElement('img');
+    img.className = 'edit-photo-strip-img';
+    img.alt = '';
+    img.decoding = 'async';
+    imgWrap.appendChild(img);
+  }
+  img.style.display = 'block';
+  img.src = dataUrl;
+  const ph = tile.querySelector('.edit-photo-upload-placeholder');
+  if (ph) ph.style.display = 'none';
 }
 
 function renderEditPhotoCompactStrip(container, validList) {
@@ -22364,12 +22399,31 @@ function renderEditPhotoCompactStrip(container, validList) {
 
     const imgWrap = document.createElement('div');
     imgWrap.className = 'edit-photo-strip-img-wrap';
-    if (up.previewUrl) {
+
+    const ph = document.createElement('span');
+    ph.className = 'edit-photo-upload-placeholder';
+    ph.innerHTML = '<i data-lucide="image" style="width: 24px; height: 24px;"></i>';
+    if (up.previewUrl && !up.previewFailed) {
+      ph.style.display = 'none';
+    }
+    imgWrap.appendChild(ph);
+
+    if (up.previewUrl && !up.previewFailed) {
       const img = document.createElement('img');
       img.className = 'edit-photo-strip-img';
       img.src = up.previewUrl;
-      img.alt = up.name || `Upload ${uIdx + 1}`;
+      img.alt = '';
       img.decoding = 'async';
+      img.addEventListener('error', () => {
+        up.previewFailed = true;
+        img.style.display = 'none';
+        ph.style.display = 'flex';
+      });
+      img.addEventListener('load', () => {
+        up.previewFailed = false;
+        img.style.display = 'block';
+        ph.style.display = 'none';
+      });
       imgWrap.appendChild(img);
     }
     tile.appendChild(imgWrap);
@@ -32959,15 +33013,21 @@ function setupEditForm(item, type) {
     if (files.length === 0) return;
 
     const newUploads = files.map((file, i) => {
-      let previewUrl = '';
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        try { previewUrl = URL.createObjectURL(file); } catch (_) {}
+      const lowerName = (file.name || '').toLowerCase();
+      const lowerType = (file.type || '').toLowerCase();
+      const isHeicLike = lowerType.includes('heic') || lowerType.includes('heif') || lowerName.endsWith('.heic') || lowerName.endsWith('.heif');
+      let blobUrl = '';
+      if (!isHeicLike && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        try { blobUrl = URL.createObjectURL(file); } catch (_) {}
       }
       return {
         id: `up_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         file,
         name: file.name || `Foto ${i + 1}`,
-        previewUrl,
+        blobUrl,
+        previewUrl: blobUrl,
+        previewFailed: isHeicLike,
+        compressedDataUrl: null,
         progress: 5,
         status: 'uploading',
         errorMsg: ''
@@ -32981,19 +33041,53 @@ function setupEditForm(item, type) {
       try { stripEl.scrollTo({ left: stripEl.scrollWidth, behavior: 'smooth' }); } catch (_) {}
     }
 
+    // Phase 1: Alle Bilder lokal in JPEG umwandeln/komprimieren, damit auch HEIC/HEIF sofort grau angezeigt werden
     for (const up of newUploads) {
+      if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
       try {
-        const stored = await processAndStoreImage(up.file, (pct) => {
-          updateEditPhotoUploadProgressDOM(up.id, pct);
-        });
+        updateEditPhotoUploadProgressDOM(up.id, 12);
+        const compressed = await compressImage(up.file, 960, 960, 0.68);
+        if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
+        if (compressed && compressed.length >= 50) {
+          up.compressedDataUrl = compressed;
+          updateEditPhotoUploadPreviewDOM(up.id, compressed);
+          updateEditPhotoUploadProgressDOM(up.id, 30);
+        } else {
+          up.status = 'error';
+          up.errorMsg = 'Bild konnte nicht verarbeitet werden';
+          renderImagePreviews('edit-photo-preview', editImages);
+        }
+      } catch (_) {
+        if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
+        up.status = 'error';
+        up.errorMsg = 'Bild konnte nicht gelesen werden';
+        renderImagePreviews('edit-photo-preview', editImages);
+      }
+    }
+
+    // Phase 2: Hochladen mit echtem Fortschrittsbalken
+    for (const up of newUploads) {
+      if (up.status === 'error' || !up.compressedDataUrl) continue;
+      if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
+      try {
+        const stored = await processAndStoreImage(
+          up.file,
+          (pct) => { updateEditPhotoUploadProgressDOM(up.id, pct); },
+          (dataUrl) => { updateEditPhotoUploadPreviewDOM(up.id, dataUrl); },
+          up.compressedDataUrl
+        );
         // Falls das Bearbeiten-Formular inzwischen geschlossen oder gewechselt wurde: abbrechen
         const idx = _editPhotoUploads.findIndex(x => x.id === up.id);
         if (idx < 0) continue;
         if (stored && stored.length > 50) {
           _editPhotoUploads.splice(idx, 1);
-          if (up.previewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-            try { URL.revokeObjectURL(up.previewUrl); } catch (_) {}
+          if (up.compressedDataUrl && stored !== up.compressedDataUrl && typeof _photoThumbCache !== 'undefined') {
+            _photoThumbCache.set(stored, up.compressedDataUrl);
           }
+          if (up.blobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            try { URL.revokeObjectURL(up.blobUrl); } catch (_) {}
+          }
+          up.compressedDataUrl = null;
           editImages.push(stored);
           renderImagePreviews('edit-photo-preview', editImages);
           if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
