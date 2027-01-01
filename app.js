@@ -17400,9 +17400,43 @@ function initSyncEngine() {
 }
 
 let supabaseRealtimeChannel = null;
+let _realtimeChannelSubscribed = false;
+let _realtimeReconnectTimer = null;
+let _realtimeFallbackPollTimer = null;
+
+function scheduleRealtimeReconnect(delayMs = 1500) {
+  if (_realtimeReconnectTimer) return;
+  _realtimeReconnectTimer = setTimeout(() => {
+    _realtimeReconnectTimer = null;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
+    if (user && user.id && supabaseClient && !_realtimeChannelSubscribed) {
+      setupLiveSupabaseChannel();
+    }
+  }, delayMs);
+}
+
+function startRealtimeFallbackPoll() {
+  if (_realtimeFallbackPollTimer) return;
+  _realtimeFallbackPollTimer = setInterval(() => {
+    if (_realtimeChannelSubscribed) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
+    if (user && user.id && supabaseClient) {
+      performCloudPull(false);
+    }
+  }, 4000);
+}
 
 function setupLiveSupabaseChannel() {
   if (!supabaseClient) return;
+  if (_realtimeReconnectTimer) {
+    clearTimeout(_realtimeReconnectTimer);
+    _realtimeReconnectTimer = null;
+  }
+  _realtimeChannelSubscribed = false;
   if (supabaseRealtimeChannel) {
     try {
       supabaseClient.removeChannel(supabaseRealtimeChannel);
@@ -17410,17 +17444,23 @@ function setupLiveSupabaseChannel() {
     supabaseRealtimeChannel = null;
   }
 
+  startRealtimeFallbackPoll();
+
   supabaseRealtimeChannel = supabaseClient
     .channel("public_user_data_realtime", {
       config: { broadcast: { self: false } }
     })
-    // 1. SOFORTIGER LIVE-SYNC (< 100ms) direkt zwischen den Geräten per WebSocket
+    // 1. SOFORTIGER LIVE-SYNC (< 150ms) direkt zwischen den Geräten per WebSocket
     .on("broadcast", { event: "live_item_change" }, async ({ payload }) => {
       const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
       if (!user || !payload || String(payload.userId) !== String(user.id)) return;
 
       const { storeName, action, item } = payload;
       if (!db || !db.objectStoreNames.contains(storeName)) return;
+
+      if (action === "put" && item && (storeName === "touren" || storeName === "klettern" || storeName === "trash") && typeof indexEntryPhotos === 'function') {
+        indexEntryPhotos([item]);
+      }
 
       // Direkt in die lokale IndexedDB schreiben, ohne einen neuen Push-Loop auszulösen
       await new Promise((resolve) => {
@@ -17441,10 +17481,12 @@ function setupLiveSupabaseChannel() {
       await renderActiveViewsAfterSync();
       updateLastSyncDisplay();
     })
-    // 2. CLOUD-UPDATE PING: Wenn ein Upload in Supabase abgeschlossen ist -> Vollabgleich
+    // 2. CLOUD-UPDATE PING: Wenn ein Upload in Supabase abgeschlossen ist -> Vollabgleich (nur wenn tatsächlich neuer)
     .on("broadcast", { event: "cloud_data_updated" }, async ({ payload }) => {
       const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
       if (!user || !payload || String(payload.userId) !== String(user.id)) return;
+      const lastKnown = localStorage.getItem("sportdex_cloud_updated_at");
+      if (payload.updatedAt && lastKnown && payload.updatedAt === lastKnown) return;
       await performCloudPull(false, true);
     })
     .on("broadcast", { event: "sync_ping" }, async ({ payload }) => {
@@ -17468,7 +17510,18 @@ function setupLiveSupabaseChannel() {
         await renderFriendsList();
       }
     })
-    .subscribe();
+    .subscribe((status) => {
+      _realtimeChannelSubscribed = (status === "SUBSCRIBED");
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        scheduleRealtimeReconnect(1500);
+      }
+    });
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    if (!_realtimeChannelSubscribed) scheduleRealtimeReconnect(300);
+  });
 }
 
 function notifyLocalSync(storeName, action, payload) {
@@ -17477,7 +17530,24 @@ function notifyLocalSync(storeName, action, payload) {
   }
   // Änderung sofort live per WebSocket an andere angemeldete Geräte des Nutzers pushen
   const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
-  if (supabaseRealtimeChannel && user && user.id) {
+  if (!user || !user.id) return;
+
+  if (!supabaseRealtimeChannel || !_realtimeChannelSubscribed) {
+    scheduleRealtimeReconnect(500);
+    if (typeof triggerBackgroundCloudSync === "function") triggerBackgroundCloudSync(true);
+    return;
+  }
+
+  let approxBytes = 0;
+  try {
+    approxBytes = JSON.stringify(payload).length;
+  } catch (_) {
+    approxBytes = Infinity;
+  }
+
+  // Supabase Realtime Broadcast verwirft große Payloads still (> ~256 KB).
+  // Kleine Änderungen gehen sofort live raus (<150ms); große Touren/Fotos stoßen sofort den Cloud-Push an.
+  if (approxBytes <= 180000) {
     supabaseRealtimeChannel.send({
       type: "broadcast",
       event: "live_item_change",
@@ -17489,6 +17559,8 @@ function notifyLocalSync(storeName, action, payload) {
         timestamp: Date.now()
       }
     });
+  } else {
+    if (typeof triggerBackgroundCloudSync === "function") triggerBackgroundCloudSync(true);
   }
 }
 
@@ -17972,13 +18044,14 @@ async function handleLogout() {
 window.handleLogout = handleLogout;
 
 let syncTimeout = null;
-function triggerBackgroundCloudSync() {
+function triggerBackgroundCloudSync(immediate = false) {
   clearTimeout(syncTimeout);
+  const delay = immediate ? 20 : 120;
   syncTimeout = setTimeout(() => {
     syncTimeout = null;
     const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
     if (user && user.id) performCloudPush(false);
-  }, 250); // Sofortiger Start nach 250ms statt 2500ms
+  }, delay);
 }
 
 function flushPendingCloudSync() {
@@ -17998,6 +18071,7 @@ if (typeof document !== "undefined") {
     if (document.visibilityState === "hidden") {
       flushPendingCloudSync();
     } else if (document.visibilityState === "visible") {
+      if (!_realtimeChannelSubscribed) scheduleRealtimeReconnect(200);
       const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
       if (user && user.id) {
         performCloudPull(false);
