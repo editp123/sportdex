@@ -834,6 +834,8 @@ if (typeof supabase !== "undefined" && SUPABASE_URL && !SUPABASE_URL.includes("d
         renderAuthStatus(true);
         if (typeof setupLiveSupabaseChannel === "function") setupLiveSupabaseChannel();
       } else if (event === "SIGNED_OUT") {
+        _realtimeChannelSubscribed = false;
+        if (_realtimeReconnectTimer) { clearTimeout(_realtimeReconnectTimer); _realtimeReconnectTimer = null; }
         if (supabaseRealtimeChannel && supabaseClient) {
           try { supabaseClient.removeChannel(supabaseRealtimeChannel); } catch (_) {}
           supabaseRealtimeChannel = null;
@@ -17404,15 +17406,32 @@ let _realtimeChannelSubscribed = false;
 let _realtimeReconnectTimer = null;
 let _realtimeFallbackPollTimer = null;
 
-function scheduleRealtimeReconnect(delayMs = 1500) {
+function isRealtimeChannelReady() {
+  if (!supabaseRealtimeChannel) return false;
+  return _realtimeChannelSubscribed || supabaseRealtimeChannel.state === "joined";
+}
+
+function buildLightweightSyncPatch(item) {
+  if (!item || typeof item !== "object") return null;
+  const patch = {};
+  for (const key of Object.keys(item)) {
+    if (key === "track" || key === "elevationProfile" || key === "rawGpx" || key === "images" || key === "photoGeotags") continue;
+    patch[key] = item[key];
+  }
+  return patch;
+}
+
+function scheduleRealtimeReconnect(delayMs = 2000) {
   if (_realtimeReconnectTimer) return;
+  if (supabaseRealtimeChannel && (supabaseRealtimeChannel.state === "joining" || supabaseRealtimeChannel.state === "joined")) return;
   _realtimeReconnectTimer = setTimeout(() => {
     _realtimeReconnectTimer = null;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (supabaseRealtimeChannel && (supabaseRealtimeChannel.state === "joining" || supabaseRealtimeChannel.state === "joined")) return;
     const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
-    if (user && user.id && supabaseClient && !_realtimeChannelSubscribed) {
-      setupLiveSupabaseChannel();
+    if (user && user.id && supabaseClient && !isRealtimeChannelReady()) {
+      setupLiveSupabaseChannel(true);
     }
   }, delayMs);
 }
@@ -17420,18 +17439,21 @@ function scheduleRealtimeReconnect(delayMs = 1500) {
 function startRealtimeFallbackPoll() {
   if (_realtimeFallbackPollTimer) return;
   _realtimeFallbackPollTimer = setInterval(() => {
-    if (_realtimeChannelSubscribed) return;
+    if (isRealtimeChannelReady()) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
     if (user && user.id && supabaseClient) {
       performCloudPull(false);
     }
-  }, 4000);
+  }, 3000);
 }
 
-function setupLiveSupabaseChannel() {
+function setupLiveSupabaseChannel(forceRecreate = false) {
   if (!supabaseClient) return;
+  if (!forceRecreate && supabaseRealtimeChannel && (supabaseRealtimeChannel.state === "joining" || supabaseRealtimeChannel.state === "joined")) {
+    return;
+  }
   if (_realtimeReconnectTimer) {
     clearTimeout(_realtimeReconnectTimer);
     _realtimeReconnectTimer = null;
@@ -17474,6 +17496,36 @@ function setupLiveSupabaseChannel() {
           if (!isNaN(numId)) store.delete(numId);
         }
         invalidateDbStoreCache(storeName);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+
+      await renderActiveViewsAfterSync();
+      updateLastSyncDisplay();
+    })
+    // 1b. LEICHTGEWICHTIGER LIVE-PATCH (< 2 KB) für große Touren/Klettereien (z. B. Name/Datum/Werte sofort live!)
+    .on("broadcast", { event: "live_item_patch" }, async ({ payload }) => {
+      const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
+      if (!user || !payload || String(payload.userId) !== String(user.id)) return;
+
+      const { storeName, patch } = payload;
+      if (!patch || patch.id === undefined || !db || !db.objectStoreNames.contains(storeName)) return;
+
+      await new Promise((resolve) => {
+        const tx = db.transaction(storeName, "readwrite");
+        const store = tx.objectStore(storeName);
+        const getReq = store.get(patch.id);
+        getReq.onsuccess = () => {
+          const existing = getReq.result;
+          if (existing) {
+            const merged = { ...existing, ...patch, id: existing.id };
+            store.put(merged);
+            invalidateDbStoreCache(storeName);
+          } else {
+            // Noch nicht lokal vorhanden -> kurz aus Cloud nachladen
+            performCloudPull(false, true);
+          }
+        };
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       });
@@ -17532,8 +17584,8 @@ function notifyLocalSync(storeName, action, payload) {
   const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
   if (!user || !user.id) return;
 
-  if (!supabaseRealtimeChannel || !_realtimeChannelSubscribed) {
-    scheduleRealtimeReconnect(500);
+  if (!supabaseRealtimeChannel || !isRealtimeChannelReady()) {
+    scheduleRealtimeReconnect(800);
     if (typeof triggerBackgroundCloudSync === "function") triggerBackgroundCloudSync(true);
     return;
   }
@@ -17545,9 +17597,10 @@ function notifyLocalSync(storeName, action, payload) {
     approxBytes = Infinity;
   }
 
-  // Supabase Realtime Broadcast verwirft große Payloads still (> ~256 KB).
-  // Kleine Änderungen gehen sofort live raus (<150ms); große Touren/Fotos stoßen sofort den Cloud-Push an.
-  if (approxBytes <= 180000) {
+  // Kleine Änderungen (< 150 KB) direkt komplett live senden (< 150ms).
+  // Große Touren/Klettereien (Track/Fotos) senden sofort einen winzigen Metadaten-Patch (< 2 KB)
+  // damit z. B. Namens-/Wertänderungen auf allen Geräten SOFORT sichtbar sind!
+  if (approxBytes <= 150000) {
     supabaseRealtimeChannel.send({
       type: "broadcast",
       event: "live_item_change",
@@ -17560,6 +17613,21 @@ function notifyLocalSync(storeName, action, payload) {
       }
     });
   } else {
+    if (action === "put" && payload && (storeName === "touren" || storeName === "klettern")) {
+      const patch = buildLightweightSyncPatch(payload);
+      if (patch && patch.id !== undefined) {
+        supabaseRealtimeChannel.send({
+          type: "broadcast",
+          event: "live_item_patch",
+          payload: {
+            userId: user.id,
+            storeName,
+            patch,
+            timestamp: Date.now()
+          }
+        });
+      }
+    }
     if (typeof triggerBackgroundCloudSync === "function") triggerBackgroundCloudSync(true);
   }
 }
