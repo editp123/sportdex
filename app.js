@@ -3545,26 +3545,66 @@ async function compressImage(file, maxWidth = 960, maxHeight = 960, quality = 0.
   });
 }
 
-async function uploadImageToGoogleDrive(dataUrl, userEmail, fileName) {
+async function uploadImageToGoogleDrive(dataUrl, userEmail, fileName, onProgress = null) {
   const scriptUrl = localStorage.getItem("sportdex_gdrive_url") || (typeof GOOGLE_DRIVE_SCRIPT_URL !== 'undefined' ? GOOGLE_DRIVE_SCRIPT_URL : "");
   if (!scriptUrl || scriptUrl.trim() === '') return null;
 
   try {
     const cleanFileName = (fileName || `photo_${Date.now()}`).replace(/\.(heic|heif|png|webp|jpeg)$/i, '') + '.jpg';
-    const payload = {
+    const payloadStr = JSON.stringify({
       image: dataUrl,
       userEmail: userEmail || "Allgemein",
       fileName: cleanFileName
-    };
+    });
+
+    if (typeof onProgress === 'function' && typeof XMLHttpRequest !== 'undefined') {
+      const result = await new Promise((resolve) => {
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", scriptUrl.trim(), true);
+          xhr.setRequestHeader("Content-Type", "text/plain;charset=utf-8");
+          if (xhr.upload) {
+            xhr.upload.onprogress = (ev) => {
+              if (ev && ev.lengthComputable && ev.total > 0) {
+                onProgress(ev.loaded / ev.total);
+              }
+            };
+          }
+          xhr.onload = () => {
+            try {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(JSON.parse(xhr.responseText));
+              } else {
+                resolve(null);
+              }
+            } catch (_) {
+              resolve(null);
+            }
+          };
+          xhr.onerror = () => resolve(null);
+          xhr.ontimeout = () => resolve(null);
+          xhr.timeout = 45000;
+          xhr.send(payloadStr);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+      if (result && result.status === "success" && result.url) {
+        onProgress(1);
+        return result.url;
+      }
+      return null;
+    }
 
     const res = await fetch(scriptUrl.trim(), {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: payloadStr,
       headers: { "Content-Type": "text/plain;charset=utf-8" }
     });
 
     const result = await res.json();
     if (result && result.status === "success" && result.url) {
+      if (typeof onProgress === 'function') onProgress(1);
       return result.url;
     }
   } catch(e) {
@@ -3573,7 +3613,7 @@ async function uploadImageToGoogleDrive(dataUrl, userEmail, fileName) {
   return null;
 }
 
-async function uploadImageToSupabaseStorage(dataUrlOrBlob) {
+async function uploadImageToSupabaseStorage(dataUrlOrBlob, onProgress = null) {
   const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
   if (!user || !user.id || !supabaseClient) return null;
 
@@ -3588,6 +3628,8 @@ async function uploadImageToSupabaseStorage(dataUrlOrBlob) {
     const fileExt = 'jpg';
     const filePath = `${user.id}/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
 
+    if (typeof onProgress === 'function') onProgress(0.35);
+
     const { data, error } = await supabaseClient.storage
       .from('activity-photos')
       .upload(filePath, blob, {
@@ -3598,6 +3640,8 @@ async function uploadImageToSupabaseStorage(dataUrlOrBlob) {
     if (error) {
       return null;
     }
+
+    if (typeof onProgress === 'function') onProgress(1);
 
     const { data: publicData } = supabaseClient.storage
       .from('activity-photos')
@@ -3628,26 +3672,39 @@ async function extractPhotoExifData(file) {
   }
 }
 
-async function processAndStoreImage(file) {
+async function processAndStoreImage(file, onProgress = null) {
+  const report = (pct) => {
+    if (typeof onProgress === 'function') {
+      try { onProgress(Math.max(0, Math.min(100, Math.round(pct)))); } catch (_) {}
+    }
+  };
+  report(8);
   const exif = await extractPhotoExifData(file);
+  report(18);
   const compressedDataUrl = await compressImage(file, 960, 960, 0.68);
   if (!compressedDataUrl || compressedDataUrl.length < 50) return '';
+  report(35);
 
   const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
   const userEmail = user?.email || userProfile?.name || "Allgemein";
 
   let finalUrl = compressedDataUrl;
   // 1. Priorität: Google Drive (Ordner "SportDex Photos / [Nutzer]" + Highspeed CDN)
-  const gdriveUrl = await uploadImageToGoogleDrive(compressedDataUrl, userEmail, file.name);
+  const gdriveUrl = await uploadImageToGoogleDrive(compressedDataUrl, userEmail, file.name, (ratio) => {
+    report(35 + ratio * 60);
+  });
   if (gdriveUrl) {
     finalUrl = gdriveUrl;
   } else {
     // 2. Priorität: Supabase Cloud Storage Bucket
-    const cloudUrl = await uploadImageToSupabaseStorage(compressedDataUrl);
+    const cloudUrl = await uploadImageToSupabaseStorage(compressedDataUrl, (ratio) => {
+      report(35 + ratio * 60);
+    });
     if (cloudUrl) {
       finalUrl = cloudUrl;
     }
   }
+  report(100);
 
   if (exif && (exif.lat || exif.time)) {
     pendingPhotoGeotags[finalUrl] = exif;
@@ -22182,12 +22239,45 @@ function bindEditPhotoStripSnap(container) {
   }
 }
 
+let _editPhotoUploads = [];
+
+function clearEditPhotoUploads() {
+  _editPhotoUploads.forEach(u => {
+    if (u && u.previewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(u.previewUrl); } catch (_) {}
+    }
+  });
+  _editPhotoUploads = [];
+}
+
+function dismissEditPhotoUpload(uploadId) {
+  const idx = _editPhotoUploads.findIndex(u => u.id === uploadId);
+  if (idx >= 0) {
+    const [removed] = _editPhotoUploads.splice(idx, 1);
+    if (removed && removed.previewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(removed.previewUrl); } catch (_) {}
+    }
+    renderImagePreviews('edit-photo-preview', editImages);
+  }
+}
+window.dismissEditPhotoUpload = dismissEditPhotoUpload;
+
+function updateEditPhotoUploadProgressDOM(uploadId, pct) {
+  const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+  const u = _editPhotoUploads.find(x => x.id === uploadId);
+  if (u) u.progress = safePct;
+  const fill = document.querySelector(`.edit-photo-strip-tile[data-upload-id="${uploadId}"] .edit-photo-upload-bar-fill`);
+  if (fill) fill.style.width = `${safePct}%`;
+}
+
 function renderEditPhotoCompactStrip(container, validList) {
   const section = document.getElementById('edit-photos-section');
   const label = document.getElementById('edit-photos-label');
   const headerActions = document.getElementById('edit-photos-header-actions');
+  const pendingUploads = Array.isArray(_editPhotoUploads) ? _editPhotoUploads : [];
+  const totalVisible = validList.length + pendingUploads.length;
 
-  if (validList.length === 0) {
+  if (totalVisible === 0) {
     if (section) section.classList.remove('has-photos');
     if (label) label.textContent = 'Fotos verwalten';
     if (headerActions) headerActions.style.display = 'none';
@@ -22196,7 +22286,7 @@ function renderEditPhotoCompactStrip(container, validList) {
   }
 
   if (section) section.classList.add('has-photos');
-  if (label) label.textContent = `Fotos (${validList.length})`;
+  if (label) label.textContent = `Fotos (${totalVisible})`;
   if (headerActions) headerActions.style.display = 'inline-flex';
   const sameDayHeaderLink = document.getElementById('edit-photos-same-day-link');
   const sameDayHeaderSep = document.getElementById('edit-photos-same-day-sep');
@@ -22261,6 +22351,60 @@ function renderEditPhotoCompactStrip(container, validList) {
       });
     }
     tile.appendChild(menuBtn);
+
+    target.appendChild(tile);
+  });
+
+  // Laufende / fehlgeschlagene Bild-Uploads sofort ausgegraut mit Fortschrittsbalken unten anzeigen
+  pendingUploads.forEach((up, uIdx) => {
+    const isErr = (up.status === 'error');
+    const tile = document.createElement('div');
+    tile.className = `edit-photo-strip-tile ${isErr ? 'is-upload-error' : 'is-uploading'}`;
+    if (tile.dataset) tile.dataset.uploadId = up.id;
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'edit-photo-strip-img-wrap';
+    if (up.previewUrl) {
+      const img = document.createElement('img');
+      img.className = 'edit-photo-strip-img';
+      img.src = up.previewUrl;
+      img.alt = up.name || `Upload ${uIdx + 1}`;
+      img.decoding = 'async';
+      imgWrap.appendChild(img);
+    }
+    tile.appendChild(imgWrap);
+
+    if (isErr) {
+      const errBadge = document.createElement('span');
+      errBadge.className = 'edit-photo-upload-error-badge';
+      if (typeof errBadge.setAttribute === 'function') errBadge.setAttribute('title', up.errorMsg || 'Upload fehlgeschlagen');
+      errBadge.innerHTML = '<i data-lucide="alert-circle" style="width: 18px; height: 18px;"></i>';
+      tile.appendChild(errBadge);
+
+      const dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'photo-menu-btn edit-strip-menu-btn edit-strip-dismiss-btn';
+      if (typeof dismissBtn.setAttribute === 'function') {
+        dismissBtn.setAttribute('title', 'Entfernen');
+        dismissBtn.setAttribute('aria-label', 'Fehlgeschlagenen Upload entfernen');
+      }
+      dismissBtn.innerHTML = '<i data-lucide="x" style="width: 14px; height: 14px;"></i>';
+      if (typeof dismissBtn.addEventListener === 'function') {
+        dismissBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          dismissEditPhotoUpload(up.id);
+        });
+      }
+      tile.appendChild(dismissBtn);
+    }
+
+    const bar = document.createElement('div');
+    bar.className = `edit-photo-upload-bar ${isErr ? 'is-error' : ''}`;
+    const fill = document.createElement('div');
+    fill.className = 'edit-photo-upload-bar-fill';
+    if (fill.style) fill.style.width = `${isErr ? 100 : Math.max(4, Math.min(100, Math.round(up.progress || 0)))}%`;
+    bar.appendChild(fill);
+    tile.appendChild(bar);
 
     target.appendChild(tile);
   });
@@ -31142,6 +31286,7 @@ function setupEditForm(item, type) {
   if (typeof hideSuggestionsMenu === 'function') hideSuggestionsMenu();
   const editForm = document.getElementById('edit-form');
   if (!editForm) return;
+  clearEditPhotoUploads();
   editImages = item.images ? item.images.filter(isValidImgItem) : [];
 
   if (type === 'klettern') {
@@ -32809,14 +32954,61 @@ function setupEditForm(item, type) {
 
   const editPhotoInput = document.getElementById('edit-photo-input');
   if (editPhotoInput) editPhotoInput.addEventListener('change', async (e) => {
-    for (let file of e.target.files) {
-      const stored = await processAndStoreImage(file);
-      if (stored && stored.length > 50) {
-        editImages.push(stored);
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const newUploads = files.map((file, i) => {
+      let previewUrl = '';
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        try { previewUrl = URL.createObjectURL(file); } catch (_) {}
+      }
+      return {
+        id: `up_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        name: file.name || `Foto ${i + 1}`,
+        previewUrl,
+        progress: 5,
+        status: 'uploading',
+        errorMsg: ''
+      };
+    });
+
+    _editPhotoUploads.push(...newUploads);
+    renderImagePreviews('edit-photo-preview', editImages);
+    const stripEl = document.getElementById('edit-photo-preview');
+    if (stripEl) {
+      try { stripEl.scrollTo({ left: stripEl.scrollWidth, behavior: 'smooth' }); } catch (_) {}
+    }
+
+    for (const up of newUploads) {
+      try {
+        const stored = await processAndStoreImage(up.file, (pct) => {
+          updateEditPhotoUploadProgressDOM(up.id, pct);
+        });
+        // Falls das Bearbeiten-Formular inzwischen geschlossen oder gewechselt wurde: abbrechen
+        const idx = _editPhotoUploads.findIndex(x => x.id === up.id);
+        if (idx < 0) continue;
+        if (stored && stored.length > 50) {
+          _editPhotoUploads.splice(idx, 1);
+          if (up.previewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            try { URL.revokeObjectURL(up.previewUrl); } catch (_) {}
+          }
+          editImages.push(stored);
+          renderImagePreviews('edit-photo-preview', editImages);
+          if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
+        } else {
+          up.status = 'error';
+          up.errorMsg = 'Bild konnte nicht verarbeitet werden';
+          renderImagePreviews('edit-photo-preview', editImages);
+        }
+      } catch (err) {
+        if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
+        up.status = 'error';
+        up.errorMsg = 'Upload fehlgeschlagen';
+        renderImagePreviews('edit-photo-preview', editImages);
       }
     }
-    renderImagePreviews('edit-photo-preview', editImages);
-    if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
   });
 
   refreshIcons();
@@ -32824,6 +33016,7 @@ function setupEditForm(item, type) {
 }
 
 function cancelEdit() {
+  clearEditPhotoUploads();
   if (trimChartInstance) {
     trimChartInstance.destroy();
     trimChartInstance = null;

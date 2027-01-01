@@ -21401,6 +21401,71 @@ body.light-theme .edit-photo-strip-tile .edit-strip-menu-btn:hover {
   pointer-events: none;
 }
 
+/* Bild-Upload-Status direkt auf der Vorschaukachel (ausgegraut + Fortschrittsbalken unten) */
+.edit-photo-strip-tile.is-uploading {
+  cursor: default;
+}
+
+.edit-photo-strip-tile.is-uploading .edit-photo-strip-img {
+  filter: grayscale(100%) brightness(0.68);
+  transition: filter 0.3s ease;
+}
+
+.edit-photo-strip-tile.is-upload-error {
+  border-color: rgba(239, 68, 68, 0.85);
+  cursor: default;
+}
+
+.edit-photo-strip-tile.is-upload-error .edit-photo-strip-img {
+  filter: grayscale(100%) brightness(0.42);
+}
+
+.edit-photo-upload-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(2, 6, 23, 0.72);
+  overflow: hidden;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.edit-photo-upload-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent-blue, #38bdf8);
+  transition: width 0.18s ease-out;
+}
+
+.edit-photo-upload-bar.is-error .edit-photo-upload-bar-fill {
+  background: #ef4444;
+  width: 100% !important;
+}
+
+.edit-photo-upload-error-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.9);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.edit-photo-strip-tile .edit-strip-dismiss-btn {
+  background: rgba(15, 23, 42, 0.82) !important;
+  color: #f8fafc !important;
+}
+
 .floating-photo-context-menu {
   position: fixed !important;
   z-index: 4600 !important;
