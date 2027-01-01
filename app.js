@@ -3549,6 +3549,8 @@ async function uploadImageToGoogleDrive(dataUrl, userEmail, fileName, onProgress
   const scriptUrl = localStorage.getItem("sportdex_gdrive_url") || (typeof GOOGLE_DRIVE_SCRIPT_URL !== 'undefined' ? GOOGLE_DRIVE_SCRIPT_URL : "");
   if (!scriptUrl || scriptUrl.trim() === '') return null;
 
+  let progressTimer = null;
+  let abortTimer = null;
   try {
     const cleanFileName = (fileName || `photo_${Date.now()}`).replace(/\.(heic|heif|png|webp|jpeg)$/i, '') + '.jpg';
     const payloadStr = JSON.stringify({
@@ -3557,51 +3559,26 @@ async function uploadImageToGoogleDrive(dataUrl, userEmail, fileName, onProgress
       fileName: cleanFileName
     });
 
-    if (typeof onProgress === 'function' && typeof XMLHttpRequest !== 'undefined') {
-      const result = await new Promise((resolve) => {
-        try {
-          const xhr = new XMLHttpRequest();
-          xhr.open("POST", scriptUrl.trim(), true);
-          xhr.setRequestHeader("Content-Type", "text/plain;charset=utf-8");
-          if (xhr.upload) {
-            xhr.upload.onprogress = (ev) => {
-              if (ev && ev.lengthComputable && ev.total > 0) {
-                onProgress(ev.loaded / ev.total);
-              }
-            };
-          }
-          xhr.onload = () => {
-            try {
-              if (xhr.status >= 200 && xhr.status < 300) {
-                resolve(JSON.parse(xhr.responseText));
-              } else {
-                resolve(null);
-              }
-            } catch (_) {
-              resolve(null);
-            }
-          };
-          xhr.onerror = () => resolve(null);
-          xhr.ontimeout = () => resolve(null);
-          xhr.timeout = 45000;
-          xhr.send(payloadStr);
-        } catch (_) {
-          resolve(null);
-        }
-      });
-      if (result && result.status === "success" && result.url) {
-        onProgress(1);
-        return result.url;
-      }
-      return null;
+    if (typeof onProgress === 'function') {
+      let fakeRatio = 0.08;
+      onProgress(fakeRatio);
+      progressTimer = setInterval(() => {
+        fakeRatio = Math.min(0.88, fakeRatio + (0.92 - fakeRatio) * 0.14);
+        onProgress(fakeRatio);
+      }, 280);
     }
 
-    const res = await fetch(scriptUrl.trim(), {
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (ctrl) abortTimer = setTimeout(() => ctrl.abort(), 15000);
+
+    const fetchOpts = {
       method: "POST",
       body: payloadStr,
       headers: { "Content-Type": "text/plain;charset=utf-8" }
-    });
+    };
+    if (ctrl) fetchOpts.signal = ctrl.signal;
 
+    const res = await fetch(scriptUrl.trim(), fetchOpts);
     const result = await res.json();
     if (result && result.status === "success" && result.url) {
       if (typeof onProgress === 'function') onProgress(1);
@@ -3609,6 +3586,9 @@ async function uploadImageToGoogleDrive(dataUrl, userEmail, fileName, onProgress
     }
   } catch(e) {
     console.warn("Google Drive Upload Hinweis:", e);
+  } finally {
+    if (progressTimer) clearInterval(progressTimer);
+    if (abortTimer) clearTimeout(abortTimer);
   }
   return null;
 }
@@ -3617,6 +3597,7 @@ async function uploadImageToSupabaseStorage(dataUrlOrBlob, onProgress = null) {
   const user = JSON.parse(localStorage.getItem("sportdex_user") || "null");
   if (!user || !user.id || !supabaseClient) return null;
 
+  let progressTimer = null;
   try {
     let blob = dataUrlOrBlob;
     if (typeof dataUrlOrBlob === 'string' && dataUrlOrBlob.startsWith('data:')) {
@@ -3628,7 +3609,14 @@ async function uploadImageToSupabaseStorage(dataUrlOrBlob, onProgress = null) {
     const fileExt = 'jpg';
     const filePath = `${user.id}/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
 
-    if (typeof onProgress === 'function') onProgress(0.35);
+    if (typeof onProgress === 'function') {
+      let fakeRatio = 0.25;
+      onProgress(fakeRatio);
+      progressTimer = setInterval(() => {
+        fakeRatio = Math.min(0.88, fakeRatio + (0.92 - fakeRatio) * 0.16);
+        onProgress(fakeRatio);
+      }, 250);
+    }
 
     const { data, error } = await supabaseClient.storage
       .from('activity-photos')
@@ -3650,6 +3638,8 @@ async function uploadImageToSupabaseStorage(dataUrlOrBlob, onProgress = null) {
     return publicData?.publicUrl || null;
   } catch(e) {
     return null;
+  } finally {
+    if (progressTimer) clearInterval(progressTimer);
   }
 }
 
@@ -33065,44 +33055,57 @@ function setupEditForm(item, type) {
       }
     }
 
-    // Phase 2: Hochladen mit echtem Fortschrittsbalken
-    for (const up of newUploads) {
-      if (up.status === 'error' || !up.compressedDataUrl) continue;
-      if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
-      try {
-        const stored = await processAndStoreImage(
-          up.file,
-          (pct) => { updateEditPhotoUploadProgressDOM(up.id, pct); },
-          (dataUrl) => { updateEditPhotoUploadPreviewDOM(up.id, dataUrl); },
-          up.compressedDataUrl
-        );
-        // Falls das Bearbeiten-Formular inzwischen geschlossen oder gewechselt wurde: abbrechen
-        const idx = _editPhotoUploads.findIndex(x => x.id === up.id);
-        if (idx < 0) continue;
-        if (stored && stored.length > 50) {
-          _editPhotoUploads.splice(idx, 1);
-          if (up.compressedDataUrl && stored !== up.compressedDataUrl && typeof _photoThumbCache !== 'undefined') {
-            _photoThumbCache.set(stored, up.compressedDataUrl);
+    // Phase 2: Bis zu 3 Fotos parallel hochladen (deutlich schneller, ohne andere Geräte zu verzögern)
+    const uploadQueue = newUploads.filter(up => up.status !== 'error' && up.compressedDataUrl);
+    let fallbackWarned = false;
+    const workerCount = Math.min(3, uploadQueue.length);
+    let nextQueueIdx = 0;
+
+    const runUploadWorker = async () => {
+      while (nextQueueIdx < uploadQueue.length) {
+        const up = uploadQueue[nextQueueIdx++];
+        if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
+        try {
+          const stored = await processAndStoreImage(
+            up.file,
+            (pct) => { updateEditPhotoUploadProgressDOM(up.id, pct); },
+            (dataUrl) => { updateEditPhotoUploadPreviewDOM(up.id, dataUrl); },
+            up.compressedDataUrl
+          );
+          // Falls das Bearbeiten-Formular inzwischen geschlossen oder gewechselt wurde: abbrechen
+          const idx = _editPhotoUploads.findIndex(x => x.id === up.id);
+          if (idx < 0) continue;
+          if (stored && stored.length > 50) {
+            if (!fallbackWarned && stored.startsWith('data:image/') && typeof showToast === 'function') {
+              fallbackWarned = true;
+              showToast('Cloud-Bildspeicher nicht erreichbar – Foto wird lokal/eingebettet synchronisiert (kann länger dauern)', 'info');
+            }
+            _editPhotoUploads.splice(idx, 1);
+            if (up.compressedDataUrl && stored !== up.compressedDataUrl && typeof _photoThumbCache !== 'undefined') {
+              _photoThumbCache.set(stored, up.compressedDataUrl);
+            }
+            if (up.blobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+              try { URL.revokeObjectURL(up.blobUrl); } catch (_) {}
+            }
+            up.compressedDataUrl = null;
+            editImages.push(stored);
+            renderImagePreviews('edit-photo-preview', editImages);
+            if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
+          } else {
+            up.status = 'error';
+            up.errorMsg = 'Bild konnte nicht verarbeitet werden';
+            renderImagePreviews('edit-photo-preview', editImages);
           }
-          if (up.blobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-            try { URL.revokeObjectURL(up.blobUrl); } catch (_) {}
-          }
-          up.compressedDataUrl = null;
-          editImages.push(stored);
-          renderImagePreviews('edit-photo-preview', editImages);
-          if (typeof window.refreshEditFormDirtyState === 'function') window.refreshEditFormDirtyState();
-        } else {
+        } catch (err) {
+          if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
           up.status = 'error';
-          up.errorMsg = 'Bild konnte nicht verarbeitet werden';
+          up.errorMsg = 'Upload fehlgeschlagen';
           renderImagePreviews('edit-photo-preview', editImages);
         }
-      } catch (err) {
-        if (!_editPhotoUploads.some(x => x.id === up.id)) continue;
-        up.status = 'error';
-        up.errorMsg = 'Upload fehlgeschlagen';
-        renderImagePreviews('edit-photo-preview', editImages);
       }
-    }
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, () => runUploadWorker()));
   });
 
   refreshIcons();
